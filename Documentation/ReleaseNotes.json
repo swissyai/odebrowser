@@ -1331,6 +1331,10 @@
     "command-bar-help-ranked-once": {
       "category": "internal",
       "message": "The Command Bar ranks help answers once per keystroke and shows one below the search only while the search leads, keeping typing as fast as before."
+    },
+    "private-answer-test-unit-abbreviated-again": {
+      "category": "internal",
+      "message": "A Command Bar test checks an abbreviated conversion again."
     }
   }
 }

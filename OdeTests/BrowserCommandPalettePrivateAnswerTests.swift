@@ -115,9 +115,7 @@ final class BrowserCommandPalettePrivateAnswerTests: XCTestCase {
             model.pressReturn()
             XCTAssertEqual(copied.count, 1, "Activation and Return must also recheck immediate opt-out")
             XCTAssertEqual(dismissals, 0, "Denied copying must not close the palette")
-            // A unit written out: "m" alone also starts millimeters and miles,
-            // so it offers a choice, which Tab does not copy.
-            model.query = conversion ? "7 km to meters" : "12*5"
+            model.query = conversion ? "7 km to m" : "12*5"
             await model.waitForPendingResults()
             let deterministic = try XCTUnwrap(model.tabCopyCandidate)
             XCTAssertEqual(deterministic.row.card?.value, conversion ? "7000" : "60")
