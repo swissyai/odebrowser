@@ -72,10 +72,13 @@ public sealed record PaletteGroup(PaletteSection Section, IReadOnlyList<PaletteR
 /// the engine redirects the tab to, or null where the search has none.
 /// `Card` is the short answer a card row shows. `Emphasis` is what of the
 /// title the platform sets in bold for what was typed, or null for a title
-/// that keeps one weight.
+/// that keeps one weight. `ContinuesMedia` marks a row that goes back to what
+/// a page played; its `Subtitle`, the site and how far in it stands or when
+/// it last played, follows its title in place of the page's domain.
 public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtitle, string Symbol, Guid? SubjectId, Guid? TabId,
     string? Address, ShortcutCommand? Command, SearchProvider? Provider, string? SettingsPage, PaletteScope? Scope, PaletteReason? Reason,
-    AnswerCard? Answer = null, string? TopResult = null, PaletteCard? Card = null, PaletteEmphasis? Emphasis = null) {
+    AnswerCard? Answer = null, string? TopResult = null, PaletteCard? Card = null, PaletteEmphasis? Emphasis = null,
+    bool ContinuesMedia = false) {
     #region Variables
 
     /// Whether the row opens Settings itself, on its first page, rather than

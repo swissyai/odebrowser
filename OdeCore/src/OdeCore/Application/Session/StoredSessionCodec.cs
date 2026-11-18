@@ -126,6 +126,7 @@ internal static partial class StoredSessionCodec {
         public const string RawValue = "rawValue";
         public const string ReadabilityFade = "readabilityFade";
         public const string Reason = "reason";
+        public const string RemembersMedia = "remembersMedia";
         public const string Red = "red";
         public const string RenderingVersion = "renderingVersion";
         public const string ResourceId = "resourceID";

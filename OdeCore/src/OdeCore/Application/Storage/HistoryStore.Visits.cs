@@ -24,7 +24,7 @@ internal sealed partial class HistoryStore {
 
     /// The tables that hold rows of a place, by the column naming it.
     private static readonly (string Table, string Column)[] PlaceRows = [("visit", "place"), ("page_search", "rowid"),
-        ("page_text", "place")];
+        ("page_text", "place"), ("media", "place")];
 
     #endregion
 
@@ -125,6 +125,7 @@ internal sealed partial class HistoryStore {
             + "visit_count - (SELECT removed FROM removed_visits r WHERE r.place = place.id)) "
             + "WHERE id IN (SELECT place FROM removed_visits)").Run();
         ForgetText(spaceId, from, until);
+        ForgetMedia(spaceId, from, until);
     }
 
     /// Removes the places `condition` names, which `bind` gives its values,

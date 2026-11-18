@@ -1,0 +1,54 @@
+using OdeCore.Contracts;
+using OdeCore.Domain;
+
+namespace OdeCore.Application;
+
+/// What pages of the persistent session's Spaces played, which their places
+/// in the history kept on this device remember while remembering what played
+/// is on, and which the Command Bar offers to go back to.
+internal sealed partial class Device {
+    #region Static Variables
+
+    /// The longest name of media the history keeps.
+    private const int MaximumMediaText = 512;
+
+    /// How many remembered pages a palette reads to offer going back.
+    private const int MediaReadLimit = 20;
+
+    #endregion
+
+    #region Actions - Media
+
+    /// Keeps what `played` reports, as `RememberMediaPlayback` describes.
+    internal void RememberMedia(RememberMediaPlayback played) {
+        if (Persistent() is not (var workspaceId, var authority) || workspaceId != played.WorkspaceId
+            || authority.History is not { } store) return;
+        var preferences = PersistentPreferences() ?? authority.Current.AppPreferences ?? AppPreferences.Default;
+        var session = authority.Current;
+        if (!preferences.RemembersMedia || session.Space(played.SpaceId) is not { } space || authority.IsDeleting(space.Id)
+            || new WebAddress(played.Url).Normalized is not { } url
+            || !double.IsFinite(played.Duration) || played.Duration <= 0 || !double.IsFinite(played.Position)) return;
+        store.RememberMedia(session.RecordsOwner(space).Id, url, Named(played.Title), Named(played.Artist), Named(played.Album),
+            played.IsVideo, played.Duration, Math.Clamp(played.Position, 0, played.Duration), played.PlayedAt);
+    }
+
+    /// What the persistent session's history remembers `space` played, last
+    /// played first, or nothing for a Space outside it or while remembering
+    /// what played is off. Read only when the Command Bar is asked to go back.
+    internal IReadOnlyList<PlayedMedia> PlayedMedia(SpaceState space, int limit) {
+        if (Persistent() is not (_, var authority) || authority.History is not { } store) return [];
+        var preferences = PersistentPreferences() ?? authority.Current.AppPreferences ?? AppPreferences.Default;
+        var session = authority.Current;
+        if (!preferences.RemembersMedia || session.Space(space.Id) is null) return [];
+        try {
+            return store.PlayedMedia(session.RecordsOwner(space).Id, limit);
+        } catch (Rejected) {
+            return [];
+        }
+    }
+
+    private static string? Named(string? text) =>
+        text?.Trim() is { Length: > 0 and <= MaximumMediaText } named ? named : null;
+
+    #endregion
+}

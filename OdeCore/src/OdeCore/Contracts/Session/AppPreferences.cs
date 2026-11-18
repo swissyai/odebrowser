@@ -10,7 +10,8 @@ namespace OdeCore.Contracts;
 /// a Most Recent Tab shortcut shows the recent tabs, how the command palette
 /// ranks and arranges what it offers, which pinned and saved tabs show a
 /// preview on hover, and whether a tab a page opens nests under the tab of that
-/// page (<see cref="TabTree"/>). Translation rules are in
+/// page (<see cref="TabTree"/>), and whether history remembers what pages played,
+/// so the Command Bar can go back to it. Translation rules are in
 /// ordinal order of their source language. They stay on this device and never
 /// become sync records.
 /// </summary>
@@ -18,8 +19,13 @@ public sealed record AppPreferences(StartupBehavior Startup, bool OffersTranslat
     IReadOnlyList<TranslationRule> TranslationRules, bool ChecksSpelling, bool AutomaticallyEntersPictureInPicture,
     SavedTabClosePolicy SavedTabClose, bool SavedTabFaviconReturnsToSavedUrl, bool SplitFocusFollowsMouse,
     bool AutomaticallyShowsDeveloperToolbar, bool ShowsRecentTabs, PalettePreferences Palette,
-    TabPreviewPreferences TabPreviews, bool NestsTabsOpenedFromPages = false, FocusPreferences? Focus = null) {
+    TabPreviewPreferences TabPreviews, bool NestsTabsOpenedFromPages = false, FocusPreferences? Focus = null,
+    bool RemembersMedia = AppPreferences.RemembersMediaByDefault) {
     #region Static Variables
+
+    /// Whether history remembers what pages played until the person turns it
+    /// off: the owner's call, kept in this one place.
+    public const bool RemembersMediaByDefault = true;
 
     /// The documented defaults for a person who never chose, which a platform
     /// shows and applies until its session holds the record.
@@ -67,12 +73,13 @@ public sealed record AppPreferences(StartupBehavior Startup, bool OffersTranslat
         && Palette.Equals(other.Palette)
         && TabPreviews.Equals(other.TabPreviews)
         && NestsTabsOpenedFromPages == other.NestsTabsOpenedFromPages
+        && RemembersMedia == other.RemembersMedia
         && (Focus ?? FocusPreferences.Default).Equals(other.Focus ?? FocusPreferences.Default);
 
     public override int GetHashCode() => HashCode.Combine(Startup, OffersTranslation, AutomaticallyTranslates,
         TranslationRules.Count, ChecksSpelling, AutomaticallyEntersPictureInPicture, SavedTabClose,
         HashCode.Combine(SavedTabFaviconReturnsToSavedUrl, SplitFocusFollowsMouse, AutomaticallyShowsDeveloperToolbar, ShowsRecentTabs,
-            Palette, TabPreviews, NestsTabsOpenedFromPages));
+            Palette, TabPreviews, NestsTabsOpenedFromPages, RemembersMedia));
 
     #endregion
 }

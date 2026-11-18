@@ -1,3 +1,4 @@
+using OdeCore.Application;
 using OdeCore.Contracts;
 
 namespace OdeCore.Domain;
@@ -56,12 +57,20 @@ public sealed partial class Palette {
     /// measurement words in `measurement`, US customary unless one is named.
     public Palette(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, AppPreferences app,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
-        MeasurementSystem? measurement = null) {
+        MeasurementSystem? measurement = null)
+        : this(space, shownTabId, isPrivate, allowsInternalPages, app, catalog, memory, spaces, now, zone, measurement, playedMedia: null) { }
+
+    /// The palette as above, offering to go back to what `playedMedia` reads
+    /// the Space played.
+    internal Palette(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, AppPreferences app,
+        SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone,
+        MeasurementSystem? measurement, Func<IReadOnlyList<PlayedMedia>>? playedMedia) {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(spaces);
-        context = new(space, shownTabId, isPrivate, allowsInternalPages, app.Palette, catalog, memory, spaces, now, zone, measurement);
+        context = new(space, shownTabId, isPrivate, allowsInternalPages, app.Palette, catalog, memory, spaces, now, zone, measurement,
+            playedMedia);
     }
 
     #endregion

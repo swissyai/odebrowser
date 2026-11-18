@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// A row's one line: its title, then an em dash and what follows it in
-/// secondary text, the domain for a row that opens a page, and, when the
-/// person asked to see why results appear, the reason the palette ranked it
-/// there. A suggestion's title sets what it adds to the typed text in bold,
+/// secondary text, the domain for a row that opens a page, the site and how
+/// far in it stands for one that goes back to what a page played, and, when
+/// the person asked to see why results appear, the reason the palette ranked
+/// it there. A suggestion's title sets what it adds to the typed text in bold,
 /// and a tab's or page's title the parts that match it. The title keeps its
 /// room and the rest truncates first.
 struct BrowserCommandPaletteRowLabel: View {
@@ -49,15 +50,21 @@ struct BrowserCommandPaletteRowLabel: View {
         }
     }
 
-    /// What follows a row's title: the domain of the page it opens, without
-    /// `www.`, else its subtitle, which for a tab is its page's host and for
-    /// a search what is searched; nothing when the title already says it, as
+    /// What follows a row's title: for one that goes back to what a page
+    /// played, its subtitle, the site and how far in it stands or when it last
+    /// played; else the domain of the page it opens, without `www.`, else its
+    /// subtitle, which for a tab is its page's host and for a search what is
+    /// searched; nothing when the title already says it, as
     /// "Open youtube.com" does, or for a suggestion, whose engine the search
     /// above it already names.
     static func detail(for row: PaletteRow) -> String {
         guard row.kind != .searchSuggestion else { return "" }
         let detail =
-            if row.provider == nil, let address = row.address, let host = URL(string: address)?.host(), !host.isEmpty {
+            if row.continuesMedia {
+                row.subtitle
+            } else if row.provider == nil, let address = row.address, let host = URL(string: address)?.host(),
+                !host.isEmpty
+            {
                 domain(host)
             } else if row.tabID != nil || row.kind == .archivedTab {
                 domain(row.subtitle)

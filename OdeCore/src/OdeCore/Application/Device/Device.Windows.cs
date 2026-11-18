@@ -42,8 +42,10 @@ internal sealed partial class Device {
         var preferences = PersistentPreferences() ?? Persistent()?.Authority.Current.AppPreferences
             ?? session.AppPreferences ?? AppPreferences.Default;
         var memory = MemoryOf(space is null ? spaceId : session.RecordsOwner(space).Id);
-        return new(space is null ? null : session.Searched(space), shown, authority.Kind.IsPrivate || authority.Kind.IsPractice,
-            allowsInternalPages, preferences, SearchCatalog, memory, others, now, measurement: system);
+        bool isPrivate = authority.Kind.IsPrivate || authority.Kind.IsPractice;
+        Func<IReadOnlyList<PlayedMedia>>? played = space is null || isPrivate ? null : () => PlayedMedia(space, MediaReadLimit);
+        return new(space is null ? null : session.Searched(space), shown, isPrivate,
+            allowsInternalPages, preferences, SearchCatalog, memory, others, now, zone: null, system, played);
     }
 
     /// The rule that would refuse `intent` in `authority` now, or null when it

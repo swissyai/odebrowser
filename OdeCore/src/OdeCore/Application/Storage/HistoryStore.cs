@@ -168,6 +168,13 @@ internal sealed partial class HistoryStore : IDisposable {
         // The start of each page's readable text, as it last loaded, zlib-compressed.
         connection.Execute("CREATE TABLE IF NOT EXISTS page_text (place INTEGER PRIMARY KEY, captured_at INTEGER NOT NULL, "
             + "text BLOB NOT NULL)");
+        // What each page last played: the media's own names where the page
+        // gave them, whether it was a video (1), audio (0) or unknown (null),
+        // its length and where it stood in seconds, and when it last played.
+        // The address is kept too, so a row outlives no change of its place.
+        connection.Execute("CREATE TABLE IF NOT EXISTS media (place INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT, "
+            + "artist TEXT, album TEXT, video INTEGER, duration REAL NOT NULL, position REAL NOT NULL, played_at INTEGER NOT NULL)");
+        connection.Execute("CREATE INDEX IF NOT EXISTS media_recent ON media (played_at DESC)");
         // Each place's title, address and text words, by the place's
         // identity, with accents folded and two- and three-letter prefixes
         // indexed for typing. Contentless: the words are not kept twice.

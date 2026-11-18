@@ -1407,6 +1407,10 @@
     "harness-drop-window-click": {
       "category": "internal",
       "message": "The test harness no longer offers a window click it cannot deliver."
+    },
+    "command-bar-continue-media": {
+      "category": "new",
+      "message": "Type “continue watching”, “resume my podcast” or “continue” and a show’s name in the Command Bar to go back to what a page was playing, with how far in you were."
     }
   }
 }

@@ -133,10 +133,12 @@ internal static partial class StoredSessionCodec {
             TolerantFlag(value[Key.ShowsRecentTabs]) ?? defaults.ShowsRecentTabs,
             DecodePalettePreferences(value[Key.Palette]), DecodeTabPreviewPreferences(value[Key.TabPreviews]),
             TolerantFlag(value[Key.NestsTabsOpenedFromPages]) ?? defaults.NestsTabsOpenedFromPages,
-            DecodeFocusPreferences(value[Key.Focus]));
+            DecodeFocusPreferences(value[Key.Focus]),
+            TolerantFlag(value[Key.RemembersMedia]) ?? defaults.RemembersMedia);
     }
 
-    /// The app-wide preferences. The palette's, the previews' and nesting are
+    /// The app-wide preferences. The palette's, the previews', nesting and
+    /// remembering what played are
     /// written only once they differ from the defaults, so a release that never
     /// stored them reads its own document back unchanged.
     internal static JsonObject Encode(AppPreferences preferences) {
@@ -157,6 +159,7 @@ internal static partial class StoredSessionCodec {
         if (!preferences.TabPreviews.Equals(TabPreviewPreferences.Default)) value[Key.TabPreviews] = Encode(preferences.TabPreviews);
         if (preferences.NestsTabsOpenedFromPages) value[Key.NestsTabsOpenedFromPages] = true;
         if (preferences.Focus is { } focus && !focus.Equals(FocusPreferences.Default)) value[Key.Focus] = Encode(focus);
+        if (preferences.RemembersMedia != AppPreferences.RemembersMediaByDefault) value[Key.RemembersMedia] = preferences.RemembersMedia;
         return value;
     }
 

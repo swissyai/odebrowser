@@ -16,7 +16,7 @@ internal sealed record PaletteLeading(PaletteQuery Query, LocalAnswer Local, Add
 
 /// One way a row comes to lead the palette as its best match, so Return runs
 /// it. The rules are asked in order and the first that names a row leads:
-/// the address the field completes, what the person picked at
+/// what the text asks to go back to playing, the address the field completes, what the person picked at
 /// least twice for this text, a strongly used place whose title or address
 /// starts with the text, a command the text names, what a written answer
 /// does when the text is one of the words its card marks to lead alone, the
@@ -27,6 +27,13 @@ internal sealed record PaletteLeading(PaletteQuery Query, LocalAnswer Local, Add
 /// match leads, so Return runs what they typed.
 internal sealed class PaletteLeadRule {
     #region Static Variables
+
+    /// What the text plainly asks to go back to, as "continue watching" or
+    /// "resume" and a show's name: the last thing history remembers playing
+    /// that it names. With nothing remembered, no row is offered and the
+    /// search leads.
+    public static readonly PaletteLeadRule ContinuedMedia = new((context, leading) =>
+        leading.Completes ? leading.Ranked.Where(entry => entry.Row.ContinuesMedia).MaxBy(entry => entry.Score) : null);
 
     /// The address the field completes, as its open tab when the person
     /// prefers open tabs and one shows it, or, when the completion is a bare
@@ -128,7 +135,7 @@ internal sealed class PaletteLeadRule {
 
     /// The rules, in the order the palette asks them.
     public static IReadOnlyList<PaletteLeadRule> All { get; } =
-        [Completion, Habit, StrongPlace, NamedCommand, MarkedName, BrowserCommand, Answer, TitledAction];
+        [ContinuedMedia, Completion, Habit, StrongPlace, NamedCommand, MarkedName, BrowserCommand, Answer, TitledAction];
 
     /// The fewest letters that let a row lead by its title.
     private const int MinimumTitleLead = 3;

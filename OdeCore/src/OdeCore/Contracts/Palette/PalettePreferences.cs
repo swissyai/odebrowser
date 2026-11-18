@@ -161,7 +161,7 @@ public sealed class PaletteSource {
     public static readonly PaletteSource Saved = new(name: "saved", title: "Pinned & Saved", detail: null, section: PaletteSection.Saved,
         isSection: true, isEnabledByDefault: true, restingSection: null, finders: [new SavedTabFinder(), new FolderFinder()]);
     public static readonly PaletteSource History = new(name: "history", title: "History", detail: null, section: PaletteSection.History,
-        isSection: true, isEnabledByDefault: true, restingSection: null, finders: [new HistoryFinder()]);
+        isSection: true, isEnabledByDefault: true, restingSection: null, finders: [new HistoryFinder(), new MediaFinder()]);
     public static readonly PaletteSource Actions = new(name: "actions", title: "Actions", detail: null, section: PaletteSection.Actions,
         isSection: true, isEnabledByDefault: true, restingSection: PaletteSection.Actions, finders: [new CommandFinder()]);
     public static readonly PaletteSource Spaces = new(name: "spaces", title: "Spaces", detail: null, section: PaletteSection.Spaces,

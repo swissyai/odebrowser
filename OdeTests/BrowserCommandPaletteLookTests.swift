@@ -77,6 +77,17 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
         XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: search), "you", "A search names what it searches.")
     }
 
+    func testARowThatGoesBackToWhatPlayedSaysHowFarInItStandsAfterItsTitle() {
+        let played = row(
+            .history, title: "Continue Lupin", subtitle: "Netflix · 23 of 48 min",
+            address: "https://www.netflix.com/watch/1", continuesMedia: true)
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: played), "Netflix · 23 of 48 min")
+
+        let open = row(
+            .tab, title: "Continue watching", subtitle: "Netflix · yesterday", tabID: UUID(), continuesMedia: true)
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: open), "Netflix · yesterday")
+    }
+
     func testATabTitleSetsInBoldThePartsTheCoreMatched() async throws {
         let titles = [
             "Swift Evolution": "https://www.swift.org/swift-evolution/",
@@ -122,12 +133,12 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
 
     private func row(
         _ kind: PaletteRowKind, title: String, subtitle: String, address: String? = nil, tabID: UUID? = nil,
-        provider: SearchProvider? = nil, emphasis: PaletteEmphasis? = nil
+        provider: SearchProvider? = nil, emphasis: PaletteEmphasis? = nil, continuesMedia: Bool = false
     ) -> PaletteRow {
         PaletteRow(
             kind: kind, title: title, subtitle: subtitle, symbol: kind.symbol, subjectID: nil, tabID: tabID,
             address: address, command: nil, provider: provider, settingsPage: nil, scope: nil, reason: nil, answer: nil,
-            topResult: nil, card: nil, emphasis: emphasis)
+            topResult: nil, card: nil, emphasis: emphasis, continuesMedia: continuesMedia)
     }
 
     /// The UTF-16 offset and length of each run of `row`'s title the row

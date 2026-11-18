@@ -540,7 +540,7 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
             kind: rowKind, title: card.title, subtitle: "", symbol: "questionmark.circle",
             subjectID: nil, tabID: nil, address: nil, command: action.command, provider: nil,
             settingsPage: action.settingsPage, scope: nil, reason: nil,
-            answer: rowKind == .answer ? card : nil, topResult: nil, card: nil, emphasis: nil)
+            answer: rowKind == .answer ? card : nil, topResult: nil, card: nil, emphasis: nil, continuesMedia: false)
         let answer = PaletteAnswer(
             groups: [PaletteGroup(section: .answer, rows: [row])], completion: nil, suggestionAddress: nil,
             offeredSearch: nil, offeredScope: nil, matchingProviders: [], entry: nil, definitionTerm: nil,

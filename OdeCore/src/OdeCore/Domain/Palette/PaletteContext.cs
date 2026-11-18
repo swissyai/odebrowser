@@ -1,3 +1,4 @@
+using OdeCore.Application;
 using OdeCore.Contracts;
 
 namespace OdeCore.Domain;
@@ -58,13 +59,21 @@ internal sealed class PaletteContext {
     /// The frecency of each host the Space knows, made on first use.
     private Dictionary<string, double>? hostFrecencies;
 
+    /// Reads what history remembers the Space played, last played first, or
+    /// null where it remembers nothing, as in a private window.
+    private readonly Func<IReadOnlyList<PlayedMedia>>? playedMedia;
+
+    /// What `playedMedia` read, on first use.
+    private IReadOnlyList<PlayedMedia>? played;
+
     #endregion
 
     #region Constructors
 
     public PaletteContext(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, PalettePreferences preferences,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
-        MeasurementSystem? measurement = null) {
+        MeasurementSystem? measurement = null, Func<IReadOnlyList<PlayedMedia>>? playedMedia = null) {
+        this.playedMedia = playedMedia;
         Space = space;
         ShownTabId = shownTabId;
         IsPrivate = isPrivate;
@@ -80,6 +89,14 @@ internal sealed class PaletteContext {
         Measurement = measurement ?? MeasurementSystem.US;
         History = space is null ? null : AddressIndex.Of(space.History);
     }
+
+    #endregion
+
+    #region Actions - Media
+
+    /// What history remembers the Space played, last played first, read
+    /// only when text asks to go back to it.
+    public IReadOnlyList<PlayedMedia> PlayedMedia() => played ??= IsPrivate ? [] : playedMedia?.Invoke() ?? [];
 
     #endregion
 

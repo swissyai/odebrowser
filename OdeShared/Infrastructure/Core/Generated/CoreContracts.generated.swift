@@ -1160,6 +1160,7 @@ struct AppConfiguration: Equatable, Sendable {
 }
 
 struct AppPreferences: Equatable, Sendable {
+    static let remembersMediaByDefault: Bool = true
     static let `default` = AppPreferences(
         startup: StartupBehavior.showStartPage,
         offersTranslation: true,
@@ -1203,7 +1204,8 @@ struct AppPreferences: Equatable, Sendable {
         ),
         tabPreviews: TabPreviewPreferences(showsPreviews: true, sitesWithoutPreviews: []),
         nestsTabsOpenedFromPages: false,
-        focus: nil
+        focus: nil,
+        remembersMedia: true
     )
 
     var startup: StartupBehavior
@@ -1221,6 +1223,7 @@ struct AppPreferences: Equatable, Sendable {
     var tabPreviews: TabPreviewPreferences
     var nestsTabsOpenedFromPages: Bool
     var focus: FocusPreferences?
+    var remembersMedia: Bool
 }
 
 struct AppPreferencesChanged: CoreChange, Equatable, Sendable {
@@ -5322,6 +5325,7 @@ struct PaletteRow: Equatable, Sendable {
     let topResult: String?
     let card: PaletteCard?
     let emphasis: PaletteEmphasis?
+    let continuesMedia: Bool
 
     /// The fields of a `PaletteRow` alone, as a platform builds one to send. The
     /// core resolves the rest when it reads it.
@@ -5342,6 +5346,7 @@ struct PaletteRow: Equatable, Sendable {
         var topResult: String?
         var card: PaletteCard?
         var emphasis: PaletteEmphasis?
+        var continuesMedia: Bool
     }
 
     /// The record's fields alone, as a platform sends it back.
@@ -5362,7 +5367,8 @@ struct PaletteRow: Equatable, Sendable {
             answer: answer,
             topResult: topResult,
             card: card,
-            emphasis: emphasis
+            emphasis: emphasis,
+            continuesMedia: continuesMedia
         )
     }
 }
@@ -5848,6 +5854,19 @@ struct ReloadPage: PageRequest, Equatable, Sendable {
 
     let pageID: UUID
     let bypassesCache: Bool
+}
+
+struct RememberMediaPlayback: Intent, PaletteIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let spaceID: UUID
+    let url: String
+    let title: String?
+    let artist: String?
+    let album: String?
+    let isVideo: Bool?
+    let duration: Double
+    let position: Double
+    let playedAt: Date
 }
 
 struct RememberQuickWindowSpace: Intent, LinkIntent, Equatable, Sendable {
