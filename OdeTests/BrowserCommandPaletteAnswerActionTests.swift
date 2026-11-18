@@ -341,9 +341,12 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
         XCTAssertEqual(route.navigation.selection, browser.shownSpace.map { .space($0.id) })
         XCTAssertEqual(route.spaceTab, .privacy)
 
-        let practice = try BrowserOnboardingPractice(shortcuts: BrowserShortcutStore())
-        defer { practice.leave() }
-        let practiceRoot = makeRoot(browser: practice.browser)
+        let practiceCore = OdeCore()
+        let practiceBrowser = BrowserStore(
+            credentialVault: InMemoryCredentialVault(), browsingMode: .standard,
+            family: BrowserStoreFamily(startingAs: .practice, in: practiceCore), core: practiceCore)
+        defer { practiceBrowser.family.close() }
+        let practiceRoot = makeRoot(browser: practiceBrowser)
         let revision = presentation.revision
         let requestedAssignment = presentation.requestedAssignment
         XCTAssertFalse(practiceRoot.openPaletteSettings(BrowserSettingsDestination.general.name, in: presentation))

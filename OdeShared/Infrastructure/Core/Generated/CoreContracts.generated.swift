@@ -19931,7 +19931,7 @@ struct SetupStep: Hashable, Sendable {
     static let manualSetup = SetupStep(tag: 6, kind: .manualSetup, name: "manualSetup", progressPosition: 3)
     static let complete = SetupStep(tag: 7, kind: .complete, name: "complete", progressPosition: 4)
     static let look = SetupStep(tag: 8, kind: .look, name: "look", progressPosition: 1)
-    static let layout = SetupStep(tag: 9, kind: .layout, name: "layout", progressPosition: 1)
+    static let layout = SetupStep(tag: 9, kind: .layout, name: "layout", progressPosition: 3)
     static let practice = SetupStep(tag: 10, kind: .practice, name: "practice", progressPosition: 4)
 
     static let all: [SetupStep] = [

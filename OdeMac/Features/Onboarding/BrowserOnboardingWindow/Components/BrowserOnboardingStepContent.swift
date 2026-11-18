@@ -42,16 +42,13 @@ struct BrowserOnboardingStepContent: View, BrowserOnboardingPages {
 
     func layoutPage() -> some View {
         BrowserOnboardingLayoutPage(
-            back: back, continueSetup: continueSetup,
-            offersCurrentLayout: flow.offersCurrentLayout)
+            back: back, openOde: openOde, offersCurrentLayout: flow.offersCurrentLayout,
+            selection: Bindable(flow).tabPlacement)
     }
 
-    func practicePage() -> some View {
-        BrowserOnboardingPracticePage(
-            branding: flow.manualSetup.space(selectedManualSpaceID)?.customization.branding
-                ?? flow.look.previewBranding,
-            back: back, finish: openOde)
-    }
+    /// Setup on the Mac shows no practice page; the Getting Started tour
+    /// teaches the same in the browser.
+    func practicePage() -> some View { EmptyView() }
 
     func lookPage() -> some View {
         BrowserOnboardingLookPage(
@@ -83,7 +80,7 @@ struct BrowserOnboardingStepContent: View, BrowserOnboardingPages {
             accessLabel: flow.importAccessLabel,
             toggleSelection: flow.toggleSelection,
             scanForMore: flow.scanForMore,
-            beginManualSetup: beginManualSetup,
+            continueWithoutImporting: flow.continueWithoutImporting,
             continueImport: flow.continueImportQueue,
             cancelRead: flow.cancelImportRead,
             back: back
@@ -132,11 +129,6 @@ struct BrowserOnboardingStepContent: View, BrowserOnboardingPages {
 
     private func continueSetup() {
         if let next = flow.state?.nextStep { transition(to: next) }
-    }
-
-    private func beginManualSetup() {
-        flow.beginManualSetup()
-        flow.manualSetup.repairSelection($selectedManualSpaceID)
     }
 
     private func transition(to step: SetupStep) {

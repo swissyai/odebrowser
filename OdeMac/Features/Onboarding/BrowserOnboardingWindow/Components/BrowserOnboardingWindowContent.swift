@@ -55,7 +55,7 @@ struct BrowserOnboardingWindowContent: View {
             .animation(motion(OdeMotion.onboardingStep), value: flow.importStage == nil)
         }
         .overlay(alignment: .topTrailing) {
-            if flow.step != .practice && flow.step != .complete {
+            if flow.step != .complete {
                 Button("Skip setup", action: skipToEnd)
                     .buttonStyle(.odeSecondary)
                     .disabled(flow.isCommittingImport || flow.isCompletingSetup)

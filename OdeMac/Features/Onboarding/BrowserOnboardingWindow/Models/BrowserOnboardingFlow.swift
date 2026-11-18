@@ -49,6 +49,9 @@ final class BrowserOnboardingFlow {
     private(set) var keychainWasRefused = false
     /// Whether the empty Spaces of the review show, folded away until asked.
     var showsEmptyReviewSpaces = false
+    /// Where the person chose to put tabs, kept while they go back and forth
+    /// until Open Ode applies it; nil until they choose.
+    var tabPlacement: BrowserOnboardingTabPlacement?
     /// The stage the import plays on while it runs, and for a moment after.
     private(set) var importStage: BrowserOnboardingImportStage?
 
@@ -260,6 +263,7 @@ final class BrowserOnboardingFlow {
     private func applyReset(for request: BrowserOnboardingRequest) {
         invalidateOperations()
         self.request = request
+        tabPlacement = nil
         currentImportPayload = nil
         start()
     }
@@ -296,6 +300,18 @@ final class BrowserOnboardingFlow {
     func chooseLook(_ look: SetupLook) {
         guard !isImportSelectionLocked else { return }
         send(ChooseSetupLook(look: look))
+    }
+
+    /// Goes on without importing, leaving any read that has not finished, to
+    /// where the core leads from choosing browsers: where tabs go in a first
+    /// run, or setting Spaces up by hand.
+    func continueWithoutImporting() {
+        guard !isCommittingImport else { return }
+        abandonImportPreparation()
+        // The core names where setup goes without importing from choosing
+        // browsers, the page this is pressed on.
+        if step != .importBrowser { send(ShowSetupStep(step: .importBrowser)) }
+        send(ShowSetupStep(step: state?.nextStep ?? .manualSetup))
     }
 
     /// Sets Spaces up by hand, leaving any read that has not finished.

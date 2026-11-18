@@ -14,7 +14,7 @@ public sealed class DevicePlatform {
     /// before any browser window. Agents the person runs on the Mac may use it.
     public static readonly DevicePlatform Desktop = new(name: "desktop", warningReleaseLimit: _ => 1,
         criticalReleaseLimit: eligible => Math.Max(1, (eligible + 1) / 2), keepsSetupDraft: false, choosesLook: false,
-        importsBrowsers: true, offersSetupPractice: true,
+        importsBrowsers: true, choosesLayout: true,
         sharesPagesAcrossWindows: true,
         forcesSetup: environment => environment.ForcesOnboardingWelcome || environment.ForcesDesktopSetup,
         setupHoldsFirstWindow: true, showcaseOpensStartPage: false, offersAgents: true, filterConditions: [],
@@ -28,7 +28,7 @@ public sealed class DevicePlatform {
     /// in the background. First-run setup covers the browser, which opens
     /// beneath it as the person chose. No agent uses it.
     public static readonly DevicePlatform Mobile = new(name: "mobile", warningReleaseLimit: _ => 0,
-        criticalReleaseLimit: _ => 1, keepsSetupDraft: true, choosesLook: false, importsBrowsers: false, offersSetupPractice: false,
+        criticalReleaseLimit: _ => 1, keepsSetupDraft: true, choosesLook: false, importsBrowsers: false, choosesLayout: false,
         sharesPagesAcrossWindows: false,
         forcesSetup: environment => environment.ForcesOnboardingWelcome || environment.ForcesMobileSetup,
         setupHoldsFirstWindow: false, showcaseOpensStartPage: true, offersAgents: false, filterConditions: ["env_mobile"],
@@ -56,8 +56,10 @@ public sealed class DevicePlatform {
     /// hand.
     public bool ImportsBrowsers { get; }
 
-    /// Whether setup includes layout choice and disposable practice rather than opening a guide afterwards.
-    internal bool OffersSetupPractice { get; }
+    /// Whether a guided setup ends by asking where tabs go, after any import
+    /// and without setting Spaces up by hand, then opens the Getting Started
+    /// guide, as the Mac's does. The core's own rule, which no platform reads.
+    internal bool ChoosesLayout { get; }
 
     /// Whether the windows over one workspace share one set of pages, as the
     /// Mac's do; each iPad scene keeps pages of its own. The core's own rule,
@@ -102,14 +104,14 @@ public sealed class DevicePlatform {
     #region Constructors
 
     private DevicePlatform(string name, Func<int, int> warningReleaseLimit, Func<int, int> criticalReleaseLimit,
-        bool keepsSetupDraft, bool choosesLook, bool importsBrowsers, bool offersSetupPractice, bool sharesPagesAcrossWindows,
+        bool keepsSetupDraft, bool choosesLook, bool importsBrowsers, bool choosesLayout, bool sharesPagesAcrossWindows,
         Func<LaunchEnvironment, bool> forcesSetup, bool setupHoldsFirstWindow, bool showcaseOpensStartPage, bool offersAgents,
         IReadOnlyList<string> filterConditions, IReadOnlyList<string> engineConditions) {
         Name = name;
         KeepsSetupDraft = keepsSetupDraft;
         ChoosesLook = choosesLook;
         ImportsBrowsers = importsBrowsers;
-        OffersSetupPractice = offersSetupPractice;
+        ChoosesLayout = choosesLayout;
         SharesPagesAcrossWindows = sharesPagesAcrossWindows;
         SetupHoldsFirstWindow = setupHoldsFirstWindow;
         ShowcaseOpensStartPage = showcaseOpensStartPage;

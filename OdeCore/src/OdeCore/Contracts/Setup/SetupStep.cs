@@ -17,7 +17,7 @@ public sealed class SetupStep {
 
     /// Where setup opens for a person new to Ode, or who asked to see it again.
     public static readonly SetupStep Welcome = new(Kinds.Welcome, name: "welcome", progressPosition: 0,
-        next: (platform, _) => platform.OffersSetupPractice ? Layout : platform.ChoosesLook ? Look : platform.ImportsBrowsers ? ImportBrowser : ManualSetup,
+        next: (platform, _) => platform.ChoosesLook ? Look : platform.ImportsBrowsers ? ImportBrowser : ManualSetup,
         back: (_, _) => null);
     /// The tour of Spaces, tabs and sync, one page each.
     public static readonly SetupStep FeatureSpaces = new(Kinds.FeatureSpaces, name: "featureSpaces", progressPosition: 0,
@@ -26,22 +26,28 @@ public sealed class SetupStep {
         next: (_, _) => FeatureSync, back: (_, _) => null);
     public static readonly SetupStep FeatureSync = new(Kinds.FeatureSync, name: "featureSync", progressPosition: 0,
         next: (_, _) => ManualSetup, back: (_, _) => null);
-    /// Choosing the browsers to import from, and reading them.
+    /// Choosing the browsers to import from, and reading them. Next is where
+    /// setup goes without importing: where tabs go in a Mac's guided setup,
+    /// or else setting Spaces up by hand.
     public static readonly SetupStep ImportBrowser = new(Kinds.ImportBrowser, name: "importBrowser", progressPosition: 1,
-        next: (_, _) => null, back: (entry, platform) => !entry.IsGuided ? null : platform.OffersSetupPractice ? Layout : platform.ChoosesLook ? Look : Welcome);
+        next: (platform, entry) => entry.IsGuided && platform.ChoosesLayout ? Layout : ManualSetup,
+        back: (entry, platform) => !entry.IsGuided ? null : platform.ChoosesLook ? Look : Welcome);
     /// Reviewing what one browser brings, and importing it.
     public static readonly SetupStep Review = new(Kinds.Review, name: "review", progressPosition: 2, next: (_, _) => null,
         back: (_, _) => ImportBrowser);
-    /// Setting up Spaces by hand.
+    /// Setting up Spaces by hand: where a phone's setup goes from the welcome,
+    /// and where setting Spaces up from the app opens. A Mac's first run
+    /// starts with its one default Space instead, as skipping setup does.
     public static readonly SetupStep ManualSetup = new(Kinds.ManualSetup, name: "manualSetup", progressPosition: 3,
-        next: (platform, entry) => platform.OffersSetupPractice && entry.IsGuided ? Practice : Complete,
+        next: (_, _) => Complete,
         back: (entry, platform) => !entry.IsGuided ? null
             : platform.ImportsBrowsers ? ImportBrowser
             : platform.ChoosesLook ? Look
             : Welcome);
     /// What setup is about to do, or did, before Ode opens. Setup that
     /// walks the person through Ode reaches it from the manual setup, which
-    /// finishing then applies, and Back returns there.
+    /// finishing then applies, and Back returns there. A Mac's first run
+    /// ends on where tabs go instead, which opens Ode itself.
     public static readonly SetupStep Complete = new(Kinds.Complete, name: "complete", progressPosition: 4, next: (_, _) => null,
         back: (entry, _) => entry.IsGuided ? ManualSetup : null);
     /// Choosing the look the Spaces setup makes wear, on a platform that offers it.
@@ -50,10 +56,14 @@ public sealed class SetupStep {
     public static readonly SetupStep Look = new(Kinds.Look, name: "look", progressPosition: 1,
         next: (platform, _) => platform.ImportsBrowsers ? ImportBrowser : ManualSetup, back: (_, _) => Welcome);
 
-    /// Previewing a layout changes no preferences until the person confirms it.
-    public static readonly SetupStep Layout = new(Kinds.Layout, name: "layout", progressPosition: 1,
-        next: (_, _) => ImportBrowser, back: (_, _) => Welcome);
-    /// Optional real controls in a disposable workspace. No attempts or results are kept.
+    /// Where tabs go, the last page of a Mac's first run, after any import:
+    /// finishing from it opens Ode. Previewing a layout changes no
+    /// preferences until the person confirms it.
+    public static readonly SetupStep Layout = new(Kinds.Layout, name: "layout", progressPosition: 3,
+        next: (_, _) => null, back: (_, _) => ImportBrowser);
+    /// Practice in a disposable workspace, which no setup shows any more: the
+    /// Getting Started tour teaches the same in the browser. It keeps its
+    /// place in `All`, which is append-only.
     public static readonly SetupStep Practice = new(Kinds.Practice, name: "practice", progressPosition: 4,
         next: (_, _) => null, back: (_, _) => ManualSetup);
 

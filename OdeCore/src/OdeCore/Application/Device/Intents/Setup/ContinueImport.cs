@@ -2,17 +2,20 @@ using OdeCore.Application;
 
 namespace OdeCore.Contracts;
 
-/// Goes on from choosing browsers: with none chosen, to setting up Spaces by
-/// hand; otherwise to reading the next chosen browser, which the platform
-/// then reads and hands back in `ReviewImport`.
+/// Goes on from choosing browsers: with none chosen, to where tabs go when
+/// setup asks that last, or else to setting up Spaces by hand; otherwise to
+/// reading the next chosen browser, which the platform then reads and hands
+/// back in `ReviewImport`.
 public sealed record ContinueImport() : SetupFlowIntent {
     #region Actions - Device
 
-    /// The flow goes on from choosing browsers: to the manual setup when none
-    /// is chosen, or to reading the next chosen one.
+    /// The flow goes on from choosing browsers: to where tabs go or the manual
+    /// setup when none is chosen, or to reading the next chosen browser.
     internal override void Apply(Device device, DeviceTurn turn) => device.ReviseFlow(turn.Changes, (chosen, session) => {
         var flow = Device.Idle(chosen);
         if (flow.Selected.Count == 0) {
+            if (flow.Entry.IsGuided && device.Platform.ChoosesLayout)
+                return flow with { Step = SetupStep.Layout, Phase = SetupPhase.Idle, Source = null, Failure = null };
             device.BeginSetup(flow.WorkspaceId, session, startsOver: false, flow.Look, turn.Changes, turn.Ids);
             return flow with { Step = SetupStep.ManualSetup, Phase = SetupPhase.Idle, Source = null, Failure = null };
         }

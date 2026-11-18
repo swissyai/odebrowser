@@ -6,7 +6,7 @@ import XCTest
 final class BrowserSetupFinishTests: XCTestCase {
     // MARK: - Actions - Finishing
 
-    func testAnUnchangedProtectedSpaceDoesNotNeedUnlockToAddANewSpaceWithoutPractice() async throws {
+    func testAnUnchangedProtectedSpaceDoesNotNeedUnlockToAddANewSpace() async throws {
         var session = SessionState.Seed.preview
         session.spaces[0].settings.accessPolicy = .deviceOwnerAuthentication
         for platform in [DevicePlatform.desktop, .mobile] {
@@ -32,7 +32,7 @@ final class BrowserSetupFinishTests: XCTestCase {
         }
     }
 
-    func testSkippingOptionalDesktopPracticeKeepsChosenSpacesAndRequiresUnlockBeforeApplyingThem() async throws {
+    func testFinishingKeepsChosenSpacesAndRequiresUnlockBeforeApplyingThem() async throws {
         var session = SessionState.Seed.preview
         session.spaces[0].settings.accessPolicy = .deviceOwnerAuthentication
         let browser = BrowserStore(seed: session)
@@ -44,11 +44,10 @@ final class BrowserSetupFinishTests: XCTestCase {
         let setup = BrowserManualSetupModel(core: browser.core)
         setup.nameBinding(for: session.spaces[0].id).wrappedValue = "Chosen protected Space"
         let addedID = try XCTUnwrap(setup.addSpace())
-        try browser.core.send(ShowSetupStep(step: .practice))
         let before = browser.sessionSeed
 
-        // This is the same normal finish the offer and live practice use;
-        // no sample needs to have opened for the person's choices to survive.
+        // This is the same normal finish Open Ode uses; the person's choices
+        // survive a refused unlock.
         let refused = Task { await BrowserSetupFinish.finish(browser: browser, spaceAccess: access) }
         defer {
             refused.cancel()

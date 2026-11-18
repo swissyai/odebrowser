@@ -12,10 +12,10 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let appearance = BrowserDeviceAppearanceStore(defaults: defaults)
-        var continued = 0
+        var opened = 0
         let page = BrowserOnboardingLayoutPage(
-            back: BrowserOnboardingBackAction(closes: false, action: {}), continueSetup: { continued += 1 },
-            appearance: appearance, defaults: defaults)
+            back: BrowserOnboardingBackAction(closes: false, action: {}), openOde: { opened += 1 },
+            selection: .constant(nil), appearance: appearance, defaults: defaults)
         XCTAssertFalse(appearance.sidebarOnRight)
 
         page.confirmSelection(.right)
@@ -29,7 +29,7 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         XCTAssertTrue(appearance.sidebarOnRight, "Choosing top tabs preserves the next sidebar's side")
         page.confirmSelection(.left)
         XCTAssertFalse(appearance.sidebarOnRight)
-        XCTAssertEqual(continued, 3)
+        XCTAssertEqual(opened, 3, "Each confirmation opens Ode")
     }
 
     func testOnlySetupRunAgainOffersToKeepTheCurrentLayout() {
@@ -39,6 +39,24 @@ final class BrowserOnboardingFlowTests: XCTestCase {
             makeFlow(sourceDiscovery: discovery, reader: reader, entryPoint: .firstRun).offersCurrentLayout,
             "A first run has no layout in use to keep")
         XCTAssertTrue(makeFlow(sourceDiscovery: discovery, reader: reader, entryPoint: .rerun).offersCurrentLayout)
+    }
+
+    func testWhereTabsGoIsKeptAsThePersonGoesBackAndForthUntilSetupStartsOver() {
+        let flow = makeFlow(
+            sourceDiscovery: StubSourceDiscovery(sources: []), reader: SequencedImportReader(results: []),
+            entryPoint: .firstRun)
+        flow.start()
+        flow.show(.importBrowser)
+        flow.continueWithoutImporting()
+        XCTAssertEqual(flow.step, .layout)
+        XCTAssertEqual(flow.state?.backStep, .importBrowser)
+        XCTAssertNil(flow.state?.nextStep, "Where tabs go is the last page; Open Ode finishes from it")
+        flow.tabPlacement = .right
+        flow.show(.importBrowser)
+        flow.continueWithoutImporting()
+        XCTAssertEqual(flow.tabPlacement, .right)
+        flow.reset(for: BrowserOnboardingRequest(entryPoint: .firstRun))
+        XCTAssertNil(flow.tabPlacement)
     }
 
     func testAWelcomeInABuildWithoutICloudNeverWaitsOnIt() throws {
@@ -93,9 +111,9 @@ final class BrowserOnboardingFlowTests: XCTestCase {
                 try await waitUntil(interval: .zero) { flow.step == .review }
             }
 
-            flow.beginManualSetup()
+            flow.continueWithoutImporting()
 
-            XCTAssertEqual(flow.step, .manualSetup)
+            XCTAssertEqual(flow.step, .layout, "A first run goes from importing to where tabs go")
             XCTAssertEqual(flow.look, .heraldic)
             let result = await BrowserSetupFinish.finish(
                 browser: flow.browser, spaceAccess: BrowserSpaceAccessController())
@@ -107,7 +125,8 @@ final class BrowserOnboardingFlowTests: XCTestCase {
             XCTAssertEqual(tabs.filter { $0.id == guide.tabID }.map(\.id), [guide.tabID])
             XCTAssertEqual(flow.browser.shownTab?.id, guide.tabID)
             XCTAssertEqual(flow.browser.shownTab?.nativeTabContent, .gettingStarted)
-            XCTAssertEqual(tabs.first { $0.id == guide.tabID }?.placement, .saved)
+            // The tour's guide opens among the open tabs.
+            XCTAssertEqual(tabs.first { $0.id == guide.tabID }?.placement, .current)
             XCTAssertEqual(flow.browser.shownSpace?.id, guide.spaceID)
             XCTAssertEqual(flow.browser.shownSpace?.profileID, guide.profileID)
             XCTAssertFalse(flow.browser.spaceModels.contains { $0.settings.name == "Not Imported" })
@@ -118,7 +137,7 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         }
     }
 
-    func testContinuingWithoutImportingDiscardsALateReadAndFinishesTheManualSetup() async throws {
+    func testContinuingWithoutImportingDiscardsALateReadAndFinishesWithTheSpacesThereAre() async throws {
         let reader = SuspendedFlowImportReader()
         let flow = makeFlow(
             sourceDiscovery: StubSourceDiscovery(sources: [source(.arc)]), reader: reader, entryPoint: .firstRun)
@@ -131,14 +150,14 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         flow.continueImportQueue()
         await reader.waitUntilStarted()
 
-        flow.beginManualSetup()
+        flow.continueWithoutImporting()
         let discarded = expectation(description: "Continuing without import discards the abandoned read")
         var output = readOutput(application: .arc, spaces: [makeSpace(name: "Not Imported")])
         output.discard = { discarded.fulfill() }
         await reader.complete(output)
         await fulfillment(of: [discarded], timeout: 2)
 
-        XCTAssertEqual(flow.step, .manualSetup)
+        XCTAssertEqual(flow.step, .layout)
         XCTAssertEqual(flow.look, .heraldic)
         XCTAssertNil(flow.review)
         let result = await BrowserSetupFinish.finish(browser: flow.browser, spaceAccess: BrowserSpaceAccessController())
@@ -150,7 +169,8 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         XCTAssertEqual(tabs.filter { $0.id == guide.tabID }.map(\.id), [guide.tabID])
         XCTAssertEqual(flow.browser.shownTab?.id, guide.tabID)
         XCTAssertEqual(flow.browser.shownTab?.nativeTabContent, .gettingStarted)
-        XCTAssertEqual(tabs.first { $0.id == guide.tabID }?.placement, .saved)
+        // The tour's guide opens among the open tabs.
+        XCTAssertEqual(tabs.first { $0.id == guide.tabID }?.placement, .current)
         XCTAssertEqual(flow.browser.shownSpace?.id, guide.spaceID)
         XCTAssertEqual(flow.browser.shownSpace?.profileID, guide.profileID)
     }
@@ -185,10 +205,10 @@ final class BrowserOnboardingFlowTests: XCTestCase {
     }
 
     /// Import choices and later draft edits have distinct commit boundaries.
-    /// Going Back, resuming the held draft and leaving practice must not
-    /// replace imported tabs or apply customization before Finish. A new Mac
-    /// setup request deliberately starts its transient draft over.
-    func testImportedSpacesSurviveDraftNavigationResumeAndPracticeCleanup() async throws {
+    /// Going Back and resuming the held draft must not replace imported tabs
+    /// or apply customization before Finish. A new Mac setup request
+    /// deliberately starts its transient draft over.
+    func testImportedSpacesSurviveDraftNavigationAndResume() async throws {
         let work = SpaceState.Seed(
             name: "Imported Work", accent: .indigo,
             tabs: [
@@ -211,7 +231,8 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         let leftOut = try XCTUnwrap(reviewed.sourceSpace.tabs.models.first { $0.title == "Leave" })
         flow.setIncluded(leftOut.id, false, in: reviewed.id)
         flow.commitReviewedImport()
-        try await waitUntil(interval: .zero) { flow.step == .manualSetup }
+        try await waitUntil(interval: .zero) { flow.step == .layout }
+        flow.beginManualSetup()
 
         let imported = flow.browser.sessionSeed
         let actual = try XCTUnwrap(flow.destinationSpaces.first { $0.settings.name == "Imported Work" })
@@ -225,7 +246,7 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         setup.symbolBinding(for: actual.id).wrappedValue = "briefcase.fill"
         setup.brandingBinding(for: actual.id).wrappedValue = SpaceColorPreset.azure.branding
         let draft = try XCTUnwrap(setup.space(actual.id))
-        flow.show(.practice)
+        flow.show(.layout)
         flow.show(.manualSetup)
         flow.cancelOperations()
         flow.beginManualSetup()
@@ -241,14 +262,7 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         setup.brandingBinding(for: actual.id).wrappedValue = draft.customization.branding
         XCTAssertEqual(setup.space(actual.id), draft)
 
-        let practice = try BrowserOnboardingPractice(shortcuts: BrowserShortcutStore(core: flow.browser.core))
-        defer { practice.leave() }
-        practice.browser.selectTab(practice.sampleID)
-        practice.actions.perform(.nextSpace)
-        practice.leave()
-        XCTAssertFalse(practice.browser.family.isOpen)
         XCTAssertEqual(flow.browser.sessionSeed, imported)
-        flow.show(.practice)
         let result = await BrowserSetupFinish.finish(browser: flow.browser, spaceAccess: BrowserSpaceAccessController())
         XCTAssertTrue(result is BrowserSetupCompleted)
         let finished = try XCTUnwrap(flow.browser.spaceModel(actual.id))

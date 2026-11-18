@@ -26,13 +26,18 @@ public sealed partial class BrowserContractsTests {
         var manual = device.Send(new StartSetup(device.Workspace, SetupEntry.ManualSetup));
         Assert.Equal((SetupStep.ManualSetup, (SetupStep?)null), (Flowing(manual).Step, Flowing(manual).BackStep));
         Assert.Contains(manual, change => change is SetupDraftChanged { Draft: not null });
-        // A Mac offers layout before import; mobile keeps its existing setup.
+        // A Mac goes from the welcome to importing, and asks where tabs go
+        // last, without setting Spaces up by hand; mobile keeps its setup.
         var guided = Flowing(device.Send(new StartSetup(device.Workspace, SetupEntry.FirstRun)));
-        Assert.Equal((SetupStep.Welcome, SetupStep.Layout, (SetupStep?)null), (guided.Step, guided.NextStep, guided.BackStep));
-        Assert.Equal(SetupStep.Layout, Flowing(device.Send(new ShowSetupStep(SetupStep.ImportBrowser))).BackStep);
-        var skipped = Flowing(device.Send(new ContinueImport()));
-        Assert.Equal((SetupStep.ManualSetup, SetupStep.ImportBrowser), (skipped.Step, skipped.BackStep));
-        Assert.Null(Flowing(device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser))).BackStep);
+        Assert.Equal((SetupStep.Welcome, SetupStep.ImportBrowser, (SetupStep?)null), (guided.Step, guided.NextStep, guided.BackStep));
+        var choosing = Flowing(device.Send(new ShowSetupStep(SetupStep.ImportBrowser)));
+        Assert.Equal((SetupStep.Welcome, SetupStep.Layout), (choosing.BackStep, choosing.NextStep));
+        var skippedChanges = device.Send(new ContinueImport());
+        var skipped = Flowing(skippedChanges);
+        Assert.Equal((SetupStep.Layout, SetupStep.ImportBrowser, (SetupStep?)null), (skipped.Step, skipped.BackStep, skipped.NextStep));
+        Assert.DoesNotContain(skippedChanges, change => change is SetupDraftChanged);
+        var importing = Flowing(device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser)));
+        Assert.Equal(((SetupStep?)null, SetupStep.ManualSetup), (importing.BackStep, importing.NextStep));
         Assert.IsType<PersistentWorkspaceRequired>(Assert.Throws<Rejected>(() =>
             device.Send(new StartSetup(device.Attach(session, WorkspaceKind.Private), SetupEntry.FirstRun))).Rejection);
 
@@ -44,7 +49,7 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
-    public void DesktopFirstSetupOpensItsGuideOnceAfterApplyingTheDraft() {
+    public void DesktopFirstSetupEndsWhereTabsGoAndOpensItsGuideOnceWithTheSpacesItHas() {
         var session = SavedSession().Document["session"]!;
         // The legacy fixture is normally a disposable first-launch seed.
         // This contract protects an existing, non-disposable workspace.
@@ -53,20 +58,15 @@ public sealed partial class BrowserContractsTests {
         var window = device.Showing(session);
         device.Send(new StartSetup(device.Workspace, SetupEntry.FirstRun));
         var layout = Flowing(device.Send(new ShowSetupStep(SetupStep.Layout)));
-        Assert.Equal((SetupStep.Welcome, SetupStep.ImportBrowser), (layout.BackStep, layout.NextStep));
-        device.Send(new ShowSetupStep(SetupStep.ManualSetup));
-        var added = Drafted(device.Send(new AddSetupSpace())).Spaces.Last().SpaceId;
-        var practice = Flowing(device.Send(new ShowSetupStep(SetupStep.Practice)));
-        Assert.Equal((SetupStep.ManualSetup, true), (practice.BackStep, practice.OpensGuide));
+        Assert.Equal((SetupStep.ImportBrowser, (SetupStep?)null, true), (layout.BackStep, layout.NextStep, layout.OpensGuide));
         var before = device.Authority.Current.Spaces.ToArray();
 
-        // Normal finishing applies the draft once; practice has no saved progress.
+        // Finishing where tabs go keeps the Spaces as they are, as skipping
+        // setup does, and opens the guide in the first.
         var changes = device.Send(new FinishSetup(window));
         Assert.Contains(new SetupCompletedChanged(true), changes);
         Assert.Contains(new SetupFinished(device.Workspace, device.Authority.Current.Spaces.First().Id), changes);
-        Assert.Contains(device.Authority.Current.Spaces, space => space.Id == added);
-        foreach (var original in before)
-            Assert.Equal(original, device.Authority.Current.Spaces.Single(space => space.Id == original.Id));
+        Assert.Equal(before, device.Authority.Current.Spaces);
         Assert.Null(device.Query(new LaunchSetup(LaunchEnvironment.Installed)).Setup);
         var repeated = device.Send(new FinishSetup(window));
         Assert.Empty(repeated.OfType<SetupDraftChanged>());
@@ -81,7 +81,7 @@ public sealed partial class BrowserContractsTests {
         var window = device.Showing(session);
         device.Send(new AdoptSetupCompletion(Completed: true));
         var rerun = Flowing(device.Send(new StartSetup(device.Workspace, SetupEntry.Rerun)));
-        Assert.Equal((SetupStep.Welcome, SetupStep.Layout, false, false),
+        Assert.Equal((SetupStep.Welcome, SetupStep.ImportBrowser, false, false),
             (rerun.Step, rerun.NextStep, rerun.OpensOdeFromWelcome, rerun.OpensGuide));
         var originals = device.Authority.Current.Spaces.ToArray();
         device.Send(new ShowSetupStep(SetupStep.ManualSetup));
@@ -95,7 +95,7 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
-    public void FinishingWithoutPracticingPreservesTheChosenDraftAndRequiresSpaceAuthorization() {
+    public void FinishingSpacesSetUpByHandPreservesTheChosenDraftAndRequiresSpaceAuthorization() {
         var session = GuardedSession();
         using var device = new TestDevice(session);
         var window = device.Showing(session);
@@ -103,7 +103,6 @@ public sealed partial class BrowserContractsTests {
         device.Send(new StartSetup(device.Workspace, SetupEntry.FirstRun));
         device.Send(new ShowSetupStep(SetupStep.ManualSetup));
         var added = Drafted(device.Send(new AddSetupSpace())).Spaces.Last().SpaceId;
-        device.Send(new ShowSetupStep(SetupStep.Practice));
         var before = device.Authority.Current;
         Assert.IsType<GuideSpaceLocked>(Assert.Throws<Rejected>(() => device.Send(new FinishSetup(window))).Rejection);
         Assert.Same(before, device.Authority.Current);
@@ -150,8 +149,7 @@ public sealed partial class BrowserContractsTests {
 
         // A new Space of the manual setup wears it, and so does the first
         // launch's disposable Space, which the person has not made theirs.
-        device.Send(new ShowSetupStep(SetupStep.ImportBrowser));
-        var started = Drafted(device.Send(new ContinueImport()));
+        var started = Drafted(device.Send(new ShowSetupStep(SetupStep.ManualSetup)));
         Assert.Equal([(seeded.Id, modern)], started.Spaces.Select(space => (space.SpaceId, Worn(space.Customization))));
         var added = Drafted(device.Send(new AddSetupSpace())).Spaces[1];
         Assert.Equal((modern, seeded.Settings.Name), (Worn(added.Customization), started.Spaces[0].ShownName));
@@ -189,7 +187,7 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
-    public void SetupImportsEachChosenBrowserInTurnThenSetsUpSpacesByHand() {
+    public void SetupImportsEachChosenBrowserInTurnThenAsksWhereTabsGo() {
         var session = SavedSession().Document["session"]!;
         using var device = new TestDevice(session);
         var window = device.Showing(session);
@@ -223,7 +221,7 @@ public sealed partial class BrowserContractsTests {
             if (source == ImportSource.Arc) {
                 Assert.Equal((SetupPhase.Reading, ImportSource.Chrome), (next.Phase, next.Source));
                 Assert.Equal([ImportSource.Chrome], next.Selected);
-            } else Assert.Equal((SetupStep.ManualSetup, SetupPhase.Idle), (next.Step, next.Phase));
+            } else Assert.Equal((SetupStep.Layout, SetupPhase.Idle), (next.Step, next.Phase));
         }
         Assert.Equal(["Arc", "Chrome"], device.Authority.Current.Spaces.Select(space => space.Settings.Name));
     }

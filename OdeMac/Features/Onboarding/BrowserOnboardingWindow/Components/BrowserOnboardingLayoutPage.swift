@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Binds confirmation to the same appearance controls as Settings. Preview
-/// selection remains local to the content and writes neither value on skip.
+/// The last page of setup: where tabs go, which Open Ode applies to the same
+/// appearance controls as Settings before it finishes. The choice is kept in
+/// `selection` while the person goes back and forth, and nothing is written
+/// until Open Ode.
 struct BrowserOnboardingLayoutPage: View {
     // MARK: - Variables
 
@@ -11,18 +13,21 @@ struct BrowserOnboardingLayoutPage: View {
     private let appearance: BrowserDeviceAppearanceStore
 
     let back: BrowserOnboardingBackAction
-    let continueSetup: () -> Void
+    let openOde: () -> Void
     /// Whether the page offers to keep the layout in use; a first run has none.
     let offersCurrentLayout: Bool
+    @Binding var selection: BrowserOnboardingTabPlacement?
 
     init(
-        back: BrowserOnboardingBackAction, continueSetup: @escaping () -> Void, offersCurrentLayout: Bool = true,
+        back: BrowserOnboardingBackAction, openOde: @escaping () -> Void, offersCurrentLayout: Bool = true,
+        selection: Binding<BrowserOnboardingTabPlacement?>,
         appearance: BrowserDeviceAppearanceStore = .shared,
         defaults: UserDefaults = BrowserChromeAppearancePreference.defaults
     ) {
         self.back = back
-        self.continueSetup = continueSetup
+        self.openOde = openOde
         self.offersCurrentLayout = offersCurrentLayout
+        _selection = selection
         self.appearance = appearance
         _storedLayout = AppStorage(
             wrappedValue: BrowserTabLayout.defaultValue.name,
@@ -32,7 +37,7 @@ struct BrowserOnboardingLayoutPage: View {
     func confirmSelection(_ selection: BrowserOnboardingTabPlacement) {
         storedLayout = selection.layout.name
         if !selection.layout.showsTopBar { appearance.sidebarOnRight = selection.onRight }
-        continueSetup()
+        openOde()
     }
 
     // MARK: - Actions - Presentation
@@ -40,7 +45,8 @@ struct BrowserOnboardingLayoutPage: View {
     var body: some View {
         BrowserOnboardingLayoutContent(
             storedLayout: storedLayout, storedRight: appearance.sidebarOnRight,
-            addressPlacement: appearance.address.placement, offersCurrentLayout: offersCurrentLayout,
-            back: back, continueSetup: continueSetup, confirmLayout: confirmSelection)
+            selection: $selection, addressPlacement: appearance.address.placement,
+            offersCurrentLayout: offersCurrentLayout, back: back, keepCurrentLayout: openOde,
+            confirmLayout: confirmSelection)
     }
 }

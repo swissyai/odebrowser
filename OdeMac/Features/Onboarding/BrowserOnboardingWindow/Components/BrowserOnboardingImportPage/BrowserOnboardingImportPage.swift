@@ -14,7 +14,7 @@ struct BrowserOnboardingImportPage: View {
     let accessLabel: (BrowserInstalledImportSource) -> String?
     let toggleSelection: (BrowserInstalledImportSource) -> Void
     let scanForMore: () -> Void
-    let beginManualSetup: () -> Void
+    let continueWithoutImporting: () -> Void
     let continueImport: () -> Void
     /// Stops reading the chosen browser, leaving the choice as it was.
     let cancelRead: () -> Void
@@ -62,7 +62,7 @@ struct BrowserOnboardingImportPage: View {
                             .frame(maxWidth: 420, alignment: .trailing)
                             .accessibilityIdentifier("onboarding-import-error")
                         }
-                        Button("Continue without importing", action: beginManualSetup)
+                        Button("Continue without importing", action: continueWithoutImporting)
                             .buttonStyle(.odeTertiary)
                             .accessibilityIdentifier("onboarding-import-skip")
                         BrowserOnboardingContinueButton(action: continueImport)

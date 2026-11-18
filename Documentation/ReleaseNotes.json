@@ -1191,6 +1191,10 @@
     "harness-quiet-sendable": {
       "category": "internal",
       "message": "The quiet favicon fetch compiles under strict concurrency."
+    },
+    "setup-import-then-tabs": {
+      "category": "improved",
+      "message": "Setup on the Mac asks where your tabs go last, after any import, and opens Ode from there; it no longer asks you to set up Spaces by hand or to practise first."
     }
   }
 }

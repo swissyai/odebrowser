@@ -7,14 +7,15 @@ struct BrowserOnboardingLayoutContent: View {
 
     let storedLayout: String
     let storedRight: Bool
-    @State private var selection: BrowserOnboardingTabPlacement?
+    @Binding var selection: BrowserOnboardingTabPlacement?
     var addressPlacement = BrowserAddressPlacement.defaultValue
     /// Whether the person already browses with a layout the page can keep,
     /// as when setup runs again from the app; a first run has none yet.
     var offersCurrentLayout = true
 
     let back: BrowserOnboardingBackAction
-    let continueSetup: () -> Void
+    /// Opens Ode with the layout as it is, offered when setup runs again.
+    let keepCurrentLayout: () -> Void
     let confirmLayout: (BrowserOnboardingTabPlacement) -> Void
 
     private var chosen: BrowserOnboardingTabPlacement {
@@ -38,10 +39,10 @@ struct BrowserOnboardingLayoutContent: View {
             BrowserOnboardingFooter(back: back) {
                 HStack(spacing: 18) {
                     if offersCurrentLayout {
-                        Button("Keep current layout", action: continueSetup)
+                        Button("Keep current layout", action: keepCurrentLayout)
                             .buttonStyle(.odeSecondary)
                     }
-                    BrowserOnboardingContinueButton(offersCurrentLayout ? "Use this layout" : "Continue") {
+                    BrowserOnboardingContinueButton("Open Ode") {
                         confirmLayout(chosen)
                     }
                 }
@@ -130,9 +131,10 @@ struct BrowserOnboardingTabPlacement: Hashable {
     #Preview("Tab placement") {
         @Previewable @State var layout = BrowserTabLayout.sidebar.name
         @Previewable @State var right = false
+        @Previewable @State var selection: BrowserOnboardingTabPlacement?
         BrowserOnboardingLayoutContent(
-            storedLayout: layout, storedRight: right, back: BrowserOnboardingBackAction(closes: false, action: {}),
-            continueSetup: {},
+            storedLayout: layout, storedRight: right, selection: $selection,
+            back: BrowserOnboardingBackAction(closes: false, action: {}), keepCurrentLayout: {},
             confirmLayout: { placement in
                 layout = placement.layout.name
                 if !placement.layout.showsTopBar { right = placement.onRight }
