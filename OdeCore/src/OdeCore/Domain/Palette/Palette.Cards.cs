@@ -35,7 +35,7 @@ public sealed partial class Palette {
             return [Row(new(PaletteCardKind.Calculation, calculation.Shown, $"{calculation.Expression} =", Body: null, calculation.Answer,
                 Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null,
                 LicenseAddress: null))];
-        if (local.Conversion is { } conversion) return [ConversionRow(conversion)];
+        if (local.Conversion is { } conversion) return local.Choices.Count > 0 ? [.. local.Choices.Select(ConversionRow)] : [ConversionRow(conversion)];
         if (Preferences.Offers(PaletteSource.Conversions) && UnitConversion.NeedsTemperatureAmount(query.Text))
             return [Row(PaletteInterpretation.Clarification("What temperature are you converting?"))];
         if (local.NeedsIngredient) {

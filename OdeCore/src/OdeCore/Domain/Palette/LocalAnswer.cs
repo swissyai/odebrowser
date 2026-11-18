@@ -32,10 +32,14 @@ internal sealed record LocalAnswer(Calculation? Calculation, UnitConversion? Con
     public static LocalAnswer Of(PaletteContext context, string text) {
         if (Arithmetic(context, text) is { } calculation) return new(calculation, null, [], null);
         if (!context.Preferences.Offers(PaletteSource.Conversions)) return None;
-        if (UnitConversion.Of(text) is { } conversion) return new(null, conversion, [], null);
+        // A last unit word that may still be another unit shows its choices,
+        // even when it already names one exactly.
+        var choices = UnitConversion.Choices(text);
+        if (UnitConversion.Of(text) is { } conversion) return new(null, conversion, choices, null);
+        if (choices.Count > 0) return new(null, null, choices, ZoneClock.Of(text, context.Now, context.Zone));
         if (UnitConversion.NeedsIngredient(text)) return new(null, null, [], null, NeedsIngredient: true);
         if (CalendarAnswer.Of(text, context.Now, context.Zone) is { } calendar) return new(null, null, [], null, Calendar: calendar);
-        return new(null, null, UnitConversion.Choices(text), ZoneClock.Of(text, context.Now, context.Zone));
+        return new(null, null, [], ZoneClock.Of(text, context.Now, context.Zone));
     }
 
     /// The arithmetic `text`, already trimmed, asks for while the person

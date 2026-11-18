@@ -50,6 +50,30 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal((subtitle, value), (row.Card!.Subtitle, row.Card.Value));
     }
 
+    /// A last unit word that another compatible unit's name starts with never
+    /// answers for one of them alone: the list offers each, an exact symbol at
+    /// a request's end or a whole name leads it, and a single letter after an
+    /// article comes last. A name no other unit extends still answers alone.
+    [Theory]
+    [InlineData("how many pounds in a ton", "2000 pounds", "2205 pounds")]
+    [InlineData("10ft in m", "3.048 meters", "0.001894 miles")]
+    [InlineData("how many ounces in a t", "32000 ounces (weight)", "0.5 US fluid ounces")]
+    [InlineData("1 cup in t", "48 US teaspoons", "16 US tablespoons")]
+    [InlineData("how many inches in a m", "0.03937 inches", "39.37 inches")]
+    [InlineData("how many seconds in a m", "60 seconds", "2628000 seconds")]
+    public void ALastUnitWordThatOtherUnitsExtendOffersEachOfThem(string text, string first, string also) {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var answer = device.Query(Asking(device.Open(space), text));
+        var rows = answer.Groups.Single(group => group.Section == PaletteSection.Card).Rows;
+
+        Assert.Equal(PaletteRowKind.Search, answer.Groups[0].Rows[0].Kind);
+        Assert.InRange(rows.Count, 2, 4);
+        Assert.Equal(first, rows[0].Card!.Title);
+        Assert.Contains(rows, row => row.Card!.Title == also);
+        Assert.All(rows, row => Assert.Equal(PaletteCardKind.Conversion, row.Card!.Kind));
+    }
+
     [Fact]
     public void LengthChoicesUseCompatibleCatalogUnitsAndBoundTheList() {
         var (session, space) = PaletteSession([]);

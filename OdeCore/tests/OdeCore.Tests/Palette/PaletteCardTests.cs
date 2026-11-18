@@ -122,7 +122,6 @@ public sealed partial class BrowserContractsTests {
     [InlineData("3/4 cup to oz", "6 US fluid ounces", "0.75 US cups =", "6")]
     [InlineData("how many ounces in a half gallon", "64 US fluid ounces", "0.5 US gallons =", "64")]
     // A ton is the US short ton and the card says so; the tonne and the long ton stay distinct.
-    [InlineData("how many pounds in a ton", "2000 pounds", "1 US ton =", "2000")]
     [InlineData("2 tons to kg", "1814 kilograms", "2 US tons =", "1814")]
     [InlineData("how many pounds in a long ton", "2240 pounds", "1 long ton =", "2240")]
     [InlineData("1 tonne in pounds", "2205 pounds", "1 tonne =", "2205")]

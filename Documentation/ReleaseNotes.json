@@ -1099,6 +1099,10 @@
     "command-bar-answer-functions-split": {
       "category": "internal",
       "message": "Split two Command Bar answer functions to stay within the complexity limit; behavior is unchanged."
+    },
+    "command-bar-unit-word-choices": {
+      "category": "improved",
+      "message": "While you type a unit in the Command Bar, a word that could still become another unit, such as “t” on the way to “tbsp”, shows the units it could be instead of answering for one."
     }
   }
 }
