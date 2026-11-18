@@ -5753,7 +5753,8 @@
       "aliases": [
         "Show Downloads",
         "Downloads",
-        "Show All Downloads"
+        "Show All Downloads",
+        "download"
       ],
       "leadsAlone": [
         "downloads"
@@ -8622,12 +8623,10 @@
         "does ode run on my mac"
       ],
       "aliases": [
-        "install",
-        "download"
+        "install Ode",
+        "download Ode"
       ],
       "keywords": [
-        "install",
-        "download",
         "requirements",
         "macos",
         "applications"

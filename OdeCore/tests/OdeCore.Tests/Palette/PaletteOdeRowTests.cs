@@ -40,7 +40,7 @@ public sealed partial class BrowserContractsTests {
     [Theory]
     [InlineData("archive", "showArchive", null)]
     [InlineData("notes", null, "arc-notes")]
-    [InlineData("download", null, "install-ode")]
+    [InlineData("download", "showDownloads", null)]
     [InlineData("sleep", null, "unload-tab")]
     public void ACommonSearchKeepsReturnWithOdesRowDirectlyUnderIt(string text, string? command, string? answer) {
         var rows = OdeRows(text);
@@ -61,6 +61,18 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(("Settings", "Ode", "general", true), (settings.Title, settings.Subtitle, settings.SettingsPage, settings.OpensSettings));
         Assert.Equal(("General", "Settings", false), (general.Title, general.Subtitle, general.OpensSettings));
         Assert.Equal(settings.SettingsPage, OdeRows("Preferences")[0].SettingsPage);
+    }
+
+    /// The answer about installing Ode answers text about installing,
+    /// downloading or updating Ode itself, never a bare word.
+    [Theory]
+    [InlineData("download ode", true)]
+    [InlineData("install ode", true)]
+    [InlineData("download", false)]
+    [InlineData("install", false)]
+    [InlineData("downloads", false)]
+    public void TheInstallAnswerIsForOdeItself(string text, bool offered) {
+        Assert.Equal(offered, OdeRows(text).Any(row => row.Answer?.Id == "install-ode"));
     }
 
     [Fact]
