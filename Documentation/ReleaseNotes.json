@@ -1207,6 +1207,10 @@
     "harness-setup-controls": {
       "category": "internal",
       "message": "The test harness can press the import page's Continue, the review's Import and Skip setup."
+    },
+    "harness-quiet-release-free": {
+      "category": "internal",
+      "message": "Release builds carry none of the test harness's network switch."
     }
   }
 }

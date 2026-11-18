@@ -39,9 +39,11 @@ actor BrowserFaviconFallbackLoader {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         fetch: @escaping @Sendable (URL) async -> Data? = { await BrowserFaviconFallbackLoader.download($0) }
     ) -> @Sendable (URL) async -> Data? {
-        guard BrowserHarnessNetwork.allows(.faviconFallback, environment: environment) else {
-            return { @Sendable _ in nil }
-        }
+        #if DEBUG || ODE_REVIEW_BUILD
+            guard BrowserHarnessNetwork.allows(.faviconFallback, environment: environment) else {
+                return { @Sendable _ in nil }
+            }
+        #endif
         return fetch
     }
 

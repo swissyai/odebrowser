@@ -166,15 +166,4 @@ struct BrowserLaunchEnvironment: Equatable, Sendable {
             return named.contains(activity.rawValue) || named.contains("all")
         }
     }
-#else
-    /// A release build has no test harness, so every launch may start its
-    /// own network activity.
-    enum BrowserHarnessNetwork {
-        enum Activity: Sendable {
-            case tabIcons, faviconFallback, filterLists
-        }
-
-        @inline(__always)
-        static func allows(_: Activity, environment _: [String: String] = [:]) -> Bool { true }
-    }
 #endif

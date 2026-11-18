@@ -75,9 +75,11 @@ final class BrowserTabIconBackfill {
         processEnvironment: [String: String] = ProcessInfo.processInfo.environment
     ) -> BrowserTabIconBackfill? {
         guard !environment.isXCTestRuntime, !environment.isSwiftUIPreviewRuntime, !browser.isPrivateBrowsing,
-            browser.family.keepsWindowRecords,
-            BrowserHarnessNetwork.allows(.tabIcons, environment: processEnvironment)
+            browser.family.keepsWindowRecords
         else { return nil }
+        #if DEBUG || ODE_REVIEW_BUILD
+            guard BrowserHarnessNetwork.allows(.tabIcons, environment: processEnvironment) else { return nil }
+        #endif
         return BrowserTabIconBackfill(state: browser.core.state, workspaceID: browser.family.workspaceID)
     }
 

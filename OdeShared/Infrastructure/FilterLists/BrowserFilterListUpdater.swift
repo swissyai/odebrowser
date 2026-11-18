@@ -56,7 +56,11 @@ final class BrowserFilterListUpdater {
         fetch: (@Sendable (FilterDownload, URLSession) async -> any Intent)? = nil
     ) {
         self.core = core
-        downloadsLists = BrowserHarnessNetwork.allows(.filterLists, environment: environment)
+        #if DEBUG || ODE_REVIEW_BUILD
+            downloadsLists = BrowserHarnessNetwork.allows(.filterLists, environment: environment)
+        #else
+            downloadsLists = true
+        #endif
         fetchOutcome = fetch
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieAcceptPolicy = .never
