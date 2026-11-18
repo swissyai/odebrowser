@@ -1323,6 +1323,10 @@
     "command-bar-help-below-search": {
       "category": "fixed",
       "message": "An Ode Help answer takes Return in the Command Bar only when what you type is plainly about the browser: it names the answer, names Ode, or uses a browser word such as “sidebar” or “favicon”. Otherwise, as for “how much sleep do i need” or “settings” alone, the answer shows right below the search, so Return still searches."
+    },
+    "command-bar-number-and-unit-questions": {
+      "category": "improved",
+      "message": "A Command Bar question whose number is followed by a unit, such as “how many feet in 3 m”, answers in that unit alone instead of listing choices."
     }
   }
 }

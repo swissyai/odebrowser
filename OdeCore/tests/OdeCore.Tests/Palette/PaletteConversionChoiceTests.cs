@@ -79,14 +79,18 @@ public sealed partial class BrowserContractsTests {
     }
 
     /// A request that ends in a whole unit name, a symbol included, is
-    /// complete: it answers in that unit alone, though longer names start
-    /// with it, so Tab copies the answer.
+    /// complete, as is a question whose number is followed by one: it answers
+    /// in that unit alone, though longer names start with it, so Tab copies
+    /// the answer.
     [Theory]
     [InlineData("7 km to m", "7000 meters", "7 kilometers =")]
     [InlineData("10ft in m", "3.048 meters", "10 feet =")]
     [InlineData("5 km in mi", "3.107 miles", "5 kilometers =")]
     [InlineData("2 lb in g", "907.2 grams", "2 pounds =")]
     [InlineData("10 lb in ton", "0.005 US tons", "10 pounds =")]
+    [InlineData("how many feet in 3 m", "9.843 feet", "3 meters =")]
+    [InlineData("how many cm in 2 m", "200 centimeters", "2 meters =")]
+    [InlineData("how many ml in 2 l", "2000 milliliters", "2 liters =")]
     public void ARequestEndingInAWholeUnitNameAnswersInThatUnitAlone(string text, string title, string subtitle) {
         var (session, space) = PaletteSession([]);
         using var device = new TestDevice(session);

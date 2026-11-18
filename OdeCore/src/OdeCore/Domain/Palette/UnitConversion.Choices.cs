@@ -21,10 +21,12 @@ internal sealed partial class UnitConversion {
     /// curated units; after a prefix, as "how many oz in a ta" or "5 km in
     /// mil", every compatible unit a name of which it starts. A request that
     /// ends in a whole name of a compatible unit, as "7 km to m", is complete
-    /// and answers in that unit alone, with no choices. In a question, an
-    /// exact name answers alone only when no other compatible unit's name
-    /// starts with it, so "how many oz in a t" offers the teaspoon, the
-    /// tablespoon and both tons rather than answering for the tonne. An exact
+    /// and answers in that unit alone, with no choices, as does a question
+    /// whose number is followed by one, as "how many feet in 3 m". After "a",
+    /// "an" or "one", an exact name answers alone only when no other
+    /// compatible unit's name starts with it, so "how many oz in a t" offers
+    /// the teaspoon, the tablespoon and both tons rather than answering for
+    /// the tonne. An exact
     /// name of another kind reads as a prefix. Units of the rest of the
     /// question's family come first, so the spoons lead "how many oz in a t",
     /// then the catalog's curated order, not one inferred from usage: in a
@@ -39,11 +41,13 @@ internal sealed partial class UnitConversion {
         return QuestionChoices(text, system ?? MeasurementSystem.US) ?? RequestChoices(text, system ?? MeasurementSystem.US) ?? [];
     }
 
-    /// The units "how many oz in a ta" may be asking about.
+    /// The units "how many oz in a ta" may be asking about; none for "how
+    /// many feet in 3 m", whose number and whole unit name complete it.
     private static IReadOnlyList<UnitConversion>? QuestionChoices(string text, MeasurementSystem system) {
         if (HowManyPrefix().Match(text) is not { Success: true } question || ReadAmount(question) is not { } amount
             || Find(question.Groups["to"].Value) is not { } to) return null;
         string prefix = question.Groups["from"].Value.Trim();
+        if (question.Groups["amount"].Success && Find(prefix) is { } named && Paired(named, to) is not null) return [];
         bool namedTo = Generic(to, question.Groups["to"].Value);
         return Completions(prefix, to, prefix.Length >= 2, (unit, generic) => Paired(unit, to) is { } pair
             && ReadIn(pair, generic || pair.A != unit, namedTo || pair.B != to, system) is var (from, into)
