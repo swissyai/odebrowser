@@ -4810,6 +4810,9 @@
         "Print Page",
         "Print…"
       ],
+      "leadsAlone": [
+        "print"
+      ],
       "keywords": [
         "print",
         "printer",
@@ -6089,6 +6092,9 @@
       "aliases": [
         "Show History",
         "History"
+      ],
+      "leadsAlone": [
+        "history"
       ],
       "keywords": [
         "history",

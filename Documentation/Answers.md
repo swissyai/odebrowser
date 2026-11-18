@@ -38,7 +38,7 @@ The file is one JSON object.
 | `questions` | yes | At least three ways people ask for this, in lowercase, as they type them: short, without punctuation, sometimes without a verb. |
 | `aliases` | no | Other names for the feature: Ode's menu and settings labels, and the words other browsers use, such as Arc's "Little Arc" for Quick Window. An alias names one card only, and is never a website's or brand's name, since typing a name exactly leads with its card. |
 | `keywords` | no | Loose words that point to the card, brand names included. |
-| `leadsAlone` | no | One-word names of the card, each one of its aliases or questions, that typed alone lead the Command Bar with what the card does: its command or settings page where the app offers it, else the card. Mark only a word that, typed into a browser, asks for the browser itself, such as "downloads" or "devtools", never one people also search the web for, such as "history" or "print". |
+| `leadsAlone` | no | One-word names of the card, each one of its aliases or questions, that typed alone lead the Command Bar with what the card does: its command or settings page where the app offers it, else the card. Mark only a word that, typed into a browser, asks for the browser itself, such as "downloads", "history" or "print", never one people also search the web for, such as "translate" or "notes". |
 | `steps` | yes | One to three sentences, each ending in a period, written for someone who is not technical. A `task` card's steps are actions in order; an `explain` or `missing` card's steps are statements read as one paragraph. Prefer what to click over what to press; the shortcut has its own field. |
 | `keys` | no | The default shortcut in Mac key symbols, modifiers in the order ⌃⌥⇧⌘, such as `⇧⌘T`. When `action` names a command, the Command Bar shows the person's current shortcut for it instead. |
 | `action` | no | What the card's "Do it" button runs, exactly one of: `{"command": name}`, a `ShortcutCommand` name from `OdeCore/src/OdeCore/Contracts/Shortcuts/ShortcutCommand.cs`; `{"settings": name}`, a `BrowserSettingsDestination` name; `{"space": name}`, a `BrowserSpaceSettingsTab` name, which opens that page of the current Space's settings; or `{"app": name}`, a `BrowserMacApplicationAction` name. Leave it out when no single action does the task. |
@@ -98,8 +98,8 @@ as "sleep"; it names Ode; or it holds a browser word the card holds.
 
 Otherwise, while the search leads, Ode's own row for the text sits directly
 under it, above any dictionary entry or summary: for text that names a card
-exactly, the command or settings page the card runs, as Show History for
-"history", else the card. Return still searches, and Ode's row is an arrow key
+exactly, the command or settings page the card runs, as Show Archive for
+"archive", else the card. Return still searches, and Ode's row is an arrow key
 away. "Do It" runs the card's action and "Read More" opens its
 guide; Return runs the one Tab is on.
 

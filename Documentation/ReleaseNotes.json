@@ -1359,6 +1359,14 @@
     "ad-blocking-off-downloads-nothing": {
       "category": "fixed",
       "message": "With ad blocking Off, Ode no longer downloads filter lists or their scriptlet resources; turning blocking back on brings every list up to date at once."
+    },
+    "command-bar-own-rows-timing": {
+      "category": "internal",
+      "message": "Ranking Ode's own rows in the Command Bar, added in 0.8.216 and 0.8.217, costs about 0.1 ms more per keystroke in the core's timing test (3.8 ms against 3.7 ms before), within its 4 ms budget."
+    },
+    "command-bar-history-print-lead": {
+      "category": "improved",
+      "message": "Typing “history” or “print” alone in the Command Bar now runs Show History or Print Page."
     }
   }
 }

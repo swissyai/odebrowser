@@ -9,8 +9,8 @@ namespace OdeCore.Tests;
 
 /// Doing is a command, explaining is help: text that names something Ode can
 /// do leads with doing it, as "settings" opens Settings and "sidebar" shows or
-/// hides the sidebar; a word that is also a common search, as "history" or
-/// "print", keeps Return on the search with Ode's row right under it, above
+/// hides the sidebar; a word that is also a common search, as "archive" or
+/// "notes", keeps Return on the search with Ode's row right under it, above
 /// any dictionary entry; and one ordinary word alone does not run a command
 /// it only begins.
 public sealed partial class BrowserContractsTests {
@@ -21,6 +21,8 @@ public sealed partial class BrowserContractsTests {
     [InlineData("Preferences", "settingsPage", "general")]
     [InlineData("shortcuts", "settingsPage", "shortcuts")]
     [InlineData("downloads", "command", "showDownloads")]
+    [InlineData("history", "command", "showHistory")]
+    [InlineData("print", "command", "printPage")]
     [InlineData("devtools", "command", "webInspectorInstructions")]
     [InlineData("incognito", "command", "newPrivateWindow")]
     [InlineData("sidebar", "command", "toggleSidebar")]
@@ -35,11 +37,10 @@ public sealed partial class BrowserContractsTests {
     /// A word that is also a common search keeps Return on the search, with
     /// Ode's row for it directly under, above the dictionary's entry for it.
     [Theory]
-    [InlineData("history", "showHistory", null)]
-    [InlineData("print", "printPage", null)]
     [InlineData("archive", "showArchive", null)]
     [InlineData("notes", null, "arc-notes")]
     [InlineData("download", "showDownloads", null)]
+    [InlineData("sleep", null, "unload-tab")]
     public void ACommonSearchKeepsReturnWithOdesRowDirectlyUnderIt(string text, string? command, string? answer) {
         var rows = OdeRows(text);
 
