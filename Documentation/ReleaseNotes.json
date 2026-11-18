@@ -1467,6 +1467,10 @@
     "remember-what-was-playing-each-tab-saved": {
       "category": "fixed",
       "message": "When several tabs that were playing close at once, Ode keeps where each one stopped."
+    },
+    "remember-what-was-playing-on-close": {
+      "category": "fixed",
+      "message": "Closing a tab that was playing keeps where it stopped."
     }
   }
 }

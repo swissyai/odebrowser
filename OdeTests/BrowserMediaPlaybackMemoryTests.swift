@@ -183,6 +183,23 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
         XCTAssertEqual(remembered.count, 2)
     }
 
+    func testClosingATabSavesWhereItStoppedAfterTheTabLeftItsSpace() throws {
+        var remembered: [RememberMediaPlayback] = []
+        var open = true
+        let memory = BrowserMediaPlaybackMemory(
+            workspace: { _ in open ? self.workspaceID : nil }, remember: { remembered.append($0) })
+        let page = Self.snapshot(owner: Self.owner(), playing: true)
+        memory.observe([page], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(31))
+        XCTAssertEqual(remembered.count, 1)
+
+        // The tab closes: it has left its Space when its session ends.
+        open = false
+        memory.observe([], at: start.addingTimeInterval(40))
+        XCTAssertEqual(remembered.count, 2)
+        XCTAssertEqual(try XCTUnwrap(remembered.last).workspaceID, workspaceID)
+    }
+
     func testPagesClosingTogetherAreEachWrittenAtOnce() {
         var remembered: [RememberMediaPlayback] = []
         let memory = BrowserMediaPlaybackMemory(

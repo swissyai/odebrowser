@@ -64,6 +64,11 @@ final class BrowserMediaPlaybackMemory {
         var piece: Piece
         var generation: Int
         var latest: BrowserMediaSessionSnapshot
+        /// The persistent workspace whose history keeps what the tab plays,
+        /// as it was while the tab was open; nil for a tab whose history
+        /// keeps nothing. Read while the tab is open, since a closed tab has
+        /// left its Space by the time its session ends.
+        var workspaceID: UUID?
         /// How long the piece has counted, up to `countingSince`.
         var counted: TimeInterval = 0
         /// When it last started counting, while it counts.
@@ -186,6 +191,7 @@ final class BrowserMediaPlaybackMemory {
                 let paused = known.latest.playbackState == .playing && snapshot.playbackState != .playing
                 known.piece = known.piece.learning(piece)
                 known.latest = snapshot
+                known.workspaceID = workspace(snapshot.owner) ?? known.workspaceID
                 if paused, save(known, at: date) { known.lastSaved = date }
                 entry = known
             }
@@ -198,7 +204,7 @@ final class BrowserMediaPlaybackMemory {
 
     private func started(_ piece: Piece, _ snapshot: BrowserMediaSessionSnapshot) -> Followed {
         generations += 1
-        return Followed(piece: piece, generation: generations, latest: snapshot)
+        return Followed(piece: piece, generation: generations, latest: snapshot, workspaceID: workspace(snapshot.owner))
     }
 
     /// Whether time counts for what `snapshot` reports: playing, with sound
@@ -222,7 +228,7 @@ final class BrowserMediaPlaybackMemory {
         let snapshot = entry.latest
         guard entry.counted >= Self.minimumPlayingTime, let location = snapshot.location,
             let position = snapshot.position, position.duration >= Self.minimumLength,
-            let workspaceID = workspace(snapshot.owner)
+            let workspaceID = entry.workspaceID
         else { return false }
         waiting[WaitingKey(session: snapshot.id, generation: entry.generation)] = RememberMediaPlayback(
             workspaceID: workspaceID, spaceID: snapshot.owner.spaceID, tabID: snapshot.owner.tabID, url: location,

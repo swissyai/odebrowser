@@ -21,7 +21,8 @@ internal sealed partial class Device {
     #region Actions - Media
 
     /// Keeps what `played` reports, as `RememberMediaPlayback` describes: for a
-    /// tab the persistent session's Space holds, while that Space is neither
+    /// tab the persistent session's Space holds, or archived as it closed,
+    /// since closing saves where it stopped, while that Space is neither
     /// locked nor being deleted, as a visit of the tab's page is recorded.
     internal void RememberMedia(RememberMediaPlayback played) {
         if (Persistent() is not (var workspaceId, var authority) || workspaceId != played.WorkspaceId
@@ -29,7 +30,7 @@ internal sealed partial class Device {
         var preferences = PersistentPreferences() ?? authority.Current.AppPreferences ?? AppPreferences.Default;
         var session = authority.Current;
         if (!preferences.RemembersMedia || authority.IsDeleting(played.SpaceId) || Available(session, played.SpaceId) is not { } space
-            || authority.IsLocked(space) || space.Tabs.All(tab => tab.Id != played.TabId)
+            || authority.IsLocked(space) || !Holds(space, played.TabId)
             || new WebAddress(played.Url).Normalized is not { } url
             || !double.IsFinite(played.Duration) || played.Duration <= 0 || !double.IsFinite(played.Position)) return;
         store.RememberMedia(session.RecordsOwner(space).Id, url, Named(played.Title), Named(played.Artist), Named(played.Album),
@@ -50,6 +51,10 @@ internal sealed partial class Device {
             return [];
         }
     }
+
+    /// Whether `space` holds the tab `tabId`, open or archived.
+    private static bool Holds(SpaceState space, Guid tabId) =>
+        space.Tabs.Any(tab => tab.Id == tabId) || space.ArchivedTabs.Any(archived => archived.Tab.Id == tabId);
 
     private static string? Named(string? text) =>
         text?.Trim() is { Length: > 0 and <= MaximumMediaText } named ? named : null;

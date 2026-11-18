@@ -492,10 +492,22 @@ public sealed partial class BrowserContractsTests {
         app.Send(new RememberMediaPlayback(workspace, space, tab, url, "Lupin", null, null, true, 2880, 600, Morning));
         Assert.Equal(["Lupin"], Kept());
 
+        // Closing a tab saves where it stopped, which arrives once the tab is
+        // archived.
+        var closing = Guid.NewGuid();
+        var window = Guid.NewGuid();
+        app.Send(new OpenWindow(window, workspace, Saved: false, null, null, [], RestoresTabs: true));
+        app.Send(new OpenTab(workspace, window, space, closing, new TabContent(url, null, "Video Site"), TabPlacement.Current, null,
+            Shows: false));
+        app.Send(new CloseTab(workspace, window, space, closing));
+        Assert.Contains(app.Workspace(workspace).Current.Space(space)!.ArchivedTabs, archived => archived.Tab.Id == closing);
+        app.Send(new RememberMediaPlayback(workspace, space, closing, url, "Closed", null, null, true, 2880, 700, Morning.AddMinutes(1)));
+        Assert.Equal(["Closed"], Kept());
+
         // A locked Space records no visit and keeps nothing that played.
         app.Send(new SetSpaceAccess(workspace, space, SpaceAccessPolicy.DeviceOwnerAuthentication));
         app.Send(new RememberMediaPlayback(workspace, space, tab, url, "Locked", null, null, true, 2880, 900, Morning.AddHours(1)));
-        Assert.Equal(["Lupin"], Kept());
+        Assert.Equal(["Closed"], Kept());
     }
 
     [Fact]
