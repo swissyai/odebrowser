@@ -24,58 +24,68 @@ struct BrowserOnboardingLayoutContent: View {
     // MARK: - Actions - Presentation
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                BrowserOnboardingHeadline("Where do you want your tabs?")
-                    .multilineTextAlignment(.center)
-                // The headline asks the question; the label stays for VoiceOver.
-                Picker("Tab placement", selection: Binding(get: { chosen }, set: { selection = $0 })) {
-                    ForEach(BrowserOnboardingTabPlacement.all, id: \.self) { placement in
-                        Text(placement.title).tag(placement)
+        // The footer stays in view below the scrolling choices, as on the
+        // other setup pages, however short the window.
+        VStack(spacing: 0) {
+            ScrollView { choices }
+                .scrollBounceBehavior(.basedOnSize)
+            BrowserOnboardingFooter(back: back) {
+                HStack(spacing: 18) {
+                    if offersCurrentLayout {
+                        Button("Keep current layout", action: continueSetup)
+                            .buttonStyle(.odeSecondary)
                     }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .odeControlPointer()
-                .frame(maxWidth: 580)
-                BrowserOnboardingWindowPreview(
-                    branding: SpaceColorPreset.azure.branding, symbol: "house.fill",
-                    name: String(localized: "Personal"),
-                    tabLayout: chosen.layout, sidebarOnRight: chosen.onRight, addressPlacement: addressPlacement
-                ) {
-                    VStack(spacing: 18) {
-                        Image(systemName: "mountain.2").font(.system(size: 60, weight: .ultraLight))
-                        Text("Weekend plans").font(OdeTypography.display(34))
-                    }
-                    .foregroundStyle(OdeBrandTheme.textDisplay)
-                }
-                .frame(height: 320)
-                .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
-                if chosen.layout.showsTopBar {
-                    Text("Folders, History and Downloads stay in the sidebar.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                BrowserOnboardingBodyText("You can change this any time in Settings.")
-                BrowserOnboardingFooter(back: back) {
-                    HStack(spacing: 18) {
-                        if offersCurrentLayout {
-                            Button("Keep current layout", action: continueSetup)
-                                .buttonStyle(.odeSecondary)
-                        }
-                        BrowserOnboardingContinueButton(offersCurrentLayout ? "Use this layout" : "Continue") {
-                            confirmLayout(chosen)
-                        }
+                    BrowserOnboardingContinueButton(offersCurrentLayout ? "Use this layout" : "Continue") {
+                        confirmLayout(chosen)
                     }
                 }
             }
             .frame(maxWidth: 860)
-            .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
-            .padding(.bottom, 20)
             .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
+            .padding(.bottom, OdeSpacing.small)
             .frame(maxWidth: .infinity)
         }
-        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var choices: some View {
+        VStack(spacing: 20) {
+            BrowserOnboardingHeadline("Where do you want your tabs?")
+                .multilineTextAlignment(.center)
+            // The headline asks the question; the label stays for VoiceOver.
+            Picker("Tab placement", selection: Binding(get: { chosen }, set: { selection = $0 })) {
+                ForEach(BrowserOnboardingTabPlacement.all, id: \.self) { placement in
+                    Text(placement.title).tag(placement)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .odeControlPointer()
+            .frame(maxWidth: 580)
+            BrowserOnboardingWindowPreview(
+                branding: SpaceColorPreset.azure.branding, symbol: "house.fill",
+                name: String(localized: "Personal"),
+                tabLayout: chosen.layout, sidebarOnRight: chosen.onRight, addressPlacement: addressPlacement
+            ) {
+                VStack(spacing: 18) {
+                    Image(systemName: "mountain.2").font(.system(size: 60, weight: .ultraLight))
+                    Text("Weekend plans").font(OdeTypography.display(34))
+                }
+                .foregroundStyle(OdeBrandTheme.textDisplay)
+            }
+            .frame(height: 320)
+            .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
+            if chosen.layout.showsTopBar {
+                Text("Folders, History and Downloads stay in the sidebar.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            BrowserOnboardingBodyText("You can change this any time in Settings.")
+        }
+        .frame(maxWidth: 860)
+        .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+        .padding(.bottom, 20)
+        .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
+        .frame(maxWidth: .infinity)
     }
 }
 

@@ -1103,6 +1103,10 @@
     "harness-finish-tour": {
       "category": "internal",
       "message": "The test harness can leave the tour as Browse or Skip tour do."
+    },
+    "setup-tab-placement-buttons-in-view": {
+      "category": "fixed",
+      "message": "The tab placement page keeps its buttons in view in a small setup window."
     }
   }
 }
