@@ -1299,6 +1299,10 @@
     "private-answer-test-unit-written-out": {
       "category": "internal",
       "message": "A Command Bar test uses a conversion with one reading."
+    },
+    "command-bar-help-leads-on-browser-questions": {
+      "category": "fixed",
+      "message": "An everyday search such as “coffee near me” or “tear off” no longer opens an Ode Help answer on Return; a help answer leads only when most of the words typed are its own."
     }
   }
 }

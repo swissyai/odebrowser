@@ -5,9 +5,10 @@ namespace OdeCore.Domain;
 #region Types
 
 /// A card that matched a question, how strongly, whether the question is,
-/// word for word, one of the card's own titles, names or questions, and the
-/// share of the words asked that the card is about.
-internal sealed record AnswerMatch(AnswerCard Card, double Score, bool Exact, double Coverage);
+/// word for word, one of the card's own titles, names or questions, the
+/// share of the words asked that the card is about, and the share of them
+/// the card holds anywhere as they were typed, a word fixed as a typo aside.
+internal sealed record AnswerMatch(AnswerCard Card, double Score, bool Exact, double Coverage, double Held);
 
 /// How ranking weighs what it reads: how much a word counts in each field,
 /// in the order title, names, questions, keywords, steps, note and keys; BM25's
@@ -35,8 +36,9 @@ internal sealed record AnswerWeights(IReadOnlyList<double> Fields, double Satura
 /// title, name or question the text is. It also decides whether one answer
 /// should lead the palette: when the text names a card exactly, or reads as a
 /// question the best card is about and answers clearly, or names one card far
-/// better than any other. Text that looks like an address never leads with
-/// one.
+/// better than any other and is more than the start of one of its phrases;
+/// in both of those last cases only when most of the words typed are the
+/// card's own. Text that looks like an address never leads with one.
 internal sealed class AnswerIndex {
     #region Static Variables
 
@@ -53,6 +55,14 @@ internal sealed class AnswerIndex {
     /// text that does not read as a question.
     private const double StrongFloor = 10;
     private const double StrongMargin = 1.6;
+
+    /// The share of the words typed a card must hold as typed, in any of its
+    /// fields, to lead without naming it exactly. A word read as a typo of
+    /// one the answers hold does not count, so ordinary words the answers
+    /// never use, as "near" read as "tear" in "coffee near me", lead with
+    /// nothing, and neither does a long search that shares a few words with
+    /// a card.
+    private const double HeldShare = 0.5;
 
     #endregion
 
@@ -98,7 +108,9 @@ internal sealed class AnswerIndex {
         ArgumentNullException.ThrowIfNull(text);
         var asked = AnswerText.Of(text);
         if (asked.Terms.Count == 0) return [];
-        var expansions = asked.Terms.Distinct(StringComparer.Ordinal).Select(Expand).ToList();
+        var distinct = asked.Terms.Distinct(StringComparer.Ordinal).ToList();
+        var expansions = distinct.Select(Expand).ToList();
+        var typed = distinct.Select(Typed).ToList();
         double rarity = expansions.Sum(expansion => expansion.Count == 0 ? 0 : expansion.Keys.Max(Rarity));
         string phrase = Canonical(asked.Words);
         string corrected = Canonical(asked.Words.Select(word => Corrected(word) ?? word));
@@ -128,7 +140,8 @@ internal sealed class AnswerIndex {
             if (!exact && document.Names.Any(name => $" {phrase} ".Contains($" {name} ", StringComparison.Ordinal)
                 || $" {corrected} ".Contains($" {name} ", StringComparison.Ordinal)))
                 score += weights.Named;
-            matches.Add(new(document.Card, score, exact, (double)covered / expansions.Count));
+            int held = typed.Count(words => words.Any(word => word.All(document.Held.Contains)));
+            matches.Add(new(document.Card, score, exact, (double)covered / expansions.Count, (double)held / typed.Count));
         }
         return [.. matches.OrderByDescending(match => match.Score).ThenBy(match => match.Card.Id, StringComparer.Ordinal)];
     }
@@ -157,11 +170,23 @@ internal sealed class AnswerIndex {
         if (best.Exact) return best.Card;
         var asked = AnswerText.Of(text);
         // Small words alone, as the start of "what is the", ask nothing yet.
-        if (!asked.HasContent) return null;
+        if (!asked.HasContent || best.Held <= HeldShare) return null;
         if (asked.ReadsAsQuestion && best.Score >= QuestionFloor && (best.Coverage > QuestionCoverage || best.Score >= StrongFloor))
             return best.Card;
         double next = matches.Count > 1 ? matches[1].Score : 0;
-        return asked.Words.Count >= 2 && best.Score >= StrongFloor && best.Score >= StrongMargin * next ? best.Card : null;
+        return asked.Words.Count >= 2 && best.Score >= StrongFloor && best.Score >= StrongMargin * next && !OnlyBegins(best.Card, asked)
+            ? best.Card : null;
+    }
+
+    /// Whether `asked` is only the start of one of `card`'s names or
+    /// questions and holds no word of its title, as "tear off" is of "tear
+    /// off a tab": text that asks nothing has then not said yet that it is
+    /// about the card, and may go on as "tear off calendar".
+    private bool OnlyBegins(AnswerCard card, AnswerText asked) {
+        var document = documents.First(document => ReferenceEquals(document.Card, card));
+        string phrase = Canonical(asked.Words);
+        return document.Phrases.Any(known => known.StartsWith($"{phrase} ", StringComparison.Ordinal))
+            && !asked.Terms.Any(term => Typed(term).Any(words => words.All(document.TitleTerms.Contains)));
     }
 
     /// The words `term` stands for, each with how much it counts: itself when
@@ -183,6 +208,16 @@ internal sealed class AnswerIndex {
         }
         foreach (var near in Near(term)) expansion[near] = weights.Typo;
         return expansion;
+    }
+
+    /// The ways a card can hold `term` as it was typed, each a set of words
+    /// the card must hold together: the word itself, each of its synonyms,
+    /// or, for two words typed as one, both of them; never a typo's fix.
+    private IReadOnlyList<IReadOnlyList<string>> Typed(string term) {
+        List<IReadOnlyList<string>> ways = [[term]];
+        if (synonyms.TryGetValue(term, out var group)) ways.AddRange(group.Select(synonym => (IReadOnlyList<string>)[synonym]));
+        if (!idf.ContainsKey(term) && Split(term) is { } split) ways.Add([split.First, split.Second]);
+        return ways;
     }
 
     /// `words` as one phrase, each word spelled as the first of its synonym
@@ -257,11 +292,13 @@ internal sealed class AnswerIndex {
 
     /// One card as ranking reads it: which stems appear in each of its
     /// fields, each field's length, the stems in its strong fields, its title,
-    /// names and questions as whole phrases, and its names of two words or
-    /// more.
+    /// names and questions as whole phrases, its names of two words or more,
+    /// the stems of its title, and every stem it holds in any field.
     private sealed record Document(AnswerCard Card, IReadOnlyList<Dictionary<string, int>> Counts, int[] Lengths,
         HashSet<string> StrongTerms, HashSet<string> Phrases, HashSet<string> Names, HashSet<string> TitleTerms) {
         public IEnumerable<string> Terms => Counts.SelectMany(counts => counts.Keys).Distinct(StringComparer.Ordinal);
+
+        public HashSet<string> Held { get; } = new(Counts.SelectMany(counts => counts.Keys), StringComparer.Ordinal);
 
         public static Document Of(AnswerEntry entry, Func<IEnumerable<string>, string> canonical) {
             IReadOnlyList<string>[] fields = [[entry.Title], entry.Aliases, entry.Questions, entry.Keywords, entry.Steps, [entry.Note],

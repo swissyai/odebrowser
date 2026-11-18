@@ -7,7 +7,8 @@ namespace OdeCore.Tests;
 /// What leads the palette over a search: a word that spells a settings page
 /// leads with the page, while a command leads only once the text spells most
 /// of its title or names it in words, and then over a written answer about
-/// it; and a site search entered with nothing typed still opens the site.
+/// it; an everyday search keeps Return on the search; and a site search
+/// entered with nothing typed still opens the site.
 public sealed partial class BrowserContractsTests {
     [Fact]
     public void ASettingsPageOutranksASearchWhileACommandNeedsMostOfItsTitle() {
@@ -59,6 +60,25 @@ public sealed partial class BrowserContractsTests {
         var first = device.Query(Asking(window, text) with { Commands = commands }).Groups[0].Rows[0];
 
         Assert.Equal((kind, command), (first.Kind.Name, (first.Command ?? first.Answer?.Action?.Command)?.Name));
+    }
+
+    /// Everyday searches whose words a written answer shares, or nearly
+    /// shares, keep Return on the search.
+    [Theory]
+    [InlineData("cup of coffee near me")]
+    [InlineData("coffee near me")]
+    [InlineData("tear off")]
+    [InlineData("pizza near me")]
+    public void AnEverydaySearchKeepsReturnOnTheSearch(string text) {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var window = device.Open(space);
+        PaletteCommand[] commands = [.. ShortcutCommand.All.Where(offered => offered.OffersInPalette)
+            .Select(offered => new PaletteCommand(offered, offered.Title, offered.Section.Title))];
+
+        var first = device.Query(Asking(window, text) with { Commands = commands }).Groups[0].Rows[0];
+
+        Assert.Equal(PaletteRowKind.Search, first.Kind);
     }
 
     [Fact]

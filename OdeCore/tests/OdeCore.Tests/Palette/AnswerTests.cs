@@ -12,8 +12,9 @@ namespace OdeCore.Tests;
 /// command Ode has and links a guide; real questions in people's own words
 /// rank their card first at least nine times in ten, which holds for the
 /// fifth of them kept back from tuning too; a question leads the palette with
-/// its answer while an address or a site's name searches as before; and the
-/// palette's Ode Help mode lists only answers.
+/// its answer while an address, a site's name or an everyday search that
+/// shares a few words with an answer searches as before; and the palette's
+/// Ode Help mode lists only answers.
 public sealed class AnswerTests(ITestOutputHelper output) {
     #region Static Variables
 
@@ -69,6 +70,8 @@ public sealed class AnswerTests(ITestOutputHelper output) {
     [InlineData("tabs on top", "top-tabs")]
     [InlineData("tree style tabs", "tree-tabs")]
     [InlineData("back to playing tab", "back-to-playing-tab")]
+    [InlineData("tear off a tab", "drag-tab-out")]
+    [InlineData("tear-off tab", "drag-tab-out")]
     public void AQuestionLeadsWithItsAnswer(string text, string card) =>
         Assert.Equal(card, AnswerCatalog.Shipped.Index.Lead(text)?.Id);
 
@@ -88,6 +91,21 @@ public sealed class AnswerTests(ITestOutputHelper output) {
     [InlineData("what is the")]
     [InlineData("how do i")]
     public void AnAddressOrASiteSearchesAsBefore(string text) =>
+        Assert.Null(AnswerCatalog.Shipped.Index.Lead(text));
+
+    /// Everyday searches that share words with an answer, or words one typo
+    /// from its words, as "near" from "tear" and "coffee" from "off", and a
+    /// long search that shares only a few: none leads with the answer.
+    [Theory]
+    [InlineData("coffee near me")]
+    [InlineData("cup of coffee near me")]
+    [InlineData("window tint near me")]
+    [InlineData("tear off")]
+    [InlineData("tear off calendar")]
+    [InlineData("how to tear off a band aid")]
+    [InlineData("folder organizer for desk")]
+    [InlineData("Chrome Memory Saver \"up to 40%\" \"10GB\" less memory announcement")]
+    public void AnEverydaySearchLeadsWithNoAnswer(string text) =>
         Assert.Null(AnswerCatalog.Shipped.Index.Lead(text));
 
     /// Golden questions whose card is live, in file order.
