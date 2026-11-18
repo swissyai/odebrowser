@@ -75,6 +75,9 @@ final class BrowserOnboardingImportStage {
     let passwordCount: Int
     /// What the browser held that the import leaves out.
     let leftOut: [ImportLeftOut]
+    /// Whether the import comes from Arc into an Ode whose Command Bar and
+    /// sidebar answer to Arc's keys, which the finished stage then says.
+    let keepsArcKeys: Bool
     let startedAt: Date
     private(set) var phase: Phase
     /// When the import last reported, which tells a stall from work.
@@ -87,7 +90,8 @@ final class BrowserOnboardingImportStage {
 
     init(
         sourceTitle: String, sourceIcon: NSImage?, favicons: FaviconAssets, spaces: [SpaceModel],
-        passwordCount: Int, readsKeychain: Bool, leftOut: [ImportLeftOut], startedAt: Date = .now
+        passwordCount: Int, readsKeychain: Bool, leftOut: [ImportLeftOut], keepsArcKeys: Bool = false,
+        startedAt: Date = .now
     ) {
         self.sourceTitle = sourceTitle
         self.sourceIcon = sourceIcon
@@ -95,6 +99,7 @@ final class BrowserOnboardingImportStage {
         self.spaces = spaces.map(Space.init)
         self.passwordCount = passwordCount
         self.leftOut = leftOut
+        self.keepsArcKeys = keepsArcKeys
         self.startedAt = startedAt
         phase = readsKeychain ? .reading : .bringing
         lastNewsAt = startedAt

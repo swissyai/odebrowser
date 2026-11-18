@@ -1055,6 +1055,10 @@
     "setup-tab-placement-question": {
       "category": "improved",
       "message": "Choosing where tabs go during first-run setup asks one question and takes one button."
+    },
+    "import-plain-keychain-and-arc-keys": {
+      "category": "improved",
+      "message": "Bringing passwords explains the Keychain request more plainly, and an Arc import ends by saying ⌘T and ⌘S work as before."
     }
   }
 }

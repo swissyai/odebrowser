@@ -806,7 +806,17 @@ final class BrowserOnboardingFlow {
             spaces: reviewSpaces.filter(\.isIncluded).compactMap(previewDestinationSpace(for:)),
             passwordCount: review.includedPasswordCount,
             readsKeychain: asksForKeychainKey(review),
-            leftOut: review.leftOut)
+            leftOut: review.leftOut,
+            keepsArcKeys: review.source == .arc && answersToArcKeys)
+    }
+
+    /// Whether the Command Bar and the sidebar answer to ⌘T and ⌘S, as Arc's do.
+    private var answersToArcKeys: Bool {
+        let bound = { (command: ShortcutCommand) in
+            self.browser.core.state.shortcuts[command]?.keys.flatMap(BrowserShortcut.init(boundKeys:))
+        }
+        return bound(.newTab) == BrowserShortcut(key: .character("t"), modifiers: .command)
+            && bound(.toggleSidebar) == BrowserShortcut(key: .character("s"), modifiers: .command)
     }
 
     /// Takes the stage away once its beats end, and no later than a moment

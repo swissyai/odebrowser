@@ -275,6 +275,12 @@ private struct BrowserOnboardingImportStageStatus: View {
                             .lineLimit(1)
                     }
                 }
+                if stage.isDone, stage.keepsArcKeys {
+                    Text("It works the way you're used to. ⌘T opens the Command Bar and ⌘S hides the sidebar.")
+                        .font(OdeTypography.sans(13, weight: .medium))
+                        .foregroundStyle(increasesContrast ? .primary : .secondary)
+                        .padding(.top, OdeSpacing.extraSmall)
+                }
                 if stage.isDone, let leftOut = stage.leftOutLine {
                     Text(verbatim: leftOut)
                         .font(OdeTypography.sans(12))

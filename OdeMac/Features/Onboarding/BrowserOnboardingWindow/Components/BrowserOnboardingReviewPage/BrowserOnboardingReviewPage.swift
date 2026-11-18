@@ -19,6 +19,7 @@ struct BrowserOnboardingReviewPage: View {
         if let setupReview = flow.review, flow.isExplainingKeychain {
             BrowserOnboardingKeychainPage(
                 browserTitle: setupReview.title,
+                bringsPasswords: setupReview.includedPasswordCount > 0,
                 wasRefused: flow.keychainWasRefused,
                 isImporting: flow.isCommittingImport,
                 back: flow.dismissKeychainExplanation,

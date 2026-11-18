@@ -5,6 +5,8 @@ import SwiftUI
 /// buttons mean; with a way to import without passwords instead.
 struct BrowserOnboardingKeychainPage: View {
     let browserTitle: String
+    /// Whether the import brings saved passwords, rather than Arc's sign-ins alone.
+    let bringsPasswords: Bool
     /// Whether macOS refused the key the last time it asked.
     let wasRefused: Bool
     let isImporting: Bool
@@ -15,22 +17,39 @@ struct BrowserOnboardingKeychainPage: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                HStack(alignment: .center, spacing: 48) {
+                HStack(alignment: .top, spacing: 48) {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Unlock selected data from \(browserTitle)")
+                        Text(headline)
                             .font(OdeTypography.display(BrowserOnboardingStageMetrics.headlineSize))
                             .foregroundStyle(OdeBrandTheme.textDisplay)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
-                        paragraph(
-                            "Ode needs \(browserTitle)'s Keychain key for the saved passwords you selected and, from Arc only, any selected sign-ins into new Spaces."
-                        )
-                        paragraph(
-                            "Sign-in cookies stay in the destination's local browser profile. Imported passwords may sync with iCloud if that Space enables password sync."
-                        )
-                        paragraph(
-                            "If macOS asks, use your Mac's login password. Allow grants access now; Always Allow can also grant future access. Deny leaves the key locked."
-                        )
+                        if bringsPasswords {
+                            paragraph(
+                                "\(browserTitle) keeps your saved passwords locked with a key in your Mac's keychain. macOS asks before Ode can read it."
+                            )
+                            // Spaces sync Ode's passwords with iCloud by default,
+                            // so the page cannot say they stay on this Mac.
+                            paragraph(
+                                "Enter your Mac's login password and choose Allow. Imported passwords may sync with iCloud if that Space enables password sync."
+                            )
+                            Text(
+                                "Always Allow lets Ode read the key again later without asking. Deny keeps it locked, and you can still bring your tabs."
+                            )
+                            .font(OdeTypography.sans(13))
+                            .foregroundStyle(OdeBrandTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            paragraph(
+                                "Ode needs \(browserTitle)'s Keychain key for the saved passwords you selected and, from Arc only, any selected sign-ins into new Spaces."
+                            )
+                            paragraph(
+                                "Sign-in cookies stay in the destination's local browser profile. Imported passwords may sync with iCloud if that Space enables password sync."
+                            )
+                            paragraph(
+                                "If macOS asks, use your Mac's login password. Allow grants access now; Always Allow can also grant future access. Deny leaves the key locked."
+                            )
+                        }
                         if wasRefused {
                             Label {
                                 Text(
@@ -51,7 +70,8 @@ struct BrowserOnboardingKeychainPage: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, BrowserOnboardingStageMetrics.pageInset)
-                .padding(.vertical, 40)
+                .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+                .padding(.bottom, 40)
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -75,6 +95,10 @@ struct BrowserOnboardingKeychainPage: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("onboarding-keychain-page")
+    }
+
+    private var headline: LocalizedStringKey {
+        bringsPasswords ? "Unlock your passwords from \(browserTitle)" : "Unlock selected data from \(browserTitle)"
     }
 
     private func paragraph(_ text: LocalizedStringKey) -> some View {
