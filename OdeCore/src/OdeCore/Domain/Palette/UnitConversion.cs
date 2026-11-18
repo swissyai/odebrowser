@@ -522,13 +522,15 @@ internal sealed partial class UnitConversion {
         var into = Find(match.Groups["to"].Value) is null ? Into(match.Groups["to"].Value) : null;
         if ((into?.Major ?? Find(match.Groups["to"].Value)) is not { } asked || named == asked) return null;
         var (from, to) = Paired(named, asked) ?? (named, asked);
-        // An offset temperature is not a unit ratio; require its actual amount.
-        if (direct && !match.Groups["amount"].Success && !match.Groups["half"].Success && (from.Offset != 0 || to.Offset != 0))
-            return null;
+        if (direct && Unmeasured(match, from, to)) return null;
         // An ounce read as a fluid ounce came from a word that names no system.
         return new(amount, from, to, Into: into, GenericFrom: Generic(named, match.Groups["from"].Value) || from != named,
             GenericTo: into is null && (Generic(asked, match.Groups["to"].Value) || to != asked));
     }
+
+    /// An offset temperature is not a unit ratio, so a request needs its actual amount.
+    private static bool Unmeasured(Match match, Unit from, Unit to) =>
+        !match.Groups["amount"].Success && !match.Groups["half"].Success && (from.Offset != 0 || to.Offset != 0);
 
     /// `unit` as it reads beside `other`: a weight ounce converted to or from
     /// a volume is the fluid ounce, as "cups to oz" and "how many ounces in a

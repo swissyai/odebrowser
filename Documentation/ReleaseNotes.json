@@ -1119,6 +1119,10 @@
     "command-bar-measure-shares-and-fractions": {
       "category": "improved",
       "message": "The Command Bar answers a share of two measurements, such as “750 m as % of 3 km”, and writes a decimal as a fraction, such as “1.75 as fraction”."
+    },
+    "command-bar-choice-reading-split": {
+      "category": "internal",
+      "message": "Split two Command Bar conversion functions to stay within the complexity limit; behavior is unchanged."
     }
   }
 }

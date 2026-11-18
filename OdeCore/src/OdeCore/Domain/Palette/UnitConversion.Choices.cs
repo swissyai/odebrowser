@@ -28,25 +28,30 @@ internal sealed partial class UnitConversion {
     public static IReadOnlyList<UnitConversion> Choices(string typed, MeasurementSystem? system = null) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
-        var setting = system ?? MeasurementSystem.US;
         if (text.Length is 0 or > MaximumLength) return [];
-        if (HowManyPrefix().Match(text) is { Success: true } question && ReadAmount(question) is { } amount
-            && Find(question.Groups["to"].Value) is { } to) {
-            string prefix = question.Groups["from"].Value.Trim();
-            bool namedTo = Generic(to, question.Groups["to"].Value);
-            return Completions(prefix, to, prefix.Length >= 2, (unit, generic) => Paired(unit, to) is { } pair
-                ? new UnitConversion(amount, ReadIn(pair.A, generic || pair.A != unit, setting), ReadIn(pair.B, namedTo || pair.B != to, setting),
-                    pair.B.ChoiceQualifier)
-                : null);
-        }
-        if (RequestPrefix().Match(text) is { Success: true } request && ReadAmount(request) is { } given
-            && Find(request.Groups["from"].Value) is { } from && request.Groups["to"].Value.Trim() is { Length: > 0 } target) {
-            bool namedFrom = Generic(from, request.Groups["from"].Value);
-            return Completions(target, from, leads: true, (unit, generic) => Paired(from, unit) is { } pair
-                ? new UnitConversion(given, ReadIn(pair.A, namedFrom || pair.A != from, setting), ReadIn(pair.B, generic || pair.B != unit, setting))
-                : null);
-        }
-        return [];
+        return QuestionChoices(text, system ?? MeasurementSystem.US) ?? RequestChoices(text, system ?? MeasurementSystem.US) ?? [];
+    }
+
+    /// The units "how many oz in a ta" may be asking about.
+    private static IReadOnlyList<UnitConversion>? QuestionChoices(string text, MeasurementSystem system) {
+        if (HowManyPrefix().Match(text) is not { Success: true } question || ReadAmount(question) is not { } amount
+            || Find(question.Groups["to"].Value) is not { } to) return null;
+        string prefix = question.Groups["from"].Value.Trim();
+        bool namedTo = Generic(to, question.Groups["to"].Value);
+        return Completions(prefix, to, prefix.Length >= 2, (unit, generic) => Paired(unit, to) is { } pair
+            ? new UnitConversion(amount, ReadIn(pair.A, generic || pair.A != unit, system), ReadIn(pair.B, namedTo || pair.B != to, system),
+                pair.B.ChoiceQualifier)
+            : null);
+    }
+
+    /// The units "5 km in mi" may be converting to.
+    private static IReadOnlyList<UnitConversion>? RequestChoices(string text, MeasurementSystem system) {
+        if (RequestPrefix().Match(text) is not { Success: true } request || ReadAmount(request) is not { } given
+            || Find(request.Groups["from"].Value) is not { } from || request.Groups["to"].Value.Trim() is not { Length: > 0 } target) return null;
+        bool namedFrom = Generic(from, request.Groups["from"].Value);
+        return Completions(target, from, leads: true, (unit, generic) => Paired(from, unit) is { } pair
+            ? new UnitConversion(given, ReadIn(pair.A, namedFrom || pair.A != from, system), ReadIn(pair.B, generic || pair.B != unit, system))
+            : null);
     }
 
     /// The conversions to every unit `prefix` may complete to that reads with
