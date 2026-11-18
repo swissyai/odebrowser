@@ -29,11 +29,12 @@ internal sealed class PaletteLeadRule {
     #region Static Variables
 
     /// What the text plainly asks to go back to, as "continue watching" or
-    /// "resume" and a show's name: the last thing history remembers playing
-    /// that it names. With nothing remembered, no row is offered and the
-    /// search leads.
+    /// "resume" and a show's name: the first row going back to what history
+    /// remembers playing that may lead. A row named less plainly shows under
+    /// the search instead, and with nothing remembered no row is offered and
+    /// the search leads.
     public static readonly PaletteLeadRule ContinuedMedia = new((context, leading) =>
-        leading.Completes ? leading.Ranked.Where(entry => entry.Row.ContinuesMedia).MaxBy(entry => entry.Score) : null);
+        leading.Completes ? leading.Ranked.Where(entry => entry.Row.ContinuesMedia && entry.MayLead).MaxBy(entry => entry.Score) : null);
 
     /// The address the field completes, as its open tab when the person
     /// prefers open tabs and one shows it, or, when the completion is a bare

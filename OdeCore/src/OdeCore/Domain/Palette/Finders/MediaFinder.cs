@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 using OdeCore.Application;
@@ -6,56 +7,82 @@ using OdeCore.Contracts;
 
 namespace OdeCore.Domain;
 
-/// What text asks of what pages played, when it plainly asks to go back to
-/// it: one of the phrases below, or "continue" or "resume" followed by words
-/// that name something history remembers playing, by its title, its show or
-/// artist, its album or its site. `Kind` is true for watching, false for
-/// listening and null for either; `Words` are the words that must name it,
-/// none for a phrase that asks for whatever played last.
-internal sealed record MediaRequest(bool? Kind, IReadOnlyList<string> Words) {
-    #region Static Variables
+#region Types
 
-    /// The phrases that ask for what played last, each with the kind it asks
-    /// for. Text is compared in lower case, with apostrophes, closing
-    /// punctuation and repeated spaces dropped.
-    public static readonly IReadOnlyDictionary<string, bool?> Phrases = new Dictionary<string, bool?>(StringComparer.Ordinal) {
-        ["continue watching"] = true,
-        ["keep watching"] = true,
-        ["resume watching"] = true,
-        ["what was i watching"] = true,
-        ["play the show ive been watching"] = true,
-        ["play the show i was watching"] = true,
-        ["play what i was watching"] = true,
-        ["play what ive been watching"] = true,
-        ["continue my show"] = true,
-        ["resume my show"] = true,
-        ["continue listening"] = false,
-        ["keep listening"] = false,
-        ["resume listening"] = false,
-        ["what was i listening to"] = false,
-        ["resume my podcast"] = false,
-        ["continue my podcast"] = false,
-        ["play my podcast"] = false,
-        ["resume my audiobook"] = false,
-        ["continue my audiobook"] = false,
-        ["continue playing"] = null,
-        ["resume playing"] = null,
-        ["what was i playing"] = null,
-    };
+/// How text asks to go back to what played: with a phrase that names
+/// nothing, as "continue watching"; by saying what it was doing and naming
+/// it, as "continue watching lupin"; or with "continue" or "resume" and a
+/// name alone, as "continue lupin".
+internal enum MediaAsking {
+    Phrase,
+    Stated,
+    Bare,
+}
+
+/// How well something remembered answers a request: not at all, well
+/// enough to show directly under the search, or well enough to lead.
+internal enum MediaMatch {
+    None,
+    Below,
+    Leads,
+}
+
+#endregion
+
+/// What text asks of what pages played, when it plainly asks to go back to
+/// it. Text that holds an address-like word, one with a `.`, `/` or `:`
+/// before its end, asks nothing, so "resume.com" and "continue.dev" open or
+/// search as typed; punctuation that ends a word is dropped, so "continue
+/// mr. robot" still asks. `Kind` is true for watching, false for listening
+/// and null for either; `Words` are the words that must name it, none for a
+/// phrase, without the small words and the words that only name a kind;
+/// `Verb` is the word a bare request starts with.
+internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyList<string> Words, string? Verb) {
+    #region Static Variables
 
     /// The words that start a request naming what to go back to.
     private static readonly string[] Verbs = ["continue", "resume"];
 
-    /// A word after the verb that names the kind and is not part of the name.
-    private static readonly IReadOnlyDictionary<string, bool?> KindWords = new Dictionary<string, bool?>(StringComparer.Ordinal) {
+    /// The word that starts a request only when what was being done follows.
+    private const string Keep = "keep";
+
+    /// What was being done, said after the verb, with the kind it names.
+    private static readonly IReadOnlyDictionary<string, bool?> Doing = new Dictionary<string, bool?>(StringComparer.Ordinal) {
         ["watching"] = true,
         ["listening"] = false,
         ["playing"] = null,
-        ["to"] = null,
     };
 
-    /// Words that name nothing on their own.
-    private static readonly HashSet<string> Filler = new(StringComparer.Ordinal) { "my", "the", "a", "an", "on", "to", "show", "episode" };
+    /// Words that name a kind of media rather than the media, with the kind.
+    private static readonly IReadOnlyDictionary<string, bool> KindWords = new Dictionary<string, bool>(StringComparer.Ordinal) {
+        ["podcast"] = false,
+        ["audiobook"] = false,
+        ["album"] = false,
+        ["song"] = false,
+        ["music"] = false,
+        ["video"] = true,
+        ["movie"] = true,
+        ["film"] = true,
+        ["series"] = true,
+        ["show"] = true,
+        ["episode"] = true,
+    };
+
+    /// Words too small to name anything: never a naming word, and never one
+    /// of the words a name is counted by.
+    private static readonly HashSet<string> Small = new(StringComparer.Ordinal) {
+        "a", "an", "the", "of", "to", "in", "on", "for", "and", "or", "with", "my", "your", "our", "how", "what", "is", "are", "was",
+        "it", "its", "i", "im", "ive", "me", "you", "we", "at", "by", "from",
+    };
+
+    /// The fewest letters a last word needs to name something by its start:
+    /// when what was being done is said, and when it is not.
+    private const int StatedPrefix = 2, BarePrefix = 3;
+
+    /// The phrases that ask for what played last, each with the kind it asks
+    /// for. Text is compared in lower case, with apostrophes, closing
+    /// punctuation and repeated spaces dropped.
+    public static readonly IReadOnlyDictionary<string, bool?> Phrases = Phrased();
 
     #endregion
 
@@ -64,35 +91,92 @@ internal sealed record MediaRequest(bool? Kind, IReadOnlyList<string> Words) {
     /// What `text` asks for, or null for text that does not plainly ask to go
     /// back to what played.
     public static MediaRequest? Of(string text) {
+        string[] typed = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (typed.Length < 2 || typed.Any(IsAddressLike)) return null;
         string said = Said(text);
-        if (Phrases.TryGetValue(said, out var kind)) return new(kind, []);
+        if (Phrases.TryGetValue(said, out var phrased)) return new(MediaAsking.Phrase, phrased, [], null);
         string[] words = said.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length < 2 || !Verbs.Contains(words[0])) return null;
-        bool? named = null;
-        int start = 1;
-        if (KindWords.TryGetValue(words[1], out var asked)) {
-            named = asked;
-            start = 2;
+        return words.Length < 2 ? null : Named(words);
+    }
+
+    /// What `words` ask for when they start with a verb, or with "keep" and
+    /// what was being done, and name something; else null.
+    private static MediaRequest? Named(string[] words) {
+        bool? doing = null;
+        bool stated = (Verbs.Contains(words[0]) || words[0] == Keep) && Doing.TryGetValue(words[1], out doing);
+        if (!stated && !Verbs.Contains(words[0])) return null;
+        if (Naming(words.Skip(stated ? 2 : 1), doing) is not { Naming.Count: > 0 } named) return null;
+        return new(stated ? MediaAsking.Stated : MediaAsking.Bare, named.Kind, named.Naming, stated ? null : words[0]);
+    }
+
+    /// The naming words among `words`, without small words and the words
+    /// that name a kind, with the kind those and `kind` name; null when two
+    /// kinds disagree.
+    private static (List<string> Naming, bool? Kind)? Naming(IEnumerable<string> words, bool? kind) {
+        List<string> naming = [];
+        foreach (string word in words) {
+            if (Small.Contains(word)) continue;
+            if (!KindWords.TryGetValue(word, out bool named)) naming.Add(word);
+            else if (kind is { } asked && asked != named) return null;
+            else kind = named;
         }
-        string[] naming = [.. words.Skip(start).Where(word => !Filler.Contains(word))];
-        return naming.Length == 0 ? null : new(named, naming);
+        return (naming, kind);
     }
 
-    /// Whether `media` is what this request asks for: of the kind it names,
-    /// when both are known, and named by every word it gives, each the start
-    /// of a word of its title, show or artist, album, page title or site.
-    public bool Asks(PlayedMedia media) {
-        if (Kind is { } kind && media.IsVideo is { } video && video != kind) return false;
-        if (Words.Count == 0) return true;
-        var named = string.Join(' ', [media.Title ?? "", media.Artist ?? "", media.Album ?? "", media.PageTitle, Site(media.Url) ?? ""]);
-        string[] names = Said(named).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return Words.All(word => names.Any(name => name.StartsWith(word, StringComparison.Ordinal)));
+    /// Which of the words name a site, where `sites` are the names of the
+    /// sites of everything remembered: a word that is one of them, or a last
+    /// word that starts one.
+    public bool[] SiteWords(IReadOnlySet<string> sites) {
+        int letters = Asking == MediaAsking.Stated ? StatedPrefix : BarePrefix;
+        return [.. Words.Select((word, index) => sites.Contains(word) || index == Words.Count - 1 && word.Length >= letters
+            && sites.Any(name => name.StartsWith(word, StringComparison.Ordinal)))];
     }
 
-    /// The host without its leading `www.`, with its dots as spaces, so "netflix"
-    /// names netflix.com.
-    internal static string? Site(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host.Length > 0 ? HistoryStore.Site(url).Replace('.', ' ') : null;
+    /// How well `media` answers this request, where `sited` tells which of
+    /// its words name a site, as `SiteWords` reads them. A word that names a
+    /// site matches only the site's name; every other word matches the
+    /// title, show or artist, album or page title. Media of the other kind,
+    /// where both are known, never answers. A phrase is answered by all the
+    /// rest. A stated request leads with media named by every word whole,
+    /// the last perhaps by its first two letters or more, and nothing else.
+    /// A bare request leads with media one of whose names or whose site is
+    /// named by every word whole, the words covering at least half of that
+    /// name's words that are not small, unless that name holds the verb
+    /// typed, as "Continue Your Spanish" does; media named by every word
+    /// some other way, or by the start of the last word from three letters,
+    /// shows under the search.
+    public MediaMatch Match(PlayedMedia media, bool[] sited) {
+        if (Kind is { } kind && media.IsVideo is { } video && video != kind) return MediaMatch.None;
+        if (Asking == MediaAsking.Phrase) return MediaMatch.Leads;
+        var names = MediaNames.Of(media);
+        if (Named(names, sited) is not { } whole) return MediaMatch.None;
+        if (Asking == MediaAsking.Stated) return MediaMatch.Leads;
+        int sites = sited.Count(site => site);
+        IReadOnlyList<MediaField> leading = sites == Words.Count ? names.Sited : sites == 0 ? names.Names : [];
+        return whole && leading.Any(Leads) ? MediaMatch.Leads : MediaMatch.Below;
+    }
+
+    /// Whether every word names `names` whole, each among the names its kind
+    /// of word matches; false when the last word only starts one, from the
+    /// letters the request needs; null when a word names none.
+    private bool? Named(MediaNames names, bool[] sited) {
+        int letters = Asking == MediaAsking.Stated ? StatedPrefix : BarePrefix;
+        bool whole = true;
+        for (int index = 0; index < Words.Count; index++) {
+            string word = Words[index];
+            var fields = sited[index] ? names.Sited : names.Names;
+            if (MediaField.AnyHolds(fields, word)) continue;
+            if (index < Words.Count - 1 || word.Length < letters || !MediaField.AnyStarts(fields, word)) return null;
+            whole = false;
+        }
+        return whole;
+    }
+
+    /// Whether every word names `field` whole and covers at least half of its
+    /// words that are not small, while the field does not hold the verb.
+    private bool Leads(MediaField field) =>
+        field.Significant.Length > 0 && Words.All(field.Holds) && (Verb is null || !field.Holds(Verb))
+        && 2 * field.Significant.Count(Words.Contains) >= field.Significant.Length;
 
     /// `text` in lower case without accents, apostrophes or punctuation, its
     /// words separated by one space.
@@ -106,14 +190,139 @@ internal sealed record MediaRequest(bool? Kind, IReadOnlyList<string> Words) {
         return string.Join(' ', said.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// The words of `text` that are not small, as names are counted by.
+    internal static string[] Significant(string[] words) => [.. words.Where(word => !Small.Contains(word)).Distinct(StringComparer.Ordinal)];
+
+    /// Whether `word`, as typed, holds a `.`, `/` or `:` before the
+    /// punctuation that ends it, as an address does.
+    private static bool IsAddressLike(string word) {
+        int end = word.Length;
+        while (end > 0 && !char.IsLetterOrDigit(word[end - 1])) end--;
+        return word.AsSpan(0, end).IndexOfAny('.', '/', ':') >= 0;
+    }
+
+    /// The phrases: those people say, and "continue" or "resume" with "my"
+    /// or "the" and a kind of media.
+    private static Dictionary<string, bool?> Phrased() {
+        Dictionary<string, bool?> phrases = new(StringComparer.Ordinal) {
+            ["continue watching"] = true,
+            ["keep watching"] = true,
+            ["resume watching"] = true,
+            ["what was i watching"] = true,
+            ["play the show ive been watching"] = true,
+            ["play the show i was watching"] = true,
+            ["play what i was watching"] = true,
+            ["play what ive been watching"] = true,
+            ["continue listening"] = false,
+            ["keep listening"] = false,
+            ["resume listening"] = false,
+            ["what was i listening to"] = false,
+            ["play my podcast"] = false,
+            ["continue playing"] = null,
+            ["resume playing"] = null,
+            ["what was i playing"] = null,
+        };
+        foreach (string verb in Verbs)
+            foreach (string owner in (string[])["my", "the"])
+                foreach (string kind in (string[])["show", "podcast", "audiobook", "movie", "film", "video", "series", "episode", "album", "music"])
+                    phrases[$"{verb} {owner} {kind}"] = KindWords[kind];
+        return phrases;
+    }
+
+    #endregion
+}
+
+/// One name of something remembered: its words, and those that are not
+/// small, each once.
+internal sealed class MediaField(string[] words) {
+    #region Variables
+
+    public string[] Words { get; } = words;
+
+    public string[] Significant { get; } = MediaRequest.Significant(words);
+
+    #endregion
+
+    #region Actions - Matching
+
+    /// Whether `word` is one of the name's words.
+    public bool Holds(string word) => Array.IndexOf(Words, word) >= 0;
+
+    /// Whether `start` begins one of the name's words that are not small.
+    public bool Starts(string start) => Significant.Any(word => word.StartsWith(start, StringComparison.Ordinal));
+
+    /// Whether one of `fields` holds `word`.
+    public static bool AnyHolds(IReadOnlyList<MediaField> fields, string word) {
+        for (int index = 0; index < fields.Count; index++)
+            if (fields[index].Holds(word)) return true;
+        return false;
+    }
+
+    /// Whether `start` begins a word of one of `fields` that is not small.
+    public static bool AnyStarts(IReadOnlyList<MediaField> fields, string start) {
+        for (int index = 0; index < fields.Count; index++)
+            if (fields[index].Starts(start)) return true;
+        return false;
+    }
+
+    #endregion
+}
+
+/// The names something remembered is matched by, taken apart once per
+/// record: its title, show or artist, album and page title, and its site's
+/// name, the label of its host before the public suffix, as "netflix" for
+/// www.netflix.com. The page title is a name, never the site.
+internal sealed class MediaNames {
+    #region Static Variables
+
+    private static readonly ConditionalWeakTable<PlayedMedia, MediaNames> Made = [];
+    private static readonly ConditionalWeakTable<IReadOnlyList<PlayedMedia>, IReadOnlySet<string>> ReadSites = [];
+
+    #endregion
+
+    #region Variables
+
+    /// The title, show or artist, album and page title, each that is given.
+    public IReadOnlyList<MediaField> Names { get; }
+
+    /// The site's name, alone.
+    public IReadOnlyList<MediaField> Sited { get; }
+
+    #endregion
+
+    #region Constructors
+
+    private MediaNames(PlayedMedia media) {
+        Names = [.. new[] { media.Title, media.Artist, media.Album, media.PageTitle }.Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => new MediaField(Words(name!)))];
+        var labels = PlaceText.Of("", media.Url).HostLabels;
+        Sited = [new MediaField(labels.Count == 0 ? [] : Words(labels[^1]))];
+    }
+
+    #endregion
+
+    #region Actions - Reading
+
+    /// The names of `media`, made once per record.
+    public static MediaNames Of(PlayedMedia media) => Made.GetValue(media, made => new(made));
+
+    /// The names of the sites of everything in `played`, made once per list.
+    public static IReadOnlySet<string> Sites(IReadOnlyList<PlayedMedia> played) =>
+        ReadSites.GetValue(played, made => new HashSet<string>(made.SelectMany(media => Of(media).Sited[0].Words), StringComparer.Ordinal));
+
+    private static string[] Words(string name) => MediaRequest.Said(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
     #endregion
 }
 
 /// What history remembers pages played, for text that plainly asks to go
-/// back to it: up to three, last played first, leaving out what played to
-/// within its last twentieth. A page still open in a tab switches to that
-/// tab; another opens its address, where the site picks up where it left
-/// off. Ode only remembers the address; it never seeks or plays a page.
+/// back to it, read from the newest `Device.MediaReadLimit` remembered:
+/// up to three, those that may lead first, then last played first,
+/// leaving out what played to within its last twentieth. A page still open
+/// in a tab switches to that tab; another opens its address, where the site
+/// picks up where it left off. Ode only remembers the address; it never
+/// seeks or plays a page. A row that may not lead shows directly under the
+/// search.
 internal sealed class MediaFinder : PaletteFinder {
     #region Static Variables
 
@@ -124,12 +333,13 @@ internal sealed class MediaFinder : PaletteFinder {
     /// finished.
     public const double FinishedFraction = 0.95;
 
-    /// How many remembered pages it reads to find its rows.
-    private const int Scan = 20;
-
-    /// Where the newest row's score starts, above every match, so the rows
-    /// rank last played first.
+    /// Where the first row's score starts, above every match, so the rows
+    /// rank in the finder's order.
     private const int Score = 100_000;
+
+    /// The names that start a title the row then shows alone, as the request
+    /// would, rather than after "Continue".
+    private static readonly string[] Asking = ["continue", "resume"];
 
     #endregion
 
@@ -144,16 +354,22 @@ internal sealed class MediaFinder : PaletteFinder {
     internal override IEnumerable<PaletteCandidate> Find(PaletteContext context, PaletteSource source, PaletteQuery query,
         PaletteSuggestions question, bool narrowed) {
         if (context.Space is not { } space || MediaRequest.Of(query.Text) is not { } request) yield break;
+        var played = context.PlayedMedia();
+        bool[] sited = request.Asking == MediaAsking.Phrase ? [] : request.SiteWords(MediaNames.Sites(played));
+        var found = played.Where(media => media.Fraction <= FinishedFraction)
+            .Select(media => (Media: media, Match: request.Match(media, sited)))
+            .Where(found => found.Match != MediaMatch.None)
+            .OrderByDescending(found => found.Match)
+            .Take(MaximumRows);
         int index = 0;
-        foreach (var media in context.PlayedMedia().Where(media => media.Fraction <= FinishedFraction && request.Asks(media))
-            .Take(MaximumRows)) {
+        foreach (var (media, match) in found) {
             var open = space.Tabs.FirstOrDefault(tab => tab.Id != context.ShownTabId && tab.Url is { } url
                 && new WebAddress(url).Normalized == media.Url);
             string title = Title(media), subtitle = Subtitle(media, context.Now, context.Zone);
             var row = (open is null
                 ? PaletteRow.Of(PaletteRowKind.History, title, subtitle, symbol: Symbol(media), address: media.Url)
                 : PaletteRow.Of(PaletteRowKind.Tab, title, subtitle, symbol: Symbol(media), tab: open.Id)) with { ContinuesMedia = true };
-            yield return new PaletteCandidate(row, source, Score - index++, PaletteMemory.Place(media.Url), MayLead: true);
+            yield return new PaletteCandidate(row, source, Score - index++, PaletteMemory.Place(media.Url), MayLead: match == MediaMatch.Leads);
         }
     }
 
@@ -161,32 +377,22 @@ internal sealed class MediaFinder : PaletteFinder {
 
     #region Actions - Wording
 
-    /// "Continue" and the media's name, or what was being done when the page
+    /// "Continue" and the media's name, or the name alone when it starts
+    /// with "Continue" or "Resume", or what was being done when the page
     /// named nothing.
-    internal static string Title(PlayedMedia media) => media.Title is { } title ? $"Continue {title}"
+    internal static string Title(PlayedMedia media) => media.Title is { } title
+        ? Asking.Contains(MediaRequest.Said(title).Split(' ')[0]) ? title : $"Continue {title}"
         : media.IsVideo switch { true => "Continue watching", false => "Continue listening", null => "Continue playing" };
 
-    /// The site, then how far in it stands for named media, or when it last
-    /// played for media the page named nothing for.
+    /// The site's domain, as other rows show it, then how far in it stands
+    /// for named media, or when it last played for media the page named
+    /// nothing for. Never the page's title, which the page chose.
     internal static string Subtitle(PlayedMedia media, DateTimeOffset now, TimeZoneInfo zone) {
-        string site = SiteName(media);
+        string site = HistoryStore.Site(media.Url);
         if (media.Title is null) return $"{site} · {When(media.PlayedAt, now, zone)}";
         int minutes = (int)Math.Max(1, Math.Round(media.Duration / 60));
         int stood = (int)Math.Min(minutes, Math.Floor(media.Position / 60));
         return $"{site} · {stood} of {minutes} min";
-    }
-
-    /// The page's title when it is not the media's own name, else the site's
-    /// first name, as Netflix for netflix.com.
-    internal static string SiteName(PlayedMedia media) {
-        string page = media.PageTitle.Trim();
-        if (page.Length > 0 && (media.Title is null || !page.Contains(media.Title, StringComparison.OrdinalIgnoreCase))) return page;
-        if (!Uri.TryCreate(media.Url, UriKind.Absolute, out var uri) || uri.Host.Length == 0) return media.Url;
-        string host = HistoryStore.Site(media.Url);
-        if (Uri.CheckHostName(host) is UriHostNameType.IPv4 or UriHostNameType.IPv6) return host;
-        string[] labels = host.Split('.');
-        string name = labels.Length >= 2 ? labels[^2] : labels[0];
-        return name.Length == 0 ? host : char.ToUpperInvariant(name[0]) + name[1..];
     }
 
     /// Today, yesterday, so many days ago within a week, else the date.

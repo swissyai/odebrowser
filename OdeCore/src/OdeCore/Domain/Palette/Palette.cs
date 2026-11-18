@@ -151,7 +151,8 @@ public sealed partial class Palette {
         return Answered(groups);
     }
 
-    /// Typed text: the best match, the address or search, the offers Tab
+    /// Typed text: the best match, the address or search, what played that
+    /// the text names but may not lead, the offers Tab
     /// enters, the cards with Ode's own row for the text when it does not
     /// lead, after what the device works out and before what it looks up,
     /// and every kind ranked, with a completion and suggestions.
@@ -172,6 +173,7 @@ public sealed partial class Palette {
         if (lead is not null && Preferences.ShowsTopHit) groups.Add(new(PaletteSection.TopHit, [lead.Row]));
         else if (lead is not null) intents.Add(lead.Row);
         intents.AddRange(found.Where(row => row.Address != lead?.Row.Address));
+        intents.AddRange(ContinuingBelow(ranked, lead));
         var matching = MatchingProviders(query);
         var offered = matching.Count == 0
             ? null : new SearchOffer(matching[0], matching[0].HasShortcut(PaletteNotation.Provider.Word(query.Text)));
@@ -218,6 +220,7 @@ public sealed partial class Palette {
             foreach (var tab in space.Tabs)
                 if (PlaceText.Of(tab).Place is { } place) claimed.Add(place);
         found.RemoveAll(entry => entry.Source == PaletteSource.History && entry.Place is { } place && claimed.Contains(place));
+        WithoutMediaForAddress(found, intent);
         List<PaletteCandidate> ranked = [];
         var places = new HashSet<string>(StringComparer.Ordinal);
         var duplicates = new HashSet<string>(StringComparer.Ordinal);
@@ -234,6 +237,22 @@ public sealed partial class Palette {
             ranked.Add(entry);
         }
         return ranked;
+    }
+
+    /// `found` without rows going back to what played when the text opens
+    /// an address, which never asks to go back.
+    private static void WithoutMediaForAddress(List<PaletteCandidate> found, PaletteRow? intent) {
+        if (intent?.Kind == PaletteRowKind.OpenAddress) found.RemoveAll(entry => entry.Row.ContinuesMedia);
+    }
+
+    /// The rows going back to what played, taken from `ranked` to show
+    /// directly under the search, when none of them leads; none when one
+    /// leads, which keeps the rest ranked.
+    private static List<PaletteRow> ContinuingBelow(List<PaletteCandidate> ranked, PaletteCandidate? lead) {
+        if (lead?.Row.ContinuesMedia == true) return [];
+        List<PaletteRow> below = [.. ranked.Where(entry => entry.Row.ContinuesMedia).Select(entry => entry.Row)];
+        ranked.RemoveAll(entry => entry.Row.ContinuesMedia);
+        return below;
     }
 
     /// Which of two rows at one place stays: an open tab, then a kept tab,

@@ -121,18 +121,58 @@ public sealed partial class BrowserContractsTests {
     [InlineData("continue listening", false)]
     [InlineData("resume my podcast", false)]
     [InlineData("continue playing", null)]
+    [InlineData("continue the movie", true)]
+    [InlineData("resume my series", true)]
+    [InlineData("continue my album", false)]
+    [InlineData("resume the music", false)]
+    [InlineData("continue  watching", true)]
     public void APhraseThatAsksToGoBackNamesTheKindItAsksFor(string text, bool? kind) {
         var request = Assert.IsType<MediaRequest>(MediaRequest.Of(text));
         Assert.Equal((kind, 0), (request.Kind, request.Words.Count));
     }
 
+    /// What the request names, without small words and the words that only
+    /// name a kind, which set the kind instead, and whether it says what was
+    /// being done.
     [Theory]
-    [InlineData("continue lupin", "lupin")]
-    [InlineData("resume netflix", "netflix")]
-    [InlineData("continue watching the office", "office")]
-    [InlineData("resume listening to hardcore history", "hardcore history")]
-    public void ContinueOrResumeAndWordsNameWhatToGoBackTo(string text, string words) =>
-        Assert.Equal(words, string.Join(' ', Assert.IsType<MediaRequest>(MediaRequest.Of(text)).Words));
+    [InlineData("continue lupin", "lupin", null, "Bare")]
+    [InlineData("resume netflix", "netflix", null, "Bare")]
+    [InlineData("continue watching the office", "office", true, "Stated")]
+    [InlineData("resume listening to hardcore history", "hardcore history", false, "Stated")]
+    [InlineData("keep watching lupin", "lupin", true, "Stated")]
+    [InlineData("continue playing tetris", "tetris", null, "Stated")]
+    [InlineData("continue mr. robot", "mr robot", null, "Bare")]
+    [InlineData("continue star trek: discovery", "star trek discovery", null, "Bare")]
+    [InlineData("Resume: Night Train", "night train", null, "Bare")]
+    [InlineData("continue the office episode", "office", true, "Bare")]
+    [InlineData("resume my podcast hardcore", "hardcore", false, "Bare")]
+    [InlineData("continue the office!", "office", null, "Bare")]
+    public void ContinueOrResumeAndWordsNameWhatToGoBackTo(string text, string words, bool? kind, string asking) {
+        var request = Assert.IsType<MediaRequest>(MediaRequest.Of(text));
+        Assert.Equal((words, kind, asking), (string.Join(' ', request.Words), request.Kind, request.Asking.ToString()));
+    }
+
+    /// Address-shaped text, a single word, small words alone, a kind alone,
+    /// "keep" without what was being done, and kinds that disagree ask
+    /// nothing.
+    [Theory]
+    [InlineData("resume.com")]
+    [InlineData("resume.io builder")]
+    [InlineData("continue.dev")]
+    [InlineData("continue lupin.example")]
+    [InlineData("continue netflix.com/browse")]
+    [InlineData("resume https://video.example/watch/lupin")]
+    [InlineData("continue from 10:30")]
+    [InlineData("continue a/b testing")]
+    [InlineData("continue")]
+    [InlineData("lupin")]
+    [InlineData("continue the")]
+    [InlineData("continue to my")]
+    [InlineData("continue watching the")]
+    [InlineData("continue movie")]
+    [InlineData("keep lupin")]
+    [InlineData("continue watching the lupin podcast")]
+    public void TextThatIsNoRequestAsksNothing(string text) => Assert.Null(MediaRequest.Of(text));
 
     [Fact]
     public void TheLastRememberedMediaThatTheTextNamesLeads() {
@@ -140,7 +180,7 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(("Continue Lupin", PaletteRowKind.History, true), (rows[0].Title, rows[0].Kind, rows[0].ContinuesMedia));
         Assert.Equal("https://video.example/watch/lupin", rows[0].Address);
         Assert.Equal("Continue Lupin", MediaRows("continue lupin")[0].Title);
-        Assert.Equal("Continue Lupin", MediaRows("resume video")[0].Title);
+        Assert.Equal("Continue Lupin", MediaRows("resume part 3")[0].Title);
         Assert.Equal("Continue listening", MediaRows("continue listening")[0].Title);
         Assert.Equal("Continue Hardcore History", MediaRows("resume hardcore")[0].Title);
         Assert.Equal(["Continue listening", "Continue Hardcore History"],
@@ -151,8 +191,8 @@ public sealed partial class BrowserContractsTests {
     public void RowsGoNewestFirstLeaveOutFinishedMediaAndNameWhereItStands() {
         var rows = MediaRows("continue playing").Where(row => row.ContinuesMedia).ToList();
         Assert.Equal(["Continue Lupin", "Continue listening", "Continue Hardcore History"], rows.Select(row => row.Title));
-        Assert.Equal("Video · 23 of 48 min", rows[0].Subtitle);
-        Assert.StartsWith("Audio · ", rows[1].Subtitle, StringComparison.Ordinal);
+        Assert.Equal("video.example · 23 of 48 min", rows[0].Subtitle);
+        Assert.StartsWith("audio.example · ", rows[1].Subtitle, StringComparison.Ordinal);
         Assert.Equal("play.rectangle", rows[0].Symbol);
         Assert.Equal("headphones", rows[1].Symbol);
     }
@@ -209,6 +249,12 @@ public sealed partial class BrowserContractsTests {
     [InlineData("youtube history")]
     [InlineData("hardcore")]
     [InlineData("history channel")]
+    [InlineData("resume video")]
+    [InlineData("resume.com")]
+    [InlineData("resume.io")]
+    [InlineData("continue.dev")]
+    [InlineData("continue lupin.example")]
+    [InlineData("resume https://video.example/watch/lupin")]
     public void AnOrdinarySearchIsNeverTakenOverByWhatPlayed(string text) {
         var rows = MediaRows(text);
         Assert.DoesNotContain(rows, row => row.ContinuesMedia || row.Answer?.Id == "continue-watching");
@@ -222,11 +268,166 @@ public sealed partial class BrowserContractsTests {
             new[] { now.AddHours(-1), now.AddDays(-1), now.AddDays(-3), now.AddDays(-17) }
                 .Select(at => MediaFinder.When(at, now, TimeZoneInfo.Utc)));
         var netflix = new PlayedMedia("https://www.netflix.com/watch/81", "Netflix", null, null, null, true, 2880, 60, now);
-        Assert.Equal("Netflix", MediaFinder.SiteName(netflix));
-        Assert.Equal("Netflix · today", MediaFinder.Subtitle(netflix, now, TimeZoneInfo.Utc));
+        Assert.Equal("netflix.com · today", MediaFinder.Subtitle(netflix, now, TimeZoneInfo.Utc));
         Assert.Equal("Continue watching", MediaFinder.Title(netflix));
-        Assert.Equal("Netflix", MediaFinder.SiteName(netflix with { PageTitle = "Lupin | Netflix", Title = "Lupin" }));
-        Assert.Equal("127.0.0.1", MediaFinder.SiteName(netflix with { Url = "http://127.0.0.1:8080/a", PageTitle = "" }));
+        Assert.Equal("Continue listening", MediaFinder.Title(netflix with { IsVideo = false }));
+        Assert.Equal("netflix.com · 1 of 48 min", MediaFinder.Subtitle(netflix with { PageTitle = "Lupin | Netflix", Title = "Lupin" }, now,
+            TimeZoneInfo.Utc));
+        Assert.Equal("127.0.0.1 · today", MediaFinder.Subtitle(netflix with { Url = "http://127.0.0.1:8080/a", PageTitle = "" }, now,
+            TimeZoneInfo.Utc));
+        // The page's own title is never where the site shows.
+        Assert.Equal("streamz.example · 1 of 48 min",
+            MediaFinder.Subtitle(netflix with { Url = "https://streamz.example/w/1", Title = "Wednesday" }, now, TimeZoneInfo.Utc));
+        Assert.Equal(["Continue Lupin", "Continue Your Spanish", "Resume Writing Tips", "Continue Resumes for Teens"],
+            new[] { "Lupin", "Continue Your Spanish", "Resume Writing Tips", "Resumes for Teens" }
+                .Select(title => MediaFinder.Title(netflix with { Title = title })));
+    }
+
+    /// A bare request leads only with media one of whose names, or whose
+    /// site, its words name whole and cover at least half of; a weaker match
+    /// shows directly under the search, and less shows nothing.
+    [Theory]
+    [InlineData("continue lupin", "Continue Lupin", true)]
+    [InlineData("continue hardcore", "Continue Hardcore History", true)]
+    [InlineData("resume dan carlin", "Continue Hardcore History", true)]
+    [InlineData("continue mr. robot", "Continue Mr. Robot", true)]
+    [InlineData("continue star trek: discovery", "Continue Star Trek: Discovery", true)]
+    [InlineData("continue the hardcore podcast", "Continue Hardcore History", true)]
+    [InlineData("continue minutes", "Continue The History of Rome in 20 Minutes", false)]
+    [InlineData("continue lup", "Continue Lupin", false)]
+    [InlineData("continue lupin netflix", "Continue Lupin", false)]
+    [InlineData("continue spanish", "Continue Your Spanish", false)]
+    [InlineData("resume write", "Continue How to Write a Resume", false)]
+    [InlineData("resume builder", "Resume Builder", false)]
+    [InlineData("continue lu", null, false)]
+    [InlineData("continue the lupin podcast", null, false)]
+    [InlineData("continue checkout", null, false)]
+    public void ABareRequestLeadsOnlyWhenItPlainlyNamesOneName(string text, string? title, bool leads) {
+        var rows = LibraryRows(text);
+        var media = rows.Where(row => row.ContinuesMedia).Select(row => row.Title).FirstOrDefault();
+        Assert.Equal(title, media);
+        if (title is null) return;
+        if (leads) Assert.Equal(title, rows[0].Title);
+        else Assert.Equal((PaletteRowKind.Search, title), (rows[0].Kind, rows[1].Title));
+    }
+
+    /// Saying what was being done leads with media named by every word
+    /// whole, the last perhaps by its first two letters, and nothing else.
+    [Theory]
+    [InlineData("continue watching lupin", "Continue Lupin")]
+    [InlineData("continue watching lu", "Continue Lupin")]
+    [InlineData("continue watching spanish", "Continue Your Spanish")]
+    [InlineData("keep listening to dan", "Continue Hardcore History")]
+    [InlineData("continue watching netflix", "Continue Lupin")]
+    [InlineData("continue watching l", null)]
+    [InlineData("continue listening to lupin", null)]
+    [InlineData("continue watching checkout", null)]
+    public void AStatedRequestLeadsWithWhatEveryWordNames(string text, string? title) {
+        var rows = LibraryRows(text);
+        if (title is null) Assert.DoesNotContain(rows, row => row.ContinuesMedia);
+        else Assert.Equal((title, true), (rows[0].Title, rows[0].ContinuesMedia));
+    }
+
+    /// The name people know a site by matches only the address's host: a
+    /// page that titles itself after another site is never taken for it,
+    /// and the row names the host the page is really on.
+    [Fact]
+    public void ASiteIsMatchedByItsHostAloneAndTheRowNamesTheHost() {
+        var netflix = LibraryRows("continue netflix");
+        Assert.Equal(("Continue Lupin", "netflix.com · 23 of 48 min"), (netflix[0].Title, netflix[0].Subtitle));
+        Assert.DoesNotContain(netflix, row => row.Title == "Continue Wednesday");
+        var wednesday = LibraryRows("continue wednesday");
+        Assert.Equal(("Continue Wednesday", "streamz.example · 15 of 50 min"), (wednesday[0].Title, wednesday[0].Subtitle));
+        Assert.Equal("Continue Wednesday", LibraryRows("continue streamz")[0].Title);
+    }
+
+    /// Typed letter by letter, an ordinary search that starts with
+    /// "continue" or "resume" never shows a leading media row at any point.
+    [Theory]
+    [InlineData("continue your spanish lessons online")]
+    [InlineData("resume builder free")]
+    [InlineData("resume writing tips")]
+    [InlineData("continue to checkout")]
+    [InlineData("continue education credits")]
+    [InlineData("resume the play")]
+    [InlineData("continue minutes of meeting")]
+    [InlineData("resume.com")]
+    public void NoPrefixOfAnOrdinarySearchLeadsWithWhatPlayed(string text) {
+        using var library = Library();
+        for (int length = 1; length <= text.Length; length++) {
+            var rows = library.Rows(text[..length]);
+            Assert.False(rows[0].ContinuesMedia, text[..length]);
+        }
+    }
+
+    /// A request reads the newest 500 things remembered, and nothing older.
+    [Fact]
+    public void ARequestReadsTheNewestFiveHundredRemembered() {
+        using var directory = new StorageDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var (app, _, _, space, _, window) = StoredBrowsing(directory, new TestClock(now));
+        using var disposal = app;
+        for (int index = 0; index <= 500; index++) {
+            string url = $"https://clips.example/watch/{index}";
+            string title = index switch { 499 => "Deep Cut", 500 => "Beyond Reach", _ => $"Clip {index}" };
+            var at = now.AddMinutes(-index);
+            app.History!.Visit(space, Entry(url, "Clips", at), at);
+            app.History.RememberMedia(space, url, title, null, null, isVideo: true, 600, 60, at);
+        }
+        app.History!.Flush();
+        List<PaletteRow> Rows(string text) => [.. app.Query(Asking(window, text)).Groups.SelectMany(group => group.Rows)];
+        Assert.Equal("Continue Deep Cut", Rows("continue deep cut")[0].Title);
+        Assert.DoesNotContain(Rows("continue beyond reach"), row => row.ContinuesMedia);
+    }
+
+    /// Rows for `text` over a library of remembered media, from newest: a
+    /// page at streamz.example titled "Netflix", Lupin on Netflix, videos
+    /// whose names hold "continue" and "resume", a podcast, a history video,
+    /// two shows whose names end words with punctuation, and a finished one.
+    private static List<PaletteRow> LibraryRows(string text) {
+        using var library = Library();
+        return library.Rows(text);
+    }
+
+    private static MediaLibrary Library() => new([
+        ("https://streamz.example/watch/7", "Netflix", "Wednesday", "Season 1", true, 3000, 900, 0.5),
+        ("https://www.netflix.com/watch/1", "Lupin | Netflix", "Lupin", "Part 3", true, 2880, 1380, 1),
+        ("https://www.youtube.com/watch?v=sp", "Continue Your Spanish - YouTube", "Continue Your Spanish", "Lingo Daily", true, 1200, 400, 2),
+        ("https://www.youtube.com/watch?v=rv", "How to Write a Resume - YouTube", "How to Write a Resume", "Career Coach", true, 900, 300, 3),
+        ("https://open.spotify.com/episode/hh", "Spotify", "Hardcore History", "Dan Carlin", false, 18000, 3600, 4),
+        ("https://www.youtube.com/watch?v=rome", "The History of Rome in 20 Minutes - YouTube", "The History of Rome in 20 Minutes",
+            "Rome Explained", true, 1200, 300, 5),
+        ("https://www.usanetwork.com/mr-robot", "USA Network", "Mr. Robot", "Season 2", true, 2700, 1500, 6),
+        ("https://www.paramountplus.com/shows/st", "Paramount+", "Star Trek: Discovery", "Season 5", true, 3300, 600, 7),
+        ("https://www.youtube.com/watch?v=rb", "Resume Builder Tutorial - YouTube", "Resume Builder", "Office Tips", true, 600, 100, 8),
+        ("https://www.youtube.com/watch?v=play", "The Play - YouTube", "The Play", "Stage Door", true, 600, 595, 9),
+    ]);
+
+    /// A stored session whose history remembers `played`, each at its page
+    /// and so many hours before now, asked by one window.
+    private sealed class MediaLibrary : IDisposable {
+        private readonly StorageDirectory directory = new();
+        private readonly OdeApp app;
+        private readonly Guid window;
+
+        public MediaLibrary((string Url, string Page, string Title, string Artist, bool Video, double Duration, double Position,
+            double Hours)[] played) {
+            var now = DateTimeOffset.UtcNow;
+            (app, var engine, var workspace, var space, var page, window) = StoredBrowsing(directory, new TestClock(now));
+            foreach (var media in played.Reverse()) {
+                Browse(app, engine, page, media.Url, media.Page);
+                app.Send(new RememberMediaPlayback(workspace, space, media.Url, media.Title, media.Artist, null, media.Video, media.Duration,
+                    media.Position, now.AddHours(-media.Hours)));
+            }
+            app.History!.Flush();
+        }
+
+        public List<PaletteRow> Rows(string text) => [.. app.Query(Asking(window, text)).Groups.SelectMany(group => group.Rows)];
+
+        public void Dispose() {
+            app.Dispose();
+            directory.Dispose();
+        }
     }
 
     /// The rows the Command Bar shows for `text` over a stored session whose

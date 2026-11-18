@@ -1427,6 +1427,10 @@
     "command-bar-media-reads-500": {
       "category": "internal",
       "message": "To find what a request names, the Command Bar reads the newest 500 things played, and reads history again only after it changes."
+    },
+    "command-bar-media-plainly-named": {
+      "category": "internal",
+      "message": "Going back to what played leads only when the text plainly names it: text with an address in it never asks, a site matches only its address, a weaker match shows under the search, and each row names the domain it is on."
     }
   }
 }
