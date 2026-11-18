@@ -88,9 +88,9 @@ of the words typed must be the card's own. An address is answered by no card.
 The answer leads the Command Bar, above the search, only when the text is
 plainly about the browser: it is one of the card's titles, aliases or
 questions, unless it is one ordinary word alone, such as "sleep"; it names
-Ode; or it holds a browser word the card holds. Otherwise the answer shows as
-the first card below the search, so Return still searches and the answer is
-one arrow key away. "Do It" runs the card's action and "Read More" opens its
+Ode; or it holds a browser word the card holds. Otherwise, while the search
+leads, the answer shows below it, after any other card, so Return still
+searches and the answer is an arrow key away. "Do It" runs the card's action and "Read More" opens its
 guide; Return runs the one Tab is on.
 
 The browser words are in `OdeCore/src/OdeCore/Domain/Answers/vocabulary.json`,

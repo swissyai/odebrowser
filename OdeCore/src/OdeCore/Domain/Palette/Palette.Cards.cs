@@ -74,11 +74,12 @@ public sealed partial class Palette {
     }
 
     /// The written answer that answers the text but does not lead it, as for
-    /// "how much sleep do i need", shown below the search: never beside a
-    /// translation or a local answer that answers outright, and never when an
-    /// answer already leads.
+    /// "how much sleep do i need", shown below the search while the search
+    /// leads: never beside a translation or a local answer that answers
+    /// outright, and never under a row that leads, which the answer could
+    /// only have led in its place.
     private PaletteRow? HelpBelow(PaletteQuery query, LocalAnswer local, PaletteCandidate? lead, PaletteTranslationLookup? translation) =>
-        translation is null && lead?.Source != PaletteSource.Answers && Preferences.Offers(PaletteSource.Answers) && !local.AnswersOutright
+        translation is null && lead is null && Preferences.Offers(PaletteSource.Answers) && !local.AnswersOutright
         && AnswerCatalog.Shipped.Index.Match(query.Text) is { } card
             ? AnswerFinder.Row(card, PaletteReason.Answers) : null;
 

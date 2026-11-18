@@ -82,6 +82,13 @@ internal sealed class AnswerIndex {
     private readonly Dictionary<string, double> idf = new(StringComparer.Ordinal);
     private readonly double[] averages = new double[Fields];
 
+    /// The last text asked about and the match that answers it: one
+    /// keystroke asks whether an answer leads, which shows below the search
+    /// and whether a model may answer instead, so it ranks the cards once.
+    /// It is replaced whole, so a palette answering on another thread reads
+    /// one pair or the other.
+    private volatile Answered? last;
+
     /// The fields a card is read in.
     private const int Fields = 7;
 
@@ -179,9 +186,21 @@ internal sealed class AnswerIndex {
     public AnswerCard? Lead(string text) =>
         Answering(text) is { } best && PlainlyAboutTheBrowser(best, AnswerText.Of(text)) ? best.Card : null;
 
-    /// The best match when it answers `text`.
+    /// The best match when it answers `text`, ranked once for the last text
+    /// asked.
     private AnswerMatch? Answering(string text) {
         ArgumentNullException.ThrowIfNull(text);
+        if (last is { } known && known.Text == text) return known.Best;
+        var best = Best(text);
+        last = new(text, best);
+        return best;
+    }
+
+    /// The best match when it answers `text`: it names the card exactly,
+    /// or most of the words are the card's own and the text reads as a
+    /// question the card answers clearly or names it far better than any
+    /// other.
+    private AnswerMatch? Best(string text) {
         if (LooksLikeAddress(text)) return null;
         var matches = Rank(text);
         if (matches.Count == 0) return null;
@@ -321,6 +340,9 @@ internal sealed class AnswerIndex {
     #endregion
 
     #region Types
+
+    /// A text and the match that answers it, or null.
+    private sealed record Answered(string Text, AnswerMatch? Best);
 
     /// One card as ranking reads it: which stems appear in each of its
     /// fields, each field's length, the stems in its strong fields, its title,

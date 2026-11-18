@@ -1327,6 +1327,10 @@
     "command-bar-number-and-unit-questions": {
       "category": "improved",
       "message": "A Command Bar question whose number is followed by a unit, such as “how many feet in 3 m”, answers in that unit alone instead of listing choices."
+    },
+    "command-bar-help-ranked-once": {
+      "category": "internal",
+      "message": "The Command Bar ranks help answers once per keystroke and shows one below the search only while the search leads, keeping typing as fast as before."
     }
   }
 }

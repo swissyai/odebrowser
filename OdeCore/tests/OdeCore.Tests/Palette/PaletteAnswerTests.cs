@@ -1,4 +1,5 @@
 using OdeCore.Contracts;
+using OdeCore.Domain;
 
 using Xunit;
 
@@ -51,6 +52,24 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal((PaletteRowKind.Answer, card), (rows[1].Kind, rows[1].Answer?.Id));
         Assert.Contains(groups, group => group.Section == PaletteSection.Card && group.Rows.Contains(rows[1]));
         Assert.DoesNotContain(groups, group => group.Section == PaletteSection.TopHit);
+    }
+
+    /// A row that leads, as a command the text names, keeps its place, and
+    /// the answer about it, which could only have led in its place, does not
+    /// show below the search.
+    [Fact]
+    public void AnAnswerDoesNotShowBelowARowThatLeads() {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var window = device.Open(space);
+        PaletteCommand[] commands = [.. ShortcutCommand.All.Where(offered => offered.OffersInPalette)
+            .Select(offered => new PaletteCommand(offered, offered.Title, offered.Section.Title))];
+
+        var rows = device.Query(Asking(window, "pin tab") with { Commands = commands }).Groups.SelectMany(group => group.Rows).ToList();
+
+        Assert.Equal(PaletteRowKind.Command, rows[0].Kind);
+        Assert.DoesNotContain(rows, row => row.Kind == PaletteRowKind.Answer);
+        Assert.NotNull(AnswerCatalog.Shipped.Index.Match("pin tab"));
     }
 
     [Theory]
