@@ -1139,6 +1139,10 @@
     "cast-line-in-dark": {
       "category": "improved",
       "message": "The welcome and tour figures keep their white line drawings in dark appearance."
+    },
+    "chatgpt-disclosure-domains": {
+      "category": "fixed",
+      "message": "With ChatGPT chosen, Settings says that tab titles and website domains are sent to OpenAI."
     }
   }
 }

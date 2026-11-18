@@ -106,7 +106,7 @@ import SwiftUI
 
         private var footnote: LocalizedStringKey {
             if choice == .chatGPT {
-                "Suggests folders for review; can tidy titles when pinning or saving. With ChatGPT, titles and tab names are sent to OpenAI using your plan."
+                "Suggests folders for review; can tidy titles when pinning or saving. With ChatGPT, tab titles and website domains are sent to OpenAI using your plan."
             } else if choice.usesLocalEndpoint {
                 "Suggests folders for review; can tidy titles when pinning or saving. Uses the model server you run on this Mac."
             } else {
