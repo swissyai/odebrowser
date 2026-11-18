@@ -63,7 +63,7 @@ struct BrowserCommandPalettePresentation: Equatable, Sendable {
     /// readable. Escape and a click outside close it.
     static let dropping = BrowserCommandPalettePresentation(
         input: .inline, centersOverWindow: false, growsFromField: true, listsUpward: false, keepsHeight: false,
-        closesOnExit: true, showsCloseButton: false, minimumWidth: 440,
+        closesOnExit: true, showsCloseButton: false, minimumWidth: BrowserCommandPaletteMetrics.minimumReadableWidth,
         maximumResultHeight: BrowserCommandPaletteMetrics.maximumResultAreaHeight,
         fieldIdentifier: "address-command-palette-field")
 

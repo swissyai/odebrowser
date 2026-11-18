@@ -48,6 +48,10 @@ struct BrowserStartPage: View {
     /// The window's commands, the same the shell's overlay palette offers.
     /// The page's palette offers one only once what is typed matches it.
     var commands: BrowserCommandPaletteCommandRegistry? = nil
+    /// Set by a shell whose page is too small for its own palette to read:
+    /// the page's field then takes no typing, and a click on it opens the
+    /// shell's palette over the window instead.
+    var opensPaletteOverWindow: (() -> Void)? = nil
 
     var body: some View {
         ZStack {

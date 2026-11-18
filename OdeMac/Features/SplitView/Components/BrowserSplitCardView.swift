@@ -37,8 +37,7 @@ struct BrowserSplitCardView: View {
     let pages: BrowserPagePool
     let spaceAccess: BrowserSpaceAccessController
     let tabPromotionNamespace: Namespace.ID
-    let startPageFocusRequest: Int
-    let isCommandPalettePresented: Bool
+    let chrome: BrowserChromeState
     /// The window's commands, for a Start Page card's palette.
     let commands: BrowserCommandPaletteCommandRegistry
     /// Where this card records its bounds for the surface's click monitor.
@@ -64,8 +63,7 @@ struct BrowserSplitCardView: View {
             pages: pages,
             spaceAccess: spaceAccess,
             tabPromotionNamespace: tabPromotionNamespace,
-            startPageFocusRequest: startPageFocusRequest,
-            isCommandPalettePresented: isCommandPalettePresented,
+            chrome: chrome,
             commands: commands
         )
         .overlay {

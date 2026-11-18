@@ -1339,6 +1339,10 @@
     "command-bar-help-below-search-one-row": {
       "category": "improved",
       "message": "A help answer below the search shows as one row until you move to it, so the search stays the clear first choice."
+    },
+    "start-page-command-bar-small-windows": {
+      "category": "fixed",
+      "message": "In a small window, the Start Page opens the Command Bar over the window, where answers read in full, instead of squeezing them into the page."
     }
   }
 }

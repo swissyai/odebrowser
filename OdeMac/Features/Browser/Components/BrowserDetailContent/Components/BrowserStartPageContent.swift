@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct BrowserStartPageContent: View {
@@ -14,13 +15,23 @@ struct BrowserStartPageContent: View {
     let pages: BrowserPagePool
     let spaceAccess: BrowserSpaceAccessController
     let tabPromotionNamespace: Namespace.ID
-    let focusRequest: Int
-    let isCommandPalettePresented: Bool
+    /// The window's chrome: it focuses the page's own palette, or opens the
+    /// one over the window where the page is too small for its own.
+    let chrome: BrowserChromeState
     /// The window's commands, which the page's palette offers once what is
     /// typed matches one. They run exactly as they do from the overlay.
     let commands: BrowserCommandPaletteCommandRegistry
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether the page leaves its own palette room to read.
+    @State private var fitsCommandBar = true
+    /// What the page's palette holds and whether it has the keyboard, kept
+    /// without redrawing the page on each keystroke, for handing both to the
+    /// palette over the window when the page shrinks.
+    @State private var typing = Typing()
+    /// Counts the drafts handed over, each of which leaves the page's palette
+    /// empty again.
+    @State private var handoffs = 0
 
     var body: some View {
         if let space {
@@ -32,22 +43,72 @@ struct BrowserStartPageContent: View {
                 isSourceAvailable: isSourceAvailable,
                 selectTab: selectStartPageTab,
                 openURL: openStartPageURL,
-                isCommandPaletteObscured: isCommandPalettePresented,
+                isCommandPaletteObscured: chrome.isCommandPalettePresented,
                 layout: .macOSPage,
-                focusRequest: space.id == browser.selectedSpaceID && tab != nil && tab?.id == browser.shownTab?.id
-                    ? focusRequest
-                    : nil,
+                focusRequest: isShown ? chrome.startPageFocusRequest : nil,
+                // Each palette the page makes starts empty; these only follow it.
+                query: Binding(get: { "" }, set: { typing.draft = $0 }),
+                queryFocus: Binding(get: { false }, set: { typing.isFocused = $0 }),
                 promotion: tab.map { tab in
                     BrowserStartPagePromotion(
                         namespace: tabPromotionNamespace,
                         id: BrowserTabPromotionID.value(for: tab.id)
                     )
                 },
-                commands: commands
+                commands: commands,
+                opensPaletteOverWindow: fitsCommandBar ? nil : { chrome.presentCommandPalette() }
             )
+            .id(handoffs)
+            .onGeometryChange(for: Bool.self) { proxy in
+                Self.fitsCommandBar(in: proxy.size)
+            } action: { fits in
+                fitsCommandBarChanged(fits)
+            }
+            .onChange(of: isShown, initial: true) { _, shown in
+                if shown { chrome.startPageCommandBarFits(fitsCommandBar) }
+            }
         } else {
             BrowserUnloadedPageSurface()
         }
+    }
+
+    /// Whether this page is the one the window shows, whose palette New Tab
+    /// focuses.
+    private var isShown: Bool {
+        space?.id == browser.selectedSpaceID && tab != nil && tab?.id == browser.shownTab?.id
+    }
+
+    /// Whether a page of `size` leaves its own palette room to read: the
+    /// palette as wide as one grown out of a narrow field, and the page's
+    /// column tall enough for the palette's tallest results. Where it does
+    /// not, the palette opens over the window, as over any other tab.
+    static func fitsCommandBar(in size: CGSize, layout: BrowserStartPageLayout = .macOSPage) -> Bool {
+        let paletteWidth = min(size.width, layout.maximumWidth) - layout.padding * 2
+        let title = NSFont.preferredFont(forTextStyle: .largeTitle)
+        let titleHeight = ceil(title.ascender - title.descender + title.leading)
+        let columnHeight =
+            layout.padding * 2 + layout.markSize + titleHeight + layout.spacing * 2
+            + BrowserCommandPaletteMetrics.searchFieldMinimumHeight
+            + BrowserCommandPaletteMetrics.maximumResultAreaHeight
+        return paletteWidth >= BrowserCommandPaletteMetrics.minimumReadableWidth && size.height >= columnHeight
+    }
+
+    /// Records the page's room, and moves what was being typed on a page
+    /// that just became too small into the palette over the window.
+    private func fitsCommandBarChanged(_ fits: Bool) {
+        fitsCommandBar = fits
+        guard isShown else { return }
+        chrome.startPageCommandBarFits(fits)
+        guard !fits, typing.isFocused, !typing.draft.isEmpty else { return }
+        chrome.presentCommandPalette(continuing: typing.draft)
+        typing = Typing()
+        handoffs &+= 1
+    }
+
+    @MainActor
+    private final class Typing {
+        var draft = ""
+        var isFocused = false
     }
 
     private func openStartPageURL(

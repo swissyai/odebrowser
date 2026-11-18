@@ -28,6 +28,9 @@ enum BrowserCommandPaletteMetrics {
     /// where the safe area leaves less, as a Peek does.
     static let fieldRegionTopMargin: CGFloat = 10
     static let maximumCardWidth: CGFloat = 720
+    /// The narrowest a palette's results read at, each row's text beside its
+    /// controls.
+    static let minimumReadableWidth: CGFloat = 440
     /// The card's scale as it starts to appear in place.
     static let inPlaceArrivalScale: CGFloat = 0.98
     /// The panel's own color: white in light, a raised grey in dark that

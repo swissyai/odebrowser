@@ -66,6 +66,13 @@ final class BrowserChromeState {
     private(set) var commandPaletteFocusRequest = 0
     private(set) var addressFocusRequest = 0
     private(set) var startPageFocusRequest = 0
+    /// Whether the Start Page the window shows leaves its own Command Bar
+    /// room to read. Where it does not, the Command Bar opens over the
+    /// window instead, as over any other tab.
+    private(set) var startPageFitsCommandBar = true
+    /// What the Command Bar over the window starts with: what was typed on a
+    /// Start Page whose own Command Bar gave way to it, else nothing.
+    private(set) var commandPaletteDraft = ""
     /// The recent tabs a held Most Recent Tab shortcut shows over the window,
     /// or nil while none shows.
     var recentTabs: RecentTabSwitcherModel? {
@@ -180,21 +187,44 @@ final class BrowserChromeState {
     func presentCommandPalette() {
         BrowserCommandBarTiming.mark(.command)
         BrowserMoments.shared.begin(.commandBarOpen)
+        commandPaletteDraft = ""
         commandPaletteFocusRequest &+= 1
         commandPaletteMode = .newTab
         gettingStartedTour?.commandBarOpened()
     }
 
+    /// Opens the Command Bar over the window with `draft`, what was typed on
+    /// a Start Page whose own Command Bar no longer has room.
+    func presentCommandPalette(continuing draft: String) {
+        presentCommandPalette()
+        commandPaletteDraft = draft
+    }
+
+    /// The query the Command Bar over the window starts with when opened as
+    /// `mode`.
+    func initialQuery(for mode: BrowserCommandPaletteMode) -> String {
+        mode == .newTab ? commandPaletteDraft : mode.initialQuery
+    }
+
+    /// Records whether the Start Page the window shows leaves its own Command
+    /// Bar room to read.
+    func startPageCommandBarFits(_ fits: Bool) {
+        guard startPageFitsCommandBar != fits else { return }
+        startPageFitsCommandBar = fits
+    }
+
     /// New Tab opens the Command Bar, focuses a start page already shown, or
-    /// closes a Command Bar it opened, so the same keys dismiss it.
+    /// closes a Command Bar it opened, so the same keys dismiss it. A Start
+    /// Page too small for its own Command Bar is answered over the window.
     func openNewTab(isStartPageSelected: Bool) {
+        let focusesStartPage = isStartPageSelected && startPageFitsCommandBar
         // The same keys close a Command Bar they opened; over a Start Page it
         // closes into the page's own field below.
-        if commandPaletteMode == .newTab, !isStartPageSelected {
+        if commandPaletteMode == .newTab, !focusesStartPage {
             dismissCommandPalette()
             return
         }
-        guard isStartPageSelected else {
+        guard focusesStartPage else {
             presentCommandPalette()
             return
         }

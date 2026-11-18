@@ -20,7 +20,7 @@ struct BrowserRootCommandPaletteLayer: View {
                 browser: model.browser,
                 space: paletteSpace,
                 selectedTabID: model.browser.shownTab?.id,
-                initialQuery: mode.initialQuery,
+                initialQuery: model.chrome.initialQuery(for: mode),
                 commands: model.paletteRegistry(
                     windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts,
                     settings: spaceSettingsPresentation),

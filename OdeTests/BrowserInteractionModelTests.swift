@@ -763,6 +763,38 @@ final class BrowserInteractionModelTests: XCTestCase {
         XCTAssertEqual(chrome.startPageFocusRequest, focusedRequest)
     }
 
+    func testNewTabOverAStartPageTooSmallForItsOwnCommandBarOpensTheOneOverTheWindow() {
+        let chrome = BrowserChromeState()
+        let initialFocusRequest = chrome.startPageFocusRequest
+        chrome.startPageCommandBarFits(false)
+
+        chrome.openNewTab(isStartPageSelected: true)
+        XCTAssertEqual(chrome.commandPaletteMode, .newTab)
+        XCTAssertEqual(chrome.startPageFocusRequest, initialFocusRequest)
+        XCTAssertEqual(chrome.initialQuery(for: .newTab), "")
+        chrome.openNewTab(isStartPageSelected: true)
+        XCTAssertNil(chrome.commandPaletteMode, "The same keys close it again")
+
+        chrome.presentCommandPalette(continuing: "how many pounds in a ton")
+        XCTAssertEqual(chrome.initialQuery(for: .newTab), "how many pounds in a ton")
+        XCTAssertEqual(chrome.initialQuery(for: .editLocation("https://example.com/")), "https://example.com/")
+        chrome.dismissCommandPalette()
+        chrome.presentCommandPalette()
+        XCTAssertEqual(chrome.initialQuery(for: .newTab), "", "A later Command Bar starts empty")
+
+        chrome.dismissCommandPalette()
+        chrome.startPageCommandBarFits(true)
+        chrome.openNewTab(isStartPageSelected: true)
+        XCTAssertNil(chrome.commandPaletteMode)
+        XCTAssertNotEqual(chrome.startPageFocusRequest, initialFocusRequest)
+    }
+
+    func testAStartPageKeepsItsOwnCommandBarOnlyWhereItsRowsRead() {
+        XCTAssertTrue(BrowserStartPageContent.fitsCommandBar(in: CGSize(width: 760, height: 800)))
+        XCTAssertFalse(BrowserStartPageContent.fitsCommandBar(in: CGSize(width: 300, height: 800)))
+        XCTAssertFalse(BrowserStartPageContent.fitsCommandBar(in: CGSize(width: 760, height: 350)))
+    }
+
     func testRootNewTabActionKeepsTheSelectedStartPageCohesive() throws {
         let browser = BrowserStore.hostingPages()
         let pages = BrowserPagePool(browser: browser)

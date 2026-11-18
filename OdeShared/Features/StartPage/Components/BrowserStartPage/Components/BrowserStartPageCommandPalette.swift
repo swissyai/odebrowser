@@ -15,6 +15,16 @@ struct BrowserStartPageCommandPalette: View {
 
     var body: some View {
         promotedPalette
+            .disabled(page.opensPaletteOverWindow != nil)
+            .overlay {
+                if let open = page.opensPaletteOverWindow {
+                    // The field stands in for the palette over the window.
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture(perform: open)
+                        .accessibilityHidden(true)
+                }
+            }
             .accessibilityIdentifier("start-page-command-palette")
             .accessibilityHidden(page.isCommandPaletteObscured)
     }

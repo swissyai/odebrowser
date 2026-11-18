@@ -204,10 +204,7 @@ struct BrowserRootPageSurface: View, @MainActor Equatable {
                             pages: model.pages,
                             spaceAccess: model.spaceAccess,
                             tabPromotionNamespace: tabPromotionNamespace,
-                            startPageFocusRequest:
-                                model.chrome.startPageFocusRequest,
-                            isCommandPalettePresented:
-                                model.chrome.isCommandPalettePresented,
+                            chrome: model.chrome,
                             commands: model.paletteRegistry(
                                 windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts,
                                 settings: settings),

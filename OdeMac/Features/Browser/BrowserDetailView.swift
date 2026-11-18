@@ -6,8 +6,7 @@ struct BrowserDetailView: View {
     let pages: BrowserPagePool
     let spaceAccess: BrowserSpaceAccessController
     let tabPromotionNamespace: Namespace.ID
-    let startPageFocusRequest: Int
-    let isCommandPalettePresented: Bool
+    let chrome: BrowserChromeState
     /// The window's commands, for the Start Page's palette.
     let commands: BrowserCommandPaletteCommandRegistry
     var previewsStartPage = false
@@ -27,8 +26,7 @@ struct BrowserDetailView: View {
             pages: pages,
             spaceAccess: spaceAccess,
             tabPromotionNamespace: tabPromotionNamespace,
-            startPageFocusRequest: startPageFocusRequest,
-            isCommandPalettePresented: isCommandPalettePresented,
+            chrome: chrome,
             commands: commands
         )
     }
