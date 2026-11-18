@@ -12,14 +12,17 @@ struct BrowserOnboardingLayoutPage: View {
 
     let back: BrowserOnboardingBackAction
     let continueSetup: () -> Void
+    /// Whether the page offers to keep the layout in use; a first run has none.
+    let offersCurrentLayout: Bool
 
     init(
-        back: BrowserOnboardingBackAction, continueSetup: @escaping () -> Void,
+        back: BrowserOnboardingBackAction, continueSetup: @escaping () -> Void, offersCurrentLayout: Bool = true,
         appearance: BrowserDeviceAppearanceStore = .shared,
         defaults: UserDefaults = BrowserChromeAppearancePreference.defaults
     ) {
         self.back = back
         self.continueSetup = continueSetup
+        self.offersCurrentLayout = offersCurrentLayout
         self.appearance = appearance
         _storedLayout = AppStorage(
             wrappedValue: BrowserTabLayout.defaultValue.name,
@@ -37,7 +40,7 @@ struct BrowserOnboardingLayoutPage: View {
     var body: some View {
         BrowserOnboardingLayoutContent(
             storedLayout: storedLayout, storedRight: appearance.sidebarOnRight,
-            addressPlacement: appearance.address.placement,
+            addressPlacement: appearance.address.placement, offersCurrentLayout: offersCurrentLayout,
             back: back, continueSetup: continueSetup, confirmLayout: confirmSelection)
     }
 }

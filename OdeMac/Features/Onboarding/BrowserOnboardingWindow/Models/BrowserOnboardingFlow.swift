@@ -77,6 +77,9 @@ final class BrowserOnboardingFlow {
     var state: SetupFlowState? { browser.core.state.setupFlow }
 
     var step: SetupStep { state?.step ?? request.entryPoint.firstStep }
+    /// Whether the tab placement page offers to keep the layout in use, as
+    /// setup asked for again from the app does; a first run has none to keep.
+    var offersCurrentLayout: Bool { request.entryPoint != .firstRun }
     /// The look the Spaces setup makes wear, which the stage and every
     /// preview follow.
     var look: SetupLook { state?.look ?? .heraldic }

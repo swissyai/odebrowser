@@ -1051,6 +1051,10 @@
     "setup-welcome-story": {
       "category": "improved",
       "message": "Setup opens by saying what Ode is, and every setup page keeps its headline in the same place."
+    },
+    "setup-tab-placement-question": {
+      "category": "improved",
+      "message": "Choosing where tabs go during first-run setup asks one question and takes one button."
     }
   }
 }

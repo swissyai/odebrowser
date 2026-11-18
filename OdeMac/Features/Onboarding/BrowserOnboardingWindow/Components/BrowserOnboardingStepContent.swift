@@ -41,7 +41,9 @@ struct BrowserOnboardingStepContent: View, BrowserOnboardingPages {
     }
 
     func layoutPage() -> some View {
-        BrowserOnboardingLayoutPage(back: back, continueSetup: continueSetup)
+        BrowserOnboardingLayoutPage(
+            back: back, continueSetup: continueSetup,
+            offersCurrentLayout: flow.offersCurrentLayout)
     }
 
     func practicePage() -> some View {

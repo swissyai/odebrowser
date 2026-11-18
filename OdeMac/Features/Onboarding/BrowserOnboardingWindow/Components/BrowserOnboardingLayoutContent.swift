@@ -9,6 +9,9 @@ struct BrowserOnboardingLayoutContent: View {
     let storedRight: Bool
     @State private var selection: BrowserOnboardingTabPlacement?
     var addressPlacement = BrowserAddressPlacement.defaultValue
+    /// Whether the person already browses with a layout the page can keep,
+    /// as when setup runs again from the app; a first run has none yet.
+    var offersCurrentLayout = true
 
     let back: BrowserOnboardingBackAction
     let continueSetup: () -> Void
@@ -23,13 +26,16 @@ struct BrowserOnboardingLayoutContent: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                BrowserOnboardingHeadline("Tab placement")
+                BrowserOnboardingHeadline("Where do you want your tabs?")
+                    .multilineTextAlignment(.center)
+                // The headline asks the question; the label stays for VoiceOver.
                 Picker("Tab placement", selection: Binding(get: { chosen }, set: { selection = $0 })) {
                     ForEach(BrowserOnboardingTabPlacement.all, id: \.self) { placement in
                         Text(placement.title).tag(placement)
                     }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .odeControlPointer()
                 .frame(maxWidth: 580)
                 BrowserOnboardingWindowPreview(
@@ -50,18 +56,22 @@ struct BrowserOnboardingLayoutContent: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
+                BrowserOnboardingBodyText("You can change this any time in Settings.")
                 BrowserOnboardingFooter(back: back) {
                     HStack(spacing: 18) {
-                        Button("Keep current layout", action: continueSetup)
-                            .buttonStyle(.odeSecondary)
-                        BrowserOnboardingContinueButton("Use this layout") {
+                        if offersCurrentLayout {
+                            Button("Keep current layout", action: continueSetup)
+                                .buttonStyle(.odeSecondary)
+                        }
+                        BrowserOnboardingContinueButton(offersCurrentLayout ? "Use this layout" : "Continue") {
                             confirmLayout(chosen)
                         }
                     }
                 }
             }
             .frame(maxWidth: 860)
-            .padding(.vertical, 20)
+            .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+            .padding(.bottom, 20)
             .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
             .frame(maxWidth: .infinity)
         }

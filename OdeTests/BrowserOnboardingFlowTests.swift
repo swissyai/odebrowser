@@ -32,6 +32,15 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         XCTAssertEqual(continued, 3)
     }
 
+    func testOnlySetupRunAgainOffersToKeepTheCurrentLayout() {
+        let discovery = StubSourceDiscovery(sources: [])
+        let reader = SequencedImportReader(results: [])
+        XCTAssertFalse(
+            makeFlow(sourceDiscovery: discovery, reader: reader, entryPoint: .firstRun).offersCurrentLayout,
+            "A first run has no layout in use to keep")
+        XCTAssertTrue(makeFlow(sourceDiscovery: discovery, reader: reader, entryPoint: .rerun).offersCurrentLayout)
+    }
+
     func testContinuingWithoutImportingPreservesLookAndLayoutWithoutApplyingASelectedOrReviewedImport() async throws {
         let defaults = BrowserChromeAppearancePreference.defaults
         let keys = [
