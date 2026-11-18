@@ -1487,6 +1487,10 @@
     "continue-watching-playing-tab-first": {
       "category": "improved",
       "message": "When a tab is playing, “continue watching” leads with the row that switches to it."
+    },
+    "history-search-one-placeholder": {
+      "category": "fixed",
+      "message": "The History, Archive and Downloads search field no longer shows a second placeholder behind its own."
     }
   }
 }

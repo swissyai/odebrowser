@@ -122,9 +122,12 @@ struct BrowserTopAddressBar: View {
 
     // MARK: - Actions - Address
 
+    /// The address field, except while a list's search field stands in for
+    /// it, as the sidebar's does: the field turns into that search field, so
+    /// both never show at once.
     @ViewBuilder
     private func addressBand(in space: SpaceModel, isLocked: Bool) -> some View {
-        if !isLocked {
+        if !isLocked, model.chrome.utilityPresentation.surface == nil {
             SpaceSidebarAddressBand(
                 space: space,
                 offersSiteControls: !model.browser.isDeleting(space.id),
