@@ -1171,6 +1171,10 @@
     "welcome-ode-account-wording": {
       "category": "improved",
       "message": "The welcome and the tour's last screen say there is no Ode account and that AI stays off until you turn it on."
+    },
+    "docs-export-widevine": {
+      "category": "internal",
+      "message": "The README and engine notes describe export syncing and Widevine as the build has them."
     }
   }
 }
