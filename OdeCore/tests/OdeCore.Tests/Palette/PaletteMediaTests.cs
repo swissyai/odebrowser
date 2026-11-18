@@ -132,8 +132,8 @@ public sealed partial class BrowserContractsTests {
     }
 
     /// What the request names, without small words and the words that only
-    /// name a kind, which set the kind instead, and whether it says what was
-    /// being done.
+    /// name a kind, which set the kind instead, and whether it states the
+    /// request by saying what was being done or naming a kind.
     [Theory]
     [InlineData("continue lupin", "lupin", null, "Bare")]
     [InlineData("resume netflix", "netflix", null, "Bare")]
@@ -144,8 +144,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("continue mr. robot", "mr robot", null, "Bare")]
     [InlineData("continue star trek: discovery", "star trek discovery", null, "Bare")]
     [InlineData("Resume: Night Train", "night train", null, "Bare")]
-    [InlineData("continue the office episode", "office", true, "Bare")]
-    [InlineData("resume my podcast hardcore", "hardcore", false, "Bare")]
+    [InlineData("continue the office episode", "office", true, "Stated")]
+    [InlineData("resume my podcast hardcore", "hardcore", false, "Stated")]
+    [InlineData("continue the show severance", "severance", true, "Stated")]
     [InlineData("continue the office!", "office", null, "Bare")]
     public void ContinueOrResumeAndWordsNameWhatToGoBackTo(string text, string words, bool? kind, string asking) {
         var request = Assert.IsType<MediaRequest>(MediaRequest.Of(text));
@@ -182,7 +183,7 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal("Continue Lupin", MediaRows("continue lupin")[0].Title);
         Assert.Equal("Continue Lupin", MediaRows("resume part 3")[0].Title);
         Assert.Equal("Continue listening", MediaRows("continue listening")[0].Title);
-        Assert.Equal("Continue Hardcore History", MediaRows("resume hardcore")[0].Title);
+        Assert.Equal("Continue Hardcore History", MediaRows("resume my podcast hardcore")[0].Title);
         Assert.Equal(["Continue listening", "Continue Hardcore History"],
             MediaRows("resume my podcast").Where(row => row.ContinuesMedia).Select(row => row.Title));
     }
@@ -284,11 +285,12 @@ public sealed partial class BrowserContractsTests {
     }
 
     /// A bare request leads only with media one of whose names, or whose
-    /// site, its words name whole and cover at least half of; a weaker match
-    /// shows directly under the search, and less shows nothing.
+    /// site, its words name whole and cover more than half of; a weaker
+    /// match shows directly under the search, and less shows nothing.
     [Theory]
     [InlineData("continue lupin", "Continue Lupin", true)]
-    [InlineData("continue hardcore", "Continue Hardcore History", true)]
+    [InlineData("continue hardcore", "Continue Hardcore History", false)]
+    [InlineData("resume dan", "Continue Hardcore History", false)]
     [InlineData("resume dan carlin", "Continue Hardcore History", true)]
     [InlineData("continue mr. robot", "Continue Mr. Robot", true)]
     [InlineData("continue star trek: discovery", "Continue Star Trek: Discovery", true)]
@@ -311,8 +313,9 @@ public sealed partial class BrowserContractsTests {
         else Assert.Equal((PaletteRowKind.Search, title), (rows[0].Kind, rows[1].Title));
     }
 
-    /// Saying what was being done leads with media named by every word
-    /// whole, the last perhaps by its first two letters, and nothing else.
+    /// Saying what was being done, or naming a kind of media, leads with
+    /// media named by every word whole, the last perhaps by its first two
+    /// letters, and nothing else.
     [Theory]
     [InlineData("continue watching lupin", "Continue Lupin")]
     [InlineData("continue watching lu", "Continue Lupin")]
@@ -322,6 +325,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("continue watching l", null)]
     [InlineData("continue listening to lupin", null)]
     [InlineData("continue watching checkout", null)]
+    [InlineData("resume my podcast hardcore", "Continue Hardcore History")]
+    [InlineData("continue the show wed", "Continue Wednesday")]
+    [InlineData("continue the podcast lupin", null)]
     public void AStatedRequestLeadsWithWhatEveryWordNames(string text, string? title) {
         var rows = LibraryRows(text);
         if (title is null) Assert.DoesNotContain(rows, row => row.ContinuesMedia);

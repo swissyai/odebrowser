@@ -1435,6 +1435,10 @@
     "help-continue-media-apart-from-tabs": {
       "category": "internal",
       "message": "The help answer on picking up what played no longer draws “where did my closed tabs go” away from Archive."
+    },
+    "command-bar-media-kind-states": {
+      "category": "internal",
+      "message": "In the Command Bar, naming a kind of media states a request to go back, as “resume my podcast hardcore” does, and a request that names neither a kind nor what was being done leads only when it names most of a show’s name."
     }
   }
 }

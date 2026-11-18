@@ -100,27 +100,31 @@ internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyLis
     }
 
     /// What `words` ask for when they start with a verb, or with "keep" and
-    /// what was being done, and name something; else null.
+    /// what was being done, and name something; else null. Saying what was
+    /// being done, or naming a kind of media, as "resume my podcast
+    /// hardcore", states the request.
     private static MediaRequest? Named(string[] words) {
         bool? doing = null;
         bool stated = (Verbs.Contains(words[0]) || words[0] == Keep) && Doing.TryGetValue(words[1], out doing);
         if (!stated && !Verbs.Contains(words[0])) return null;
         if (Naming(words.Skip(stated ? 2 : 1), doing) is not { Naming.Count: > 0 } named) return null;
+        stated |= named.Kinded;
         return new(stated ? MediaAsking.Stated : MediaAsking.Bare, named.Kind, named.Naming, stated ? null : words[0]);
     }
 
     /// The naming words among `words`, without small words and the words
-    /// that name a kind, with the kind those and `kind` name; null when two
-    /// kinds disagree.
-    private static (List<string> Naming, bool? Kind)? Naming(IEnumerable<string> words, bool? kind) {
+    /// that name a kind, with the kind those and `kind` name and whether a
+    /// word named one; null when two kinds disagree.
+    private static (List<string> Naming, bool? Kind, bool Kinded)? Naming(IEnumerable<string> words, bool? kind) {
         List<string> naming = [];
+        bool kinded = false;
         foreach (string word in words) {
             if (Small.Contains(word)) continue;
             if (!KindWords.TryGetValue(word, out bool named)) naming.Add(word);
             else if (kind is { } asked && asked != named) return null;
-            else kind = named;
+            else (kind, kinded) = (named, true);
         }
-        return (naming, kind);
+        return (naming, kind, kinded);
     }
 
     /// Which of the words name a site, where `sites` are the names of the
@@ -140,7 +144,7 @@ internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyLis
     /// rest. A stated request leads with media named by every word whole,
     /// the last perhaps by its first two letters or more, and nothing else.
     /// A bare request leads with media one of whose names or whose site is
-    /// named by every word whole, the words covering at least half of that
+    /// named by every word whole, the words covering more than half of that
     /// name's words that are not small, unless that name holds the verb
     /// typed, as "Continue Your Spanish" does; media named by every word
     /// some other way, or by the start of the last word from three letters,
@@ -172,11 +176,11 @@ internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyLis
         return whole;
     }
 
-    /// Whether every word names `field` whole and covers at least half of its
+    /// Whether every word names `field` whole and covers more than half of its
     /// words that are not small, while the field does not hold the verb.
     private bool Leads(MediaField field) =>
         field.Significant.Length > 0 && Words.All(field.Holds) && (Verb is null || !field.Holds(Verb))
-        && 2 * field.Significant.Count(Words.Contains) >= field.Significant.Length;
+        && 2 * field.Significant.Count(Words.Contains) > field.Significant.Length;
 
     /// `text` in lower case without accents, apostrophes or punctuation, its
     /// words separated by one space.
