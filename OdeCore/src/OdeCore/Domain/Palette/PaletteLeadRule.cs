@@ -46,7 +46,7 @@ internal sealed class PaletteLeadRule {
     /// The row the person picked at least twice for exactly this text.
     public static readonly PaletteLeadRule Habit = new((context, leading) =>
         leading.Completes && leading.Habit is { } habit && leading.Ranked.FirstOrDefault(entry => context.Destination(entry.Row) == habit)
-            is { } learned
+            is { } learned && MayLead(learned.Row, leading)
             ? learned with { Row = learned.Row with { Reason = PaletteReason.Learned } }
             : null);
 
@@ -67,19 +67,25 @@ internal sealed class PaletteLeadRule {
     public static readonly PaletteLeadRule NamedCommand = new((context, leading) => {
         if (!leading.Completes) return null;
         var asked = AnswerText.Of(leading.Query.Text);
-        return leading.Ranked
+        var named = leading.Ranked
             .Select(entry => (Entry: entry, Left: entry.Row.Kind != PaletteRowKind.Command ? null
                 : asked.Leaves(entry.Row.Title) ?? (SpellsTitle(leading, entry) ? 0 : null)))
             .Where(named => named.Left is not null)
             .OrderBy(named => named.Left).ThenBy(named => named.Entry, PaletteOrder.Comparer)
-            .Select(named => named.Entry).FirstOrDefault();
+            .Select(named => named.Entry).ToList();
+        if (named.Count == 0 || MayLead(named[0].Row, leading)) return named.FirstOrDefault();
+        // The command the text names best removes tabs or data and is not
+        // named whole: another leads only when the text's words are its own
+        // as typed, as "unpin tab" is Pin or Unpin Current Tab's, so "close
+        // this tab" never reopens one.
+        return named.Skip(1).FirstOrDefault(entry => MayLead(entry.Row, leading) && HoldsAsTyped(entry.Row.Title, leading.Query.Text));
     });
 
     /// What a written answer does, when the text is one word its card marks
     /// to lead alone, as "downloads" or "devtools": the command or settings
     /// page it runs, where the platform offers it, else the answer itself.
     public static readonly PaletteLeadRule MarkedName = new((context, leading) =>
-        leading.Completes && AnswerCatalog.Shipped.LeadingNames.TryGetValue(leading.Query.Text, out var card)
+        leading.Completes && AnswerCatalog.Shipped.LeadingNames.TryGetValue(leading.Query.Text, out var card) && DoesNoHarm(card, leading)
             ? ActionOf(card, leading.Question, context.Preferences) ?? (context.Preferences.Offers(PaletteSource.Answers)
                 ? new(AnswerFinder.Row(card, PaletteReason.Answers), PaletteSource.Answers, int.MaxValue, Place: null, MayLead: true) : null)
             : null);
@@ -93,7 +99,8 @@ internal sealed class PaletteLeadRule {
         if (!leading.Completes || !asked.HasContent || !asked.Terms.All(AnswerCatalog.Shipped.BrowserWords.Contains)) return null;
         return leading.Ranked
             .Select(entry => (Entry: entry, Title: AnswerText.Of(entry.Row.Title)))
-            .Where(named => named.Entry.Row.Kind == PaletteRowKind.Command && asked.Terms.All(named.Title.Words.Contains))
+            .Where(named => named.Entry.Row.Kind == PaletteRowKind.Command && asked.Terms.All(named.Title.Words.Contains)
+                && MayLead(named.Entry.Row, leading))
             .OrderBy(named => named.Title.Terms.Count(term => !asked.Terms.Contains(term))).ThenBy(named => named.Entry.Row.Title.Length)
             .ThenBy(named => named.Entry, PaletteOrder.Comparer)
             .Select(named => named.Entry).FirstOrDefault();
@@ -106,7 +113,7 @@ internal sealed class PaletteLeadRule {
     /// such as a folder. An answer that does not lead shows below the search.
     public static readonly PaletteLeadRule Answer = new((context, leading) =>
         leading.Completes && context.Preferences.Offers(PaletteSource.Answers) && !leading.Local.AnswersOutright
-            && !NamesWhole(leading) && AnswerCatalog.Shipped.Index.Lead(leading.Query.Text) is { } card
+            && !NamesWhole(leading) && AnswerCatalog.Shipped.Index.Lead(leading.Query.Text) is { } card && DoesNoHarm(card, leading)
             ? new(AnswerFinder.Row(card, PaletteReason.Answers), PaletteSource.Answers, int.MaxValue, Place: null, MayLead: true)
             : null);
 
@@ -159,7 +166,40 @@ internal sealed class PaletteLeadRule {
         return text.Length >= MinimumTitleLead && !text.Contains('.', StringComparison.Ordinal)
             && !text.Contains('/', StringComparison.Ordinal) && entry.Row.Kind.TitleLeadShare is { } share
             && leading.Query.Prefixes(entry.Row.Title) && text.Length >= share * entry.Row.Title.Length
-            && !OnlyBeginsACommand(entry.Row, AnswerText.Of(text));
+            && !OnlyBeginsACommand(entry.Row, AnswerText.Of(text)) && MayLead(entry.Row, leading);
+    }
+
+    /// Whether `row` may lead for the text: any row but a command that
+    /// removes the person's tabs or data, which leads only when the text is
+    /// one of its names whole.
+    private static bool MayLead(PaletteRow row, PaletteLeading leading) =>
+        row.Command is not { LeadsOnlyByName: true } command || NamesCommand(command, row.Title, leading.Query.Text);
+
+    /// Whether a written answer may lead for the text: one whose "Do it"
+    /// runs a command that removes the person's tabs or data, which Return
+    /// on the answer runs, leads only when the text is one of the command's
+    /// names whole.
+    private static bool DoesNoHarm(AnswerCard card, PaletteLeading leading) =>
+        card.Action?.Command is not { LeadsOnlyByName: true } command
+        || NamesCommand(command, leading.Question.Commands.FirstOrDefault(offered => offered.Command == command)?.Title ?? command.Title,
+            leading.Query.Text);
+
+    /// Whether `title` holds every word of `text` but the small ones, as
+    /// typed, unstemmed.
+    private static bool HoldsAsTyped(string title, string text) {
+        var words = AnswerText.Plain(title).Split(' ');
+        return AnswerText.Plain(text).Split(' ').Where(word => !AnswerText.IsSmall(word)).All(words.Contains);
+    }
+
+    /// Whether `text` is, word for word, one of `command`'s names: its title
+    /// as the platform shows it or as Ode spells it, its menu title, or a
+    /// name an answer that runs it gives it. Words are compared unstemmed, so
+    /// "archived tabs" does not name Archive Tab.
+    private static bool NamesCommand(ShortcutCommand command, string shown, string text) {
+        string typed = AnswerText.Plain(text);
+        return AnswerText.Plain(shown) == typed || AnswerText.Plain(command.Title) == typed
+            || command.MenuTitle is { } menu && AnswerText.Plain(menu) == typed
+            || AnswerCatalog.Shipped.CommandNames.TryGetValue(command, out var names) && names.Any(name => AnswerText.Plain(name) == typed);
     }
 
     /// Whether `asked` is one ordinary word that only begins `row`'s title,

@@ -11,8 +11,9 @@ namespace OdeCore.Tests;
 /// do leads with doing it, as "settings" opens Settings and "sidebar" shows or
 /// hides the sidebar; a word that is also a common search, as "archive" or
 /// "notes", keeps Return on the search with Ode's row right under it, above
-/// any dictionary entry; and one ordinary word alone does not run a command
-/// it only begins.
+/// any dictionary entry; one ordinary word alone does not run a command it
+/// only begins; and a command that closes, clears or archives leads only when
+/// the text is one of its names whole.
 public sealed partial class BrowserContractsTests {
     #region Actions - Ode's own rows
 
@@ -39,7 +40,7 @@ public sealed partial class BrowserContractsTests {
     [Theory]
     [InlineData("archive", "showArchive", null)]
     [InlineData("notes", null, "arc-notes")]
-    [InlineData("download", "showDownloads", null)]
+    [InlineData("download", null, "install-ode")]
     [InlineData("sleep", null, "unload-tab")]
     public void ACommonSearchKeepsReturnWithOdesRowDirectlyUnderIt(string text, string? command, string? answer) {
         var rows = OdeRows(text);
@@ -54,6 +55,25 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(PaletteRowKind.Search, OdeRows("archive")[0].Kind);
         Assert.Equal(ShortcutCommand.ArchiveTab, OdeRows("archive tab")[0].Command);
         Assert.Equal(ShortcutCommand.Back, OdeRows("back")[0].Command);
+    }
+
+    /// A command that removes the person's tabs or data leads only when the
+    /// text is its title or another of its names whole; on a partial match
+    /// it shows below the search, and no other command steps into its place
+    /// unless the text's words are that command's own.
+    [Theory]
+    [InlineData("close tab", "command", "closeTabOrWindow")]
+    [InlineData("archive tab", "command", "archiveTab")]
+    [InlineData("clear unpinned tabs", "command", "clearUnpinnedTabs")]
+    [InlineData("unpin tab", "command", "toggleSelectedTabPinned")]
+    [InlineData("archived tabs", "answer", "show-archive")]
+    [InlineData("close this tab", "search", null)]
+    [InlineData("clear cookies", "search", null)]
+    public void ACommandThatRemovesTabsOrDataLeadsOnlyWhenNamedWhole(string text, string kind, string? target) {
+        var rows = OdeRows(text);
+
+        Assert.Equal((kind, target), (rows[0].Kind.Name, rows[0].Command?.Name ?? rows[0].Answer?.Id));
+        Assert.All(ShortcutCommand.All.Where(command => command.LeadsOnlyByName), command => Assert.True(command.OffersInPalette));
     }
 
     [Fact]

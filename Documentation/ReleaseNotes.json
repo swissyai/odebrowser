@@ -1367,6 +1367,10 @@
     "command-bar-history-print-lead": {
       "category": "improved",
       "message": "Typing “history” or “print” alone in the Command Bar now runs Show History or Print Page."
+    },
+    "command-bar-removing-commands-named-whole": {
+      "category": "fixed",
+      "message": "A Command Bar command that closes, clears or archives tabs or data now runs on Return only when you type its whole name, such as “close tab”; “unpin tab” no longer clears unpinned tabs, “close this tab” no longer reopens one, and “archived tabs” shows the archive instead of archiving the tab."
     }
   }
 }

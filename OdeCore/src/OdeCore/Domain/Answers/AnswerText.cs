@@ -79,6 +79,17 @@ internal sealed class AnswerText {
 
     #region Actions - Reading
 
+    /// `text` folded, without punctuation, its words unstemmed and joined by
+    /// single spaces, so "Share…" reads as "share" and "archived tabs" stays
+    /// apart from "archive tab".
+    public static string Plain(string text) {
+        ArgumentNullException.ThrowIfNull(text);
+        return string.Join(' ', Split(Folded(text.Trim())));
+    }
+
+    /// Whether `word`, folded, is one of the small words every question holds.
+    public static bool IsSmall(string word) => StopWords.Contains(word);
+
     /// `text` folded into stems.
     public static AnswerText Of(string text) {
         ArgumentNullException.ThrowIfNull(text);

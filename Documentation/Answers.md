@@ -91,7 +91,12 @@ leads with doing it: a command whose title the text names, a settings page or
 Settings itself, which "preferences" also opens, a command that text made only
 of browser words names, as "sidebar" names Show or Hide Sidebar, and what a
 card does for a word in its `leadsAlone`. One ordinary word alone never runs a
-command it only begins, so "archive" searches. The answer leads, above the
+command it only begins, so "archive" searches. A command that closes, clears or
+archives the person's tabs or data, marked `leadsOnlyByName` in
+`ShortcutCommand`, leads only when the text is one of its names whole: its
+title, its menu title, or an alias of a card that runs it, so "close tab"
+closes the tab while "close this tab" searches. On a partial match it shows
+below, and so does a card whose "Do it" runs it. The answer leads, above the
 search, only when the text is plainly about the browser: it is one of the
 card's titles, aliases or questions, unless it is one ordinary word alone, such
 as "sleep"; it names Ode; or it holds a browser word the card holds.

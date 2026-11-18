@@ -77,6 +77,10 @@ internal sealed class AnswerCatalog {
     /// word leads with what the answer does, though it is an ordinary word.
     public IReadOnlyDictionary<string, AnswerCard> LeadingNames { get; }
 
+    /// The other names each command goes by, as the answers that run it
+    /// give them, so "Close Tab" names Close Current Tab or Window.
+    public IReadOnlyDictionary<ShortcutCommand, IReadOnlyList<string>> CommandNames { get; }
+
     public AnswerIndex Index { get; }
 
     #endregion
@@ -91,6 +95,9 @@ internal sealed class AnswerCatalog {
         BrowserWords = browserWords;
         LeadingNames = entries.SelectMany(entry => entry.LeadsAlone.Select(word => (Word: word.Trim(), entry.Card)))
             .ToDictionary(named => named.Word, named => named.Card, StringComparer.OrdinalIgnoreCase);
+        CommandNames = entries.Where(entry => entry.Card.Action?.Command is not null)
+            .GroupBy(entry => entry.Card.Action!.Command!)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.SelectMany(entry => entry.Aliases).Distinct()]);
         Index = new AnswerIndex(this);
     }
 

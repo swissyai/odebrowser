@@ -208,8 +208,13 @@ internal sealed class AnswerIndex {
         if (LooksLikeAddress(text)) return null;
         var matches = Rank(text);
         if (matches.Count == 0) return null;
+        return matches[0].Exact ? NamedAsTyped(matches, text) ?? matches[0] : Answers(matches, text);
+    }
+
+    /// The best of `matches`, none of which `text` names exactly, when most
+    /// of the words typed are its own and it answers the text clearly.
+    private AnswerMatch? Answers(IReadOnlyList<AnswerMatch> matches, string text) {
         var best = matches[0];
-        if (best.Exact) return best;
         var asked = AnswerText.Of(text);
         // Small words alone, as the start of "what is the", ask nothing yet.
         if (!asked.HasContent || best.Held <= HeldShare) return null;
@@ -229,16 +234,27 @@ internal sealed class AnswerIndex {
     private bool PlainlyAboutTheBrowser(AnswerMatch best, AnswerText asked) {
         if (best.Exact) return asked.Words.Count != 1 || browserWords.Contains(asked.Words[0]);
         if (asked.Words.Contains(ProductName)) return true;
-        var document = documents.First(document => ReferenceEquals(document.Card, best.Card));
+        var document = DocumentOf(best.Card);
         return asked.Terms.Any(term => browserWords.Contains(term) && document.Held.Contains(term));
     }
+
+    /// Of the cards `text` names exactly once stemmed, the one whose title,
+    /// name or question it is as typed: "archived tabs" names Show Archive,
+    /// not Archive Tab.
+    private AnswerMatch? NamedAsTyped(IReadOnlyList<AnswerMatch> matches, string text) {
+        string typed = AnswerText.Plain(text);
+        return matches.FirstOrDefault(match => match.Exact && DocumentOf(match.Card).Literals.Contains(typed));
+    }
+
+    /// How ranking reads `card`.
+    private Document DocumentOf(AnswerCard card) => documents.First(document => ReferenceEquals(document.Card, card));
 
     /// Whether `asked` is only the start of one of `card`'s names or
     /// questions and holds no word of its title, as "tear off" is of "tear
     /// off a tab": text that asks nothing has then not said yet that it is
     /// about the card, and may go on as "tear off calendar".
     private bool OnlyBegins(AnswerCard card, AnswerText asked) {
-        var document = documents.First(document => ReferenceEquals(document.Card, card));
+        var document = DocumentOf(card);
         string phrase = Canonical(asked.Words);
         return document.Phrases.Any(known => known.StartsWith($"{phrase} ", StringComparison.Ordinal))
             && !asked.Terms.Any(term => Typed(term).Any(words => words.All(document.TitleTerms.Contains)));
@@ -351,9 +367,10 @@ internal sealed class AnswerIndex {
     /// One card as ranking reads it: which stems appear in each of its
     /// fields, each field's length, the stems in its strong fields, its title,
     /// names and questions as whole phrases, its names of two words or more,
-    /// the stems of its title, and every stem it holds in any field.
+    /// the stems of its title, every stem it holds in any field, and its
+    /// titles, names and questions as typed, unstemmed.
     private sealed record Document(AnswerCard Card, IReadOnlyList<Dictionary<string, int>> Counts, int[] Lengths,
-        HashSet<string> StrongTerms, HashSet<string> Phrases, HashSet<string> Names, HashSet<string> TitleTerms) {
+        HashSet<string> StrongTerms, HashSet<string> Phrases, HashSet<string> Names, HashSet<string> TitleTerms, HashSet<string> Literals) {
         public IEnumerable<string> Terms => Counts.SelectMany(counts => counts.Keys).Distinct(StringComparer.Ordinal);
 
         public HashSet<string> Held { get; } = new(Counts.SelectMany(counts => counts.Keys), StringComparer.Ordinal);
@@ -377,13 +394,16 @@ internal sealed class AnswerIndex {
                 counts.Add(count);
             }
             HashSet<string> phrases = new(StringComparer.Ordinal);
-            foreach (var text in entry.Aliases.Concat(entry.Questions).Append(entry.Title))
+            HashSet<string> literals = new(StringComparer.Ordinal);
+            foreach (var text in entry.Aliases.Concat(entry.Questions).Append(entry.Title)) {
                 phrases.Add(canonical(AnswerText.Of(text).Words));
+                literals.Add(AnswerText.Plain(text));
+            }
             HashSet<string> names = new(StringComparer.Ordinal);
             foreach (var alias in entry.Aliases)
                 if (AnswerText.Of(alias).Words is { Count: >= 2 } words) names.Add(canonical(words));
             HashSet<string> title = [.. AnswerText.Of(entry.Title).Terms];
-            return new(entry.Card, counts, lengths, strong, phrases, names, title);
+            return new(entry.Card, counts, lengths, strong, phrases, names, title, literals);
         }
     }
 

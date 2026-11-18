@@ -122,10 +122,11 @@ public sealed class ShortcutCommand {
         shortcuts: Everywhere(Character("n", Command | Shift)), searchTerms: "incognito private browsing", reservedFromPages: true);
     public static readonly ShortcutCommand CloseTabOrWindow = new(Kinds.CloseTabOrWindow, name: "closeTabOrWindow",
         ShortcutSection.Everyday, title: "Close Current Tab or Window", symbol: "xmark.square",
-        shortcuts: Everywhere(Character("w", Command)), searchTerms: "close archive current tab window", reservedFromPages: true);
+        shortcuts: Everywhere(Character("w", Command)), searchTerms: "close archive current tab window", reservedFromPages: true,
+        leadsOnlyByName: true);
     public static readonly ShortcutCommand CloseWindow = new(Kinds.CloseWindow, name: "closeWindow", ShortcutSection.Everyday,
         title: "Close Window", symbol: "xmark.square", shortcuts: Everywhere(Character("w", Command | Shift)),
-        reservedFromPages: true);
+        reservedFromPages: true, leadsOnlyByName: true);
     public static readonly ShortcutCommand OpenLocation = new(Kinds.OpenLocation, name: "openLocation",
         ShortcutSection.Everyday, title: "Open Location", symbol: "magnifyingglass",
         shortcuts: Everywhere(Character("l", Command)), searchTerms: "change current tab url address focus", offersInPalette: false,
@@ -154,10 +155,11 @@ public sealed class ShortcutCommand {
         availableWhen: facts => facts.HasArchivedTabs, reservedFromPages: true);
     public static readonly ShortcutCommand ClearUnpinnedTabs = new(Kinds.ClearUnpinnedTabs, name: "clearUnpinnedTabs",
         ShortcutSection.Tabs, title: "Clear Unpinned Tabs", symbol: "sparkles",
-        shortcuts: Everywhere(Character("k", Command | Shift)), searchTerms: "clean tidy archive unpinned tabs");
+        shortcuts: Everywhere(Character("k", Command | Shift)), searchTerms: "clean tidy archive unpinned tabs", leadsOnlyByName: true);
     public static readonly ShortcutCommand ArchiveTab = new(Kinds.ArchiveTab, name: "archiveTab", ShortcutSection.Tabs,
         title: "Archive Tab", symbol: "archivebox", shortcuts: Everywhere(Character("e", Command)),
-        availableWhen: facts => facts.ShownTab is { IsStartPage: false } shown && shown.Placement == TabPlacement.Current);
+        availableWhen: facts => facts.ShownTab is { IsStartPage: false } shown && shown.Placement == TabPlacement.Current,
+        leadsOnlyByName: true);
     public static readonly ShortcutCommand PreviousTab = new(Kinds.PreviousTab, name: "previousTab", ShortcutSection.Tabs,
         title: "Previous Tab", symbol: "chevron.up", shortcuts: Everywhere(Special(ShortcutSpecialKey.UpArrow, Command | Option)),
         searchTerms: "switch cycle tabs up down arrow", reservedFromPages: true);
@@ -349,10 +351,10 @@ public sealed class ShortcutCommand {
     public static readonly ShortcutCommand ClearSiteCookies = new(Kinds.ClearSiteCookies, name: "clearSiteCookies",
         ShortcutSection.Page, title: "Clear Cookies for This Site", symbol: "person.crop.circle.badge.xmark",
         searchTerms: "site data storage local session indexeddb service workers sign out delete remove",
-        availableWhen: ShowingWebPage);
+        availableWhen: ShowingWebPage, leadsOnlyByName: true);
     public static readonly ShortcutCommand ClearSiteCache = new(Kinds.ClearSiteCache, name: "clearSiteCache",
         ShortcutSection.Page, title: "Clear Cache for This Site", symbol: "trash",
-        searchTerms: "cached images files empty delete remove", availableWhen: ShowingWebPage);
+        searchTerms: "cached images files empty delete remove", availableWhen: ShowingWebPage, leadsOnlyByName: true);
     // It came after people could customize, so it waits for the keys a person chooses.
     public static readonly ShortcutCommand ToggleSelectedTabSaved = new(Kinds.ToggleSelectedTabSaved,
         name: "toggleSelectedTabSaved", ShortcutSection.Tabs, title: "Save or Unsave Current Tab", symbol: "bookmark",
@@ -462,6 +464,11 @@ public sealed class ShortcutCommand {
     /// that act on a page also ask the page's engine, which the platform does.
     private readonly Func<WindowCommandFacts, bool> availableWhen;
 
+    /// Whether the command closes, clears, archives or otherwise removes the
+    /// person's tabs or data, so it leads the Command Bar only when the text
+    /// is one of its names whole, and on any partial match shows below.
+    internal bool LeadsOnlyByName { get; }
+
     #endregion
 
     #region Constructors
@@ -470,7 +477,7 @@ public sealed class ShortcutCommand {
         IReadOnlyList<ShortcutDefault>? shortcuts = null, string? searchTerms = null, string? menuTitle = null,
         EngineCapability? requiredCapability = null, NumberedSelectionTarget? selects = null, int? number = null, int? paletteRest = null,
         bool offersInPalette = true, Func<WindowCommandFacts, bool>? availableWhen = null, bool reservedFromPages = false,
-        IReadOnlyList<ShortcutDefault>? also = null, ShortcutPreference? whenPageUsesKeys = null) {
+        IReadOnlyList<ShortcutDefault>? also = null, ShortcutPreference? whenPageUsesKeys = null, bool leadsOnlyByName = false) {
         Kind = kind;
         Name = name;
         Section = section;
@@ -486,6 +493,7 @@ public sealed class ShortcutCommand {
         PaletteRest = paletteRest;
         OffersInPalette = offersInPalette;
         IsReservedFromPages = reservedFromPages;
+        LeadsOnlyByName = leadsOnlyByName;
         DefaultPreference = reservedFromPages ? ShortcutPreference.PreferOde : whenPageUsesKeys ?? ShortcutPreference.PreferWebsite;
         this.availableWhen = availableWhen ?? (_ => true);
     }

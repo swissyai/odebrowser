@@ -31,13 +31,15 @@ public sealed partial class BrowserContractsTests {
 
     /// Each command a person might type, with the kind of row Return runs and
     /// the command it runs, directly or through an answer's "Do it": a command
-    /// whose title the text names leads; text that names no title leaves the
-    /// search, with any answer about it below.
+    /// whose title the text names leads, though one that closes or clears
+    /// only when named whole, so "close this window" searches; text that
+    /// names no title leaves the search, with any answer about it below.
     [Theory]
     [InlineData("new private window", "command", "newPrivateWindow")]
     [InlineData("pin tab", "command", "toggleSelectedTabPinned")]
     [InlineData("reopen closed tab", "command", "reopenClosedTab")]
-    [InlineData("close this window", "command", "closeWindow")]
+    [InlineData("close this window", "search", null)]
+    [InlineData("close window", "command", "closeWindow")]
     [InlineData("duplicate tab", "command", "duplicateTab")]
     [InlineData("zoom in", "command", "zoomIn")]
     [InlineData("copy url", "answer", "copyPageLink")]
