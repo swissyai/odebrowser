@@ -1403,6 +1403,10 @@
     "ad-blocking-lists-update-while-on": {
       "category": "fixed",
       "message": "Ad Blocking settings no longer say your lists update automatically while blocking is off."
+    },
+    "harness-drop-window-click": {
+      "category": "internal",
+      "message": "The test harness no longer offers a window click it cannot deliver."
     }
   }
 }

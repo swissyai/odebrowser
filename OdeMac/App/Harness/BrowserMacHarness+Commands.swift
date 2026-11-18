@@ -118,9 +118,6 @@
                     _ = try context().browser.core.send(SetContentBlockingLevel(level: level))
                     return ["level": level.name]
                 },
-                "clickWindow": { [self] arguments in
-                    return try clickWindow(arguments)
-                },
                 "performCommand": { [self] arguments in
                     let name = arguments["name"] as? String
                     guard let command = ShortcutCommand.named(name) else {
@@ -688,26 +685,6 @@
 
         /// The window a key or text goes to: the browser window the person
         /// used last, else the frontmost of the harness's windows.
-        /// Clicks the target window at `x`, `y` in its own coordinates, from its
-        /// bottom-left corner as `nativeAccessibility` reports frames, with a
-        /// mouse down and up sent straight to the window.
-        private func clickWindow(_ arguments: [String: Any]) throws -> [String: Any] {
-            guard let x = arguments["x"] as? Double, let y = arguments["y"] as? Double else {
-                throw Failure(description: "clickWindow needs x and y")
-            }
-            let window = try targetWindow()
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                guard
-                    let event = NSEvent.mouseEvent(
-                        with: type, location: NSPoint(x: x, y: y), modifierFlags: [],
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                        context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)
-                else { throw Failure(description: "No mouse event could be made") }
-                window.sendEvent(event)
-            }
-            return ["window": window.title]
-        }
-
         func targetWindow() throws -> NSWindow {
             if let context = try? context(), let window = shell.windows?.window(for: context.windowID) { return window }
             if let window = NSApp.orderedWindows.first(where: \.isVisible) { return window }
