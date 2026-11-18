@@ -1119,6 +1119,10 @@
     "tour-no-completed-chip": {
       "category": "improved",
       "message": "The tour no longer shows the keys of the step just done, which read as the next thing to press."
+    },
+    "tour-done-actions-under-text": {
+      "category": "improved",
+      "message": "Browse and Full guide sit right under the text that ends the tour."
     }
   }
 }

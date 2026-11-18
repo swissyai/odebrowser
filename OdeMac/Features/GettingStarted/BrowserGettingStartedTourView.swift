@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The tour on the guide's page: the step's cue with its headline at one
 /// height on every step, the person who fits the moment under it, and the
-/// way on at the bottom.
+/// count and Skip tour at the bottom until the tour is done.
 struct BrowserGettingStartedTourView: View {
     // MARK: - Variables
 
@@ -17,7 +17,8 @@ struct BrowserGettingStartedTourView: View {
             let layout = BrowserGettingStartedTourLayout(height: geometry.size.height)
             VStack(spacing: 0) {
                 BrowserGettingStartedTourCue(
-                    tour: tour, runCommand: runCommand, size: layout.size, reservesRows: true
+                    tour: tour, runCommand: runCommand, size: layout.size, reservesRows: true,
+                    showGuide: showGuide
                 )
                 .padding(.top, layout.headlineTop)
                 Image(decorative: figure)
@@ -50,19 +51,11 @@ struct BrowserGettingStartedTourView: View {
         }
     }
 
+    /// The finished tour has no count, and its ways on sit under its text.
     @ViewBuilder private var footer: some View {
-        if tour.step == .finished {
-            HStack(spacing: OdeSpacing.medium) {
-                Button("Browse", systemImage: "arrow.right") { tour.finishBrowsing() }
-                    .buttonStyle(.odePrimary)
-                Button("Full guide", systemImage: "book", action: showGuide)
-                    .buttonStyle(.odeSecondary)
-            }
-        } else {
+        if let position = tour.step.position {
             HStack(spacing: OdeSpacing.large) {
-                if let position = tour.step.position {
-                    BrowserGettingStartedTourCount(position: position)
-                }
+                BrowserGettingStartedTourCount(position: position)
                 BrowserGettingStartedTourSkip(tour: tour)
             }
         }

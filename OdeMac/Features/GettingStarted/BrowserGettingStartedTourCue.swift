@@ -30,6 +30,8 @@ struct BrowserGettingStartedTourCue: View {
     var reservesRows = false
     /// Ends with the step count and Skip tour, as the Command Bar shows them.
     var showsProgress = false
+    /// Opens the full guide from the finished tour, beside Browse.
+    var showGuide: (() -> Void)?
     @State private var couldNotRun = false
 
     private var opensCommandBar: Bool {
@@ -73,6 +75,13 @@ struct BrowserGettingStartedTourCue: View {
                 .foregroundStyle(OdeBrandTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, size.reasonSpacing)
+            if tour.step == .finished {
+                Text("This guide stays under Saved. Type get started in the Command Bar to open it again.")
+                    .font(OdeTypography.sans(size.textSize))
+                    .foregroundStyle(OdeBrandTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, size.reasonSpacing)
+            }
             if showsProgress, size == .small {
                 // A short Command Bar keeps its answer in view: the keys sit
                 // between the count and Skip tour.
@@ -116,13 +125,17 @@ struct BrowserGettingStartedTourCue: View {
     }
 
     /// The keys the step asks for, Save where saving has no keys yet, or,
-    /// once the tour is done, where the guide stays.
+    /// once the tour is done, the ways on.
     @ViewBuilder private var action: some View {
         if tour.step == .finished {
-            Text("This guide stays under Saved. Type get started in the Command Bar to open it again.")
-                .font(OdeTypography.sans(size.textSize))
-                .foregroundStyle(OdeBrandTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: OdeSpacing.medium) {
+                Button("Browse", systemImage: "arrow.right") { tour.finishBrowsing() }
+                    .buttonStyle(.odePrimary)
+                if let showGuide {
+                    Button("Full guide", systemImage: "book", action: showGuide)
+                        .buttonStyle(.odeSecondary)
+                }
+            }
         } else if let shownShortcut {
             if shownShortcut == tour.expectedShortcut {
                 Button {
