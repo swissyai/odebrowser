@@ -698,6 +698,45 @@ public sealed partial class BrowserContractsTests {
             Assert.Single(app.Query(new HistoryList(workspace, space, "video", Before: null, 10)).Places).Played);
     }
 
+    [Fact]
+    public void ASubSpaceListsItsGroupsHistory() {
+        using var directory = new StorageDirectory();
+        var (app, workspace, primary, subSpace) = SubSpaceBrowsing(directory);
+        using var disposal = app;
+        Assert.Contains("https://clips.example/watch/1", Listed(app, workspace, primary).Places.Select(place => place.Url));
+        Assert.Equal(Listed(app, workspace, primary).Places.Select(place => place.Url),
+            Listed(app, workspace, subSpace).Places.Select(place => place.Url));
+    }
+
+    [Fact]
+    public void RemovingASiteFromASubSpaceRemovesItFromItsGroup() {
+        using var directory = new StorageDirectory();
+        var (app, workspace, primary, subSpace) = SubSpaceBrowsing(directory);
+        using var disposal = app;
+        app.Send(new RemoveHistorySite(workspace, subSpace, "https://clips.example/watch/1"));
+        Assert.DoesNotContain(Listed(app, workspace, primary).Places, place => place.Url.Contains("clips.example"));
+        Assert.DoesNotContain(app.Workspace(workspace).Current.Space(primary)!.History, entry => entry.Url.Contains("clips.example"));
+        Assert.Empty(app.History!.PlayedMedia(primary, 10));
+        Assert.Contains(Listed(app, workspace, primary).Places, place => place.Url == "https://news.example/today");
+    }
+
+    /// A stored session whose Space has a Sub-Space whose page visited a
+    /// video page that played, and whose own page visited a news page.
+    private static (OdeApp App, Guid Workspace, Guid Primary, Guid SubSpace) SubSpaceBrowsing(StorageDirectory directory) {
+        var (app, engine, workspace, primary, page, window) = StoredBrowsing(directory, new TestClock(DateTimeOffset.UtcNow));
+        var subSpace = Guid.NewGuid();
+        app.Send(new AddSubSpace(workspace, window, subSpace, primary));
+        var subPage = Guid.NewGuid();
+        app.Send(new OpenPage(subPage, workspace, subSpace, null, window));
+        app.Report(engine, new PageCreated(subPage));
+        Browse(app, engine, subPage, "https://clips.example/watch/1", "Clips");
+        Browse(app, engine, page, "https://news.example/today", "Today");
+        app.Send(new RememberMediaPlayback(workspace, primary, TabOf(app, workspace, primary), "https://clips.example/watch/1", "Clip",
+            null, null, true, 600, 60, DateTimeOffset.UtcNow));
+        app.History!.Flush();
+        return (app, workspace, primary, subSpace);
+    }
+
     /// The first tab `space` holds in `workspace`.
     private static Guid TabOf(OdeApp app, Guid workspace, Guid space) => app.Workspace(workspace).Current.Space(space)!.Tabs[0].Id;
 

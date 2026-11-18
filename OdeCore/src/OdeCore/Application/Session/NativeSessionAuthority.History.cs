@@ -48,16 +48,20 @@ public sealed partial class NativeSessionAuthority {
     #region Actions - History
 
     /// The Space `spaceId` names as a search over it reads it, with the
-    /// history of its whole group, and the history this session keeps beside
-    /// its file, or none for a session that keeps nothing. Throws `Rejected`
-    /// with `UnknownSpace` for a Space the session does not hold or one being
+    /// history of its whole group, the history this session keeps beside its
+    /// file, or none for a session that keeps nothing, and the Spaces of the
+    /// group whose history that store keeps under their own names: the
+    /// Space, then the others not being deleted. Throws `Rejected` with
+    /// `UnknownSpace` for a Space the session does not hold or one being
     /// deleted, and `SpaceLocked` for one this process may not show.
-    internal (SpaceState Space, HistoryStore? Store) ReadableHistory(Guid spaceId) {
+    internal (SpaceState Space, HistoryStore? Store, IReadOnlyList<Guid> Group) ReadableHistory(Guid spaceId) {
         lock (Gate) {
             var space = session.Space(spaceId);
             if (space is null || session.PendingDeletion(spaceId) is not null) throw new Rejected(new UnknownSpace(spaceId));
             if (IsLockedUnderGate(space)) throw new Rejected(new SpaceLocked(spaceId));
-            return (session.Searched(space), History);
+            Guid[] group = [spaceId, .. session.GroupOf(spaceId)?.Members.Select(member => member.Id)
+                .Where(member => member != spaceId && session.PendingDeletion(member) is null) ?? []];
+            return (session.Searched(space), History, group);
         }
     }
 

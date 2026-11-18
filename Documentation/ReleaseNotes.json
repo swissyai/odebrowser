@@ -1479,6 +1479,10 @@
     "harness-sub-space-history": {
       "category": "internal",
       "message": "The test harness adds a Sub-Space and removes a site from the shown Space's history."
+    },
+    "sub-space-history-shared": {
+      "category": "fixed",
+      "message": "A Sub-Space's History lists its group's pages, and removing a site there removes it from the whole group."
     }
   }
 }

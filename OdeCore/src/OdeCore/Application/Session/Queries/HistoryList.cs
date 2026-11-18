@@ -5,7 +5,8 @@ using OdeCore.Application;
 namespace OdeCore.Contracts;
 
 /// The history of `SpaceId`, newest first: every address this device keeps
-/// for it, last visited before `Before` when that is set, at most `Limit` of
+/// for it and the other Spaces of its group, whose history they share, last
+/// visited before `Before` when that is set, at most `Limit` of
 /// them. `BeforeUrl` continues within addresses sharing that visit time.
 /// With `Text`, the addresses whose title or address hold its words, best
 /// first, the last word as the start of one. A workspace that keeps nothing,
@@ -32,13 +33,13 @@ public sealed record HistoryList(Guid WorkspaceId, Guid SpaceId, string Text, Da
     #region Actions - Answering
 
     internal override HistoryPlaces Answer(OdeApp app) {
-        (SpaceState Space, HistoryStore? Store) readable;
+        (SpaceState Space, HistoryStore? Store, IReadOnlyList<Guid> Group) readable;
         lock (app.Gate) readable = app.Device.Workspace(WorkspaceId).ReadableHistory(SpaceId);
         int limit = Math.Clamp(Limit, 1, MaximumLimit);
         string text = Text.Trim();
         if (readable.Store is not { } store) return Kept(readable.Space, text, limit);
-        if (text.Length == 0) return store.Places(SpaceId, Before, limit, BeforeUrl);
-        return new(store.Matching(SpaceId, text, limit), HasMore: false);
+        if (text.Length == 0) return store.Places(readable.Group, Before, limit, BeforeUrl);
+        return new(store.Matching(readable.Group, text, limit), HasMore: false);
     }
 
     /// The session's own history of `space`, as `HistoryList` describes it,

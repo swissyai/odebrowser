@@ -27,15 +27,23 @@ internal sealed partial class HistoryStore {
     /// The places of `space` last visited before `before`, or every place
     /// with none, newest first, `limit` at most, and whether more follow.
     /// `beforeUrl` continues within addresses sharing the cursor's visit time.
-    public HistoryPlaces Places(Guid space, DateTimeOffset? before, int limit, string? beforeUrl = null) {
+    public HistoryPlaces Places(Guid space, DateTimeOffset? before, int limit, string? beforeUrl = null) =>
+        Places([space], before, limit, beforeUrl);
+
+    /// The places of every Space of `spaces`, as `Places` reads one Space's,
+    /// each address once, as the Space listed first holds it.
+    public HistoryPlaces Places(IReadOnlyList<Guid> spaces, DateTimeOffset? before, int limit, string? beforeUrl = null) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-        string spaceId = Spelling(space);
         long until = before?.ToUnixTimeMilliseconds() ?? long.MaxValue;
+        int n = spaces.Count;
         return Read(statement => {
             List<HistoryPlace> places = [];
-            statement($"SELECT {Listed} WHERE p.space = ?1 AND (p.last_visit < ?2 OR (p.last_visit = ?2 AND p.url < ?4)) "
-                    + "ORDER BY p.last_visit DESC, p.url DESC LIMIT ?3")
-                .Bind(1, spaceId).Bind(2, until).Bind(3, limit + 1).Bind(4, beforeUrl ?? "").Rows(row => places.Add(Place(row)));
+            var query = statement($"SELECT {Listed} WHERE p.space IN ({Numbered(n)}) "
+                    + $"AND (p.last_visit < ?{n + 1} OR (p.last_visit = ?{n + 1} AND p.url < ?{n + 3})) "
+                    + $"ORDER BY p.last_visit DESC, p.url DESC, {Order(n)} LIMIT ?{n + 2}");
+            BindSpaces(query, spaces).Bind(n + 1, until).Bind(n + 2, limit + 1).Bind(n + 3, beforeUrl ?? "")
+                .Rows(row => places.Add(Place(row)));
+            places = Once(places);
             bool more = places.Count > limit;
             return new HistoryPlaces(more ? places[..limit] : places, more);
         });
@@ -45,28 +53,52 @@ internal sealed partial class HistoryStore {
     /// `text`, the last as a word's start, best first, `limit` at most. Text
     /// of one letter, which starts too many words, finds the newest places
     /// whose title or address holds it anywhere.
-    public IReadOnlyList<HistoryPlace> Matching(Guid space, string text, int limit) {
+    public IReadOnlyList<HistoryPlace> Matching(Guid space, string text, int limit) => Matching([space], text, limit);
+
+    /// The places of every Space of `spaces` that `text` matches, as
+    /// `Matching` reads one Space's, each address once.
+    public IReadOnlyList<HistoryPlace> Matching(IReadOnlyList<Guid> spaces, string text, int limit) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-        string spaceId = Spelling(space);
+        int n = spaces.Count;
         if (MatchExpression(text) is not { } match) {
             string pattern = "%" + Escaped(text.Trim()) + "%";
             if (pattern == "%%") return [];
             return Read<IReadOnlyList<HistoryPlace>>(statement => {
                 List<HistoryPlace> places = [];
-                statement($"SELECT {Listed} WHERE p.space = ?1 "
-                        + "AND (p.title LIKE ?2 ESCAPE '\\' OR p.url LIKE ?2 ESCAPE '\\') ORDER BY p.last_visit DESC, p.id DESC LIMIT ?3")
-                    .Bind(1, spaceId).Bind(2, pattern).Bind(3, limit).Rows(row => places.Add(Place(row)));
-                return places;
+                var query = statement($"SELECT {Listed} WHERE p.space IN ({Numbered(n)}) "
+                        + $"AND (p.title LIKE ?{n + 1} ESCAPE '\\' OR p.url LIKE ?{n + 1} ESCAPE '\\') "
+                        + $"ORDER BY p.last_visit DESC, p.id DESC LIMIT ?{n + 2}");
+                BindSpaces(query, spaces).Bind(n + 1, pattern).Bind(n + 2, limit).Rows(row => places.Add(Place(row)));
+                return Once(places);
             });
         }
         return Read<IReadOnlyList<HistoryPlace>>(statement => {
             List<HistoryPlace> places = [];
-            statement("SELECT p.url, p.title, p.first_visit, p.last_visit, p.visit_count, m.position, m.duration FROM page_search s "
+            var query = statement("SELECT p.url, p.title, p.first_visit, p.last_visit, p.visit_count, m.position, m.duration FROM page_search s "
                     + "JOIN place p ON p.id = s.rowid LEFT JOIN media m ON m.place = p.id AND m.url = p.url "
-                    + $"WHERE page_search MATCH ? AND p.space = ? ORDER BY bm25(page_search, {Weights}) LIMIT ?")
-                .Bind(1, match).Bind(2, spaceId).Bind(3, limit).Rows(row => places.Add(Place(row)));
-            return places;
+                    + $"WHERE page_search MATCH ?{n + 1} AND p.space IN ({Numbered(n)}) "
+                    + $"ORDER BY bm25(page_search, {Weights}) LIMIT ?{n + 2}");
+            BindSpaces(query, spaces).Bind(n + 1, match).Bind(n + 2, limit).Rows(row => places.Add(Place(row)));
+            return Once(places);
         });
+    }
+
+    /// `?1` to `?count`, the parameters a statement binds the Spaces to.
+    private static string Numbered(int count) => string.Join(", ", Enumerable.Range(1, count).Select(index => $"?{index}"));
+
+    /// An order that puts the first-listed Space's row of an address first.
+    private static string Order(int count) =>
+        count == 1 ? "p.id DESC" : $"CASE p.space {string.Join(' ', Enumerable.Range(1, count).Select(index => $"WHEN ?{index} THEN {index}"))} END";
+
+    private static SqliteStatement BindSpaces(SqliteStatement statement, IReadOnlyList<Guid> spaces) {
+        for (int index = 0; index < spaces.Count; index++) statement.Bind(index + 1, Spelling(spaces[index]));
+        return statement;
+    }
+
+    /// `places` with each address once, as it first appears.
+    private static List<HistoryPlace> Once(List<HistoryPlace> places) {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        return [.. places.Where(place => seen.Add(place.Url))];
     }
 
     /// Every place of `space`, newest first, each with its visits, for an
