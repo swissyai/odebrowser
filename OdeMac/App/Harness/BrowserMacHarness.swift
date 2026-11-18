@@ -82,6 +82,8 @@ enum BrowserMacLaunchPhase: String, Sendable {
         private var completeSetup: (@MainActor () -> Void)?
         /// Opens Ode from the held setup as its Open Ode button does.
         private(set) var openHeldSetup: (@MainActor () -> Void)?
+        /// Leaves the held setup as its Skip setup button does.
+        private(set) var skipHeldSetup: (@MainActor () -> Void)?
         /// First-run setup on screen, while the harness holds it open.
         private(set) weak var heldSetup: BrowserOnboardingFlow?
         private(set) var phases: [BrowserMacLaunchPhase] = []
@@ -141,11 +143,12 @@ enum BrowserMacLaunchPhase: String, Sendable {
         /// launch asks it to hold setup open.
         static func onboardingShown(
             flow: BrowserOnboardingFlow, openOde: @escaping @MainActor () -> Void,
-            complete: @escaping @MainActor () -> Void
+            skip: @escaping @MainActor () -> Void, complete: @escaping @MainActor () -> Void
         ) {
             guard let shared else { return }
             shared.completeSetup = complete
             shared.openHeldSetup = openOde
+            shared.skipHeldSetup = skip
             if ProcessInfo.processInfo.environment[holdSetupKey] == "1" {
                 shared.heldSetup = flow
                 return
@@ -161,6 +164,7 @@ enum BrowserMacLaunchPhase: String, Sendable {
             completeSetup?()
             completeSetup = nil
             openHeldSetup = nil
+            skipHeldSetup = nil
             heldSetup = nil
         }
 
@@ -215,7 +219,7 @@ enum BrowserMacLaunchPhase: String, Sendable {
         static func phase(_ phase: BrowserMacLaunchPhase) {}
         static func onboardingShown(
             flow: BrowserOnboardingFlow, openOde: @escaping @MainActor () -> Void,
-            complete: @escaping @MainActor () -> Void
+            skip: @escaping @MainActor () -> Void, complete: @escaping @MainActor () -> Void
         ) {}
         static func demoImportFlow(request: BrowserOnboardingRequest, browser: BrowserStore) -> BrowserOnboardingFlow? {
             nil

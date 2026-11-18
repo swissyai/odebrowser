@@ -23,8 +23,10 @@
 
         /// Presses the held page's Continue or Back, which go where the core
         /// says from the page shown, the import page's Continue without
-        /// importing (`skipImport`), which reads no browser, or the last
-        /// page's Open Ode (`openOde`), which finishes setup.
+        /// importing (`skipImport`), which reads no browser, its Continue with
+        /// browsers chosen (`continueImport`), the review's Import
+        /// (`importReviewed`), the last page's Open Ode (`openOde`), or Skip
+        /// setup (`skipSetup`).
         func pressSetupControl(_ arguments: [String: Any]) throws -> [String: Any] {
             let flow = try held()
             let name = arguments["control"] as? String ?? ""
@@ -35,9 +37,21 @@
             case "skipImport":
                 flow.continueWithoutImporting()
                 return ["step": flow.step.name]
+            case "continueImport":
+                flow.continueImportQueue()
+                return ["step": flow.step.name]
+            case "importReviewed":
+                flow.commitReviewedImport()
+                return ["step": flow.step.name]
             case "openOde":
                 guard let openHeldSetup else { throw Failure(description: "No setup is held to open Ode from") }
                 openHeldSetup()
+                return ["step": flow.step.name]
+            case "skipSetup":
+                guard let skipHeldSetup, flow.prepareToSkipToEnd() else {
+                    throw Failure(description: "Setup cannot be skipped now")
+                }
+                skipHeldSetup()
                 return ["step": flow.step.name]
             default: throw Failure(description: "No setup control is named \(name)")
             }

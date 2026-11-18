@@ -1203,6 +1203,10 @@
     "harness-demo-import": {
       "category": "internal",
       "message": "The test harness can walk an import through setup with made-up data and press Open Ode."
+    },
+    "harness-setup-controls": {
+      "category": "internal",
+      "message": "The test harness can press the import page's Continue, the review's Import and Skip setup."
     }
   }
 }
