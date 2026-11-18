@@ -68,6 +68,13 @@ final class BrowserGettingStartedTour {
         return space.tabs.model(guide.tabID)?.placement == .saved
     }
 
+    /// How long an open tab in the guide's Space may go unused before it moves
+    /// to Archive, or nil when that Space keeps its open tabs.
+    var openTabLifetime: TimeInterval? {
+        guard let guide else { return nil }
+        return browser?.spaceModel(guide.spaceID)?.settings.browsingPreferences.currentTabCleanup.lifetime
+    }
+
     var isShowingGuide: Bool {
         guard let guide, let browser, !browser.isPrivateBrowsing,
             let space = browser.shownSpace,

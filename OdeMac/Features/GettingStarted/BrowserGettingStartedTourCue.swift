@@ -53,7 +53,12 @@ struct BrowserGettingStartedTourCue: View {
     private var reason: LocalizedStringKey {
         if opensCommandBar { return "Find an open tab, search the web or run a command. It all starts here." }
         if tour.step == .answer { return "Ode works it out here. No page to open." }
-        if tour.step == .save { return "Saved tabs stay where you put them." }
+        if tour.step == .save {
+            guard let lifetime = tour.openTabLifetime, let interval = Self.interval(lifetime) else {
+                return "Saved tabs stay put."
+            }
+            return "Saved tabs stay put. Open tabs you leave alone for \(interval) move to Archive."
+        }
         return "No account. No AI unless you turn it on. Your tabs export any time."
     }
 
@@ -181,6 +186,19 @@ struct BrowserGettingStartedTourCue: View {
         } else {
             couldNotRun = !runCommand(tour.step == .save ? .toggleSelectedTabSaved : .newTab)
         }
+    }
+
+    // MARK: - Actions - Formatting
+
+    /// How long an open tab may go unused, in the units Settings names it:
+    /// hours up to a day, days beyond, as "12 hours" or "7 days".
+    private static func interval(_ lifetime: TimeInterval) -> String? {
+        let day: TimeInterval = 86_400
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.maximumUnitCount = 1
+        formatter.allowedUnits = lifetime > day && lifetime.truncatingRemainder(dividingBy: day) == 0 ? .day : .hour
+        return formatter.string(from: lifetime)
     }
 }
 

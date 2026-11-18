@@ -1083,6 +1083,10 @@
     "getting-started-guide-stays-saved": {
       "category": "fixed",
       "message": "Skipping or leaving the first-run tour keeps the Getting Started guide under Saved."
+    },
+    "first-run-tour-archive-reason": {
+      "category": "improved",
+      "message": "The tour’s saving step says how long open tabs stay before they move to Archive."
     }
   }
 }
