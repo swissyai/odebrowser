@@ -25,10 +25,10 @@ public sealed class NavigationError {
         secondarySuggestion: "If the address is correct, check your DNS or VPN settings.", symbol: "network.slash");
     public static readonly NavigationError CannotConnect = new(name: "cannotConnect", code: "ODE_CONNECTION_REFUSED",
         title: "This site can’t be reached", message: "%@ refused the connection or isn’t accepting connections.",
-        primarySuggestion: CheckElsewhere, secondarySuggestion: RequiredNetwork, symbol: "exclamationmark.icloud");
+        primarySuggestion: CheckElsewhere, secondarySuggestion: RequiredNetwork, symbol: "exclamationmark.triangle");
     public static readonly NavigationError ConnectionLost = new(name: "connectionLost", code: "ODE_CONNECTION_RESET",
         title: "The connection was interrupted", message: "The connection to %@ ended before the page finished loading.",
-        primarySuggestion: RetryConnection, secondarySuggestion: ConnectedVpn, symbol: "bolt.horizontal.icloud");
+        primarySuggestion: RetryConnection, secondarySuggestion: ConnectedVpn, symbol: "bolt.horizontal");
     public static readonly NavigationError SecureConnectionFailed = new(name: "secureConnectionFailed", code: "ODE_CERTIFICATE_INVALID",
         title: "A secure connection couldn’t be made", message: "Ode couldn’t verify a private, secure connection to %@.",
         primarySuggestion: "Check that your device’s date and time are correct.",
@@ -49,7 +49,7 @@ public sealed class NavigationError {
         secondarySuggestion: "A firewall, filter, or device policy may also be responsible.", symbol: "hand.raised.slash");
     public static readonly NavigationError Unavailable = new(name: "unavailable", code: "ODE_RESOURCE_UNAVAILABLE",
         title: "This page isn’t available", message: "%@ returned a response Ode couldn’t load.", primarySuggestion: CheckElsewhere,
-        secondarySuggestion: RequiredNetwork, symbol: "exclamationmark.icloud");
+        secondarySuggestion: RequiredNetwork, symbol: "exclamationmark.triangle");
     public static readonly NavigationError WebContentProcessStopped = new(name: "webContentProcessStopped",
         code: "ODE_WEB_PROCESS_STOPPED", title: "This page stopped responding",
         message: "The web content process stopped repeatedly. Your tab and address are safe.",

@@ -1151,6 +1151,10 @@
     "privacy-answer-update-checks": {
       "category": "fixed",
       "message": "Ode Help now says that Ode checks for updates on its own, where to turn that off, and that search suggestions stay off until you turn them on."
+    },
+    "symbols-camera-network-errors": {
+      "category": "fixed",
+      "message": "The camera permission and some network error pages use icons that no longer stand for FaceTime or iCloud."
     }
   }
 }

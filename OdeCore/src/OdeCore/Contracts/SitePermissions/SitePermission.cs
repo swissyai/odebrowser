@@ -8,7 +8,7 @@ namespace OdeCore.Contracts;
 public sealed class SitePermission {
     #region Static Variables
 
-    public static readonly SitePermission Camera = new(name: "camera", title: "Camera", symbol: "video",
+    public static readonly SitePermission Camera = new(name: "camera", title: "Camera", symbol: "camera",
         requestTitle: "Wants to use your camera", isMedia: true, isEngineEnforced: true);
     public static readonly SitePermission Microphone = new(name: "microphone", title: "Microphone", symbol: "mic",
         requestTitle: "Wants to use your microphone", isMedia: true, isEngineEnforced: true);

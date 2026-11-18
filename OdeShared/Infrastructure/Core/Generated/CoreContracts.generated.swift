@@ -16047,7 +16047,7 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("%@ refused the connection or isn’t accepting connections."),
         primarySuggestion: LocalizedStringResource("Check whether the site is available in another browser or device."),
         secondarySuggestion: LocalizedStringResource("For an intranet site, confirm that you are on the required network."),
-        symbol: "exclamationmark.icloud"
+        symbol: "exclamationmark.triangle"
     )
     static let connectionLost = NavigationError(
         tag: 4,
@@ -16057,7 +16057,7 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("The connection to %@ ended before the page finished loading."),
         primarySuggestion: LocalizedStringResource("Check your connection and try again in a moment."),
         secondarySuggestion: LocalizedStringResource("If you use a VPN or proxy, confirm that it is connected."),
-        symbol: "bolt.horizontal.icloud"
+        symbol: "bolt.horizontal"
     )
     static let secureConnectionFailed = NavigationError(
         tag: 5,
@@ -16107,7 +16107,7 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("%@ returned a response Ode couldn’t load."),
         primarySuggestion: LocalizedStringResource("Check whether the site is available in another browser or device."),
         secondarySuggestion: LocalizedStringResource("For an intranet site, confirm that you are on the required network."),
-        symbol: "exclamationmark.icloud"
+        symbol: "exclamationmark.triangle"
     )
     static let webContentProcessStopped = NavigationError(
         tag: 10,
@@ -23393,7 +23393,7 @@ struct SitePermission: Hashable, Sendable {
         tag: 0,
         name: "camera",
         title: LocalizedStringResource("Camera"),
-        symbol: "video",
+        symbol: "camera",
         requestTitle: LocalizedStringResource("Wants to use your camera"),
         askTitle: LocalizedStringResource("Ask"),
         askChoiceTitle: LocalizedStringResource("Ask"),
