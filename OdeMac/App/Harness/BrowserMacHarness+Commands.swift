@@ -179,6 +179,24 @@
                     try context().browser.selectTab(id)
                     return [:]
                 },
+                "addSubSpace": { [self] _ in
+                    // As New Sub-Space does from Settings, after the shown Space.
+                    let browser = try context().browser
+                    guard let space = browser.shownSpace else { throw Failure(description: "No Space is shown") }
+                    do { try browser.addSubSpace(after: space.id) } catch {
+                        throw Failure(description: "The core refused the Sub-Space: \(error)")
+                    }
+                    let shown = browser.shownSpace
+                    return ["spaceID": shown?.id.uuidString ?? "", "name": shown?.settings.name ?? ""]
+                },
+                "removeHistorySite": { [self] arguments in
+                    // As the History list's Remove Site does, in the shown Space.
+                    let browser = try context().browser
+                    guard let space = browser.shownSpace, let address = arguments["url"] as? String else {
+                        throw Failure(description: "removeHistorySite needs a shown Space and a url")
+                    }
+                    return ["removed": browser.removeHistorySite(address, in: space.id)]
+                },
                 "selectSpace": { [self] arguments in
                     let name = arguments["name"] as? String
                     let browser = try context().browser

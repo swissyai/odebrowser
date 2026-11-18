@@ -1475,6 +1475,10 @@
     "command-bar-media-site-names": {
       "category": "internal",
       "message": "In the Command Bar, a request made only of a site’s name, as “continue netflix”, matches only pages on that site, for any site in the Space’s history; a site’s name among other words can still be part of a show’s name."
+    },
+    "harness-sub-space-history": {
+      "category": "internal",
+      "message": "The test harness adds a Sub-Space and removes a site from the shown Space's history."
     }
   }
 }
