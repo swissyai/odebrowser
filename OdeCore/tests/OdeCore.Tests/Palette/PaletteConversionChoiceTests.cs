@@ -54,11 +54,14 @@ public sealed partial class BrowserContractsTests {
     /// starts with never answers for one of them alone: the list offers each,
     /// a whole name leads it, and a single letter after an article comes last.
     /// Letters at a request's end that name no unit whole list the units they
-    /// start. A name no other unit extends still answers alone.
+    /// start. Units within a thousandfold of the rest of the question come
+    /// first, as spoons beside ounces and months beside days. A name no other
+    /// unit extends still answers alone.
     [Theory]
     [InlineData("how many pounds in a ton", "2000 pounds", "2205 pounds")]
     [InlineData("10ft in mil", "3048 millimeters", "0.001894 miles")]
-    [InlineData("how many ounces in a t", "32000 ounces (weight)", "0.5 US fluid ounces")]
+    [InlineData("how many ounces in a t", "0.1667 US fluid ounces", "32000 ounces (weight)")]
+    [InlineData("how many days in a m", "30.42 days", "0.000694 days")]
     [InlineData("1 cup in t", "48 US teaspoons", "16 US tablespoons")]
     [InlineData("how many inches in a m", "0.03937 inches", "39.37 inches")]
     [InlineData("how many seconds in a m", "60 seconds", "2628000 seconds")]

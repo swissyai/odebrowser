@@ -1307,6 +1307,10 @@
     "command-bar-complete-unit-requests": {
       "category": "improved",
       "message": "A Command Bar conversion that ends in a unit, such as “7 km to m”, answers in that unit alone, so Tab copies the answer; letters that do not yet name a unit, such as “5 km in mil”, still list the units they start."
+    },
+    "command-bar-unit-choices-by-family": {
+      "category": "improved",
+      "message": "When a Command Bar unit is still being typed, units close in size to the rest of the question come first, so “how many ounces in a t” lists the teaspoon and tablespoon before tons."
     }
   }
 }

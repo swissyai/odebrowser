@@ -9,6 +9,9 @@ internal sealed partial class UnitConversion {
 
     private const int MaximumChoices = 4;
 
+    /// The orders of magnitude within which two units are one family.
+    private const double Kinship = 3;
+
     #endregion
 
     #region Actions - Choices
@@ -22,11 +25,13 @@ internal sealed partial class UnitConversion {
     /// exact name answers alone only when no other compatible unit's name
     /// starts with it, so "how many oz in a t" offers the teaspoon, the
     /// tablespoon and both tons rather than answering for the tonne. An exact
-    /// name of another kind reads as a prefix. The catalog's order is curated,
-    /// not inferred from usage: in a question, a whole name of two letters or
-    /// more, as "ton", leads its list, while a single letter after an article
-    /// is a word still being typed and comes last. Each unit reads in `system`
-    /// as complete conversions do.
+    /// name of another kind reads as a prefix. Units of the rest of the
+    /// question's family come first, so the spoons lead "how many oz in a t",
+    /// then the catalog's curated order, not one inferred from usage: in a
+    /// question, a whole name of two letters or more, as "ton", leads its
+    /// list, while a single letter after an article is a word still being
+    /// typed and comes last. Each unit reads in `system` as complete
+    /// conversions do.
     public static IReadOnlyList<UnitConversion> Choices(string typed, MeasurementSystem? system = null) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
@@ -59,15 +64,17 @@ internal sealed partial class UnitConversion {
     }
 
     /// The conversions to every unit `prefix` may complete to that reads with
-    /// `other`, in curated order, the exact name first when it `leads` and
-    /// last when it does not; none when the exact name is the only one. A
-    /// unit reached by a word that reads by the setting, or offered with no
-    /// prefix, reads as the setting says.
+    /// `other`: first the units of `other`'s family, within a thousandfold of
+    /// it, as kitchen measures are of one another and tons are not of ounces,
+    /// then the rest, each group in curated order, the most common first; the
+    /// exact name first when it `leads` and last when it does not; none when
+    /// the exact name is the only one. A unit reached by a word that reads by
+    /// the setting, or offered with no prefix, reads as the setting says.
     private static IReadOnlyList<UnitConversion> Completions(string prefix, Unit other, bool leads, Func<Unit, bool, UnitConversion?> convert) {
         var exact = Find(prefix) is { } named && Paired(named, other) is not null ? named : null;
         var units = Units.Where(unit => unit != exact && Paired(unit, other) is not null
                 && (prefix.Length == 0 ? unit.ChoiceOrder > 0 : unit.Names.Any(name => name.StartsWith(prefix, StringComparison.Ordinal))))
-            .OrderBy(unit => unit.ChoiceOrder > 0 ? unit.ChoiceOrder : int.MaxValue).ToList();
+            .OrderBy(unit => Kin(unit, other) ? 0 : 1).ThenBy(unit => unit.ChoiceOrder > 0 ? unit.ChoiceOrder : int.MaxValue).ToList();
         if (exact is not null) {
             if (units.Count == 0) return [];
             units.Insert(leads ? 0 : units.Count, exact);
@@ -78,6 +85,13 @@ internal sealed partial class UnitConversion {
         return [.. units.Select(unit => convert(unit, Generic(unit))).OfType<UnitConversion>().Where(conversion => double.IsFinite(conversion.Value))
             .DistinctBy(conversion => (conversion.from, conversion.to)).Take(MaximumChoices)];
     }
+
+    /// Whether `unit`, read beside `other`, is within a thousandfold of it:
+    /// one of the measures a question about `other` most likely compares it
+    /// with, as a teaspoon is of an ounce and a month of a day, while a ton is
+    /// not of an ounce nor a minute of a day.
+    private static bool Kin(Unit unit, Unit other) =>
+        Paired(unit, other) is { } pair && Math.Abs(Math.Log10(pair.A.Scale / pair.B.Scale)) <= Kinship;
 
     /// `a` and `b` as they read beside each other: as typed when they share a
     /// kind, else `a` in its reading of `b`'s kind, else `b` in its reading
