@@ -30,9 +30,18 @@ public sealed partial class Calculation {
     /// The answer.
     public double Value { get; private init; }
 
-    /// The answer as the palette shows and copies it: up to twelve
-    /// significant digits, without trailing zeros.
-    public string Answer => Value.ToString("G12", CultureInfo.InvariantCulture);
+    /// The answer as the palette copies it: up to twelve significant digits,
+    /// without trailing zeros, and a percent sign when it is a percentage.
+    public string Answer => Value.ToString("G12", CultureInfo.InvariantCulture) + (IsPercentage ? "%" : "");
+
+    /// The answer as the card shows it: the answer, or a fuller line, such as
+    /// a tip with the total it makes.
+    public string Shown => Line ?? Answer;
+
+    /// The answer is a percentage, as "20 is what percent of 80" asks.
+    private bool IsPercentage { get; init; }
+
+    private string? Line { get; init; }
 
     private readonly string text;
     private int position;

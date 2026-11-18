@@ -19,7 +19,7 @@ public sealed partial class Palette {
         PaletteCandidate? lead, PaletteTranslationLookup? translation, PaletteGenerativeLookup? generative) {
         if (translation is not null) return [Row(TranslationLookup.Card(translation, question.Translation))];
         if (local.Calculation is { } calculation)
-            return [Row(new(PaletteCardKind.Calculation, calculation.Answer, $"{calculation.Expression} =", Body: null, calculation.Answer,
+            return [Row(new(PaletteCardKind.Calculation, calculation.Shown, $"{calculation.Expression} =", Body: null, calculation.Answer,
                 Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null,
                 LicenseAddress: null))];
         if (local.Conversion is { } conversion) return [ConversionRow(conversion)];

@@ -1083,6 +1083,10 @@
     "command-bar-spelled-arithmetic": {
       "category": "improved",
       "message": "The Command Bar calculator reads thousands separators and spelled operations, such as “1,000 * 3”, “square root of 81”, “5 squared” and “7 times 8”."
+    },
+    "command-bar-percentages-like-calculators": {
+      "category": "improved",
+      "message": "The Command Bar calculator answers percentages the way calculators do, such as “80 + 15%”, “15% tip on 80” with its total, “20 is what percent of 80” and “percentage change from 80 to 100”."
     }
   }
 }

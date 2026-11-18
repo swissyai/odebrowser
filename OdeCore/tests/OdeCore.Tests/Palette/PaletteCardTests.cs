@@ -59,6 +59,32 @@ public sealed partial class BrowserContractsTests {
         Assert.DoesNotContain(device.Query(Asking(window, typed)).Groups, group => group.Section == PaletteSection.Card);
     }
 
+    /// Percentages read as Apple's and Google's calculators read them: a
+    /// percentage added to an amount is a share of that amount, a tip shows
+    /// its total and copies the tip, and a share asked for is a percentage.
+    [Theory]
+    [InlineData("80 + 15%", "92", "92")]
+    [InlineData("80 - 15%", "68", "68")]
+    [InlineData("15% tip on 80", "12 tip, 92 total", "12")]
+    [InlineData("15% tip on $80", "$12 tip, $92 total", "12")]
+    [InlineData("what percent is 20 of 80", "25%", "25%")]
+    [InlineData("20 is what percent of 80", "25%", "25%")]
+    [InlineData("1/8 is what %", "12.5%", "12.5%")]
+    [InlineData("50 is 20% of what", "250", "250")]
+    [InlineData("percentage change from 80 to 100", "25%", "25%")]
+    [InlineData("percent change from 100 to 80", "-20%", "-20%")]
+    [InlineData("percent decrease from 100 to 80", "20%", "20%")]
+    [InlineData("15% decrease from 813", "691.05", "691.05")]
+    public void PercentagesReadTheWayCalculatorsReadThem(string typed, string title, string value) {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var answer = device.Query(Asking(device.Open(space), typed));
+
+        Assert.Equal(PaletteRowKind.Search, answer.Groups[0].Rows[0].Kind);
+        var card = CardOf(answer);
+        Assert.Equal((PaletteCardKind.Calculation, title, $"{typed} =", value), (card.Kind, card.Title, card.Subtitle, card.Value));
+    }
+
     [Theory]
     [InlineData("5 km in miles", "3.107 miles", "5 kilometers =", "3.107")]
     [InlineData("72 f to c", "22.22 degrees Celsius", "72 degrees Fahrenheit =", "22.22")]
@@ -201,6 +227,11 @@ public sealed partial class BrowserContractsTests {
     [InlineData("the 2 times table")]
     [InlineData("square root symbol")]
     [InlineData("1,5 * 2")]
+    [InlineData("15% tip")]
+    [InlineData("percent sign")]
+    [InlineData("what percent of people are left handed")]
+    [InlineData("80 + 15% tax")]
+    [InlineData("percentage change from 0 to 5")]
     [InlineData("what is a pound worth in ounces")]
     [InlineData("5 km")]
     [InlineData("iphone 15 to 16")]
