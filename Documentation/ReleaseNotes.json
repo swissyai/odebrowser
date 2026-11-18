@@ -1091,6 +1091,10 @@
     "harness-keychain-sign-ins": {
       "category": "internal",
       "message": "The test harness can draw the Keychain page with Arc sign-ins selected."
+    },
+    "setup-fits-minimum-window": {
+      "category": "fixed",
+      "message": "Setup pages keep their buttons in view at the setup window’s smallest size."
     }
   }
 }

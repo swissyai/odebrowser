@@ -68,6 +68,8 @@ enum BrowserOnboardingStageMetrics {
     /// How far every page's headline sits under the header, so it stays put
     /// from page to page.
     static let headlineTop: CGFloat = 22
-    /// The least room setup's pages lay out in, which the setup window keeps.
+    /// The least room setup's pages lay out in: the setup window's minimum,
+    /// title bar included, and the only minimum setup declares, so the pages
+    /// never ask for more than the window gives them.
     static let minimumSize = CGSize(width: 980, height: 660)
 }
