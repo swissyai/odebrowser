@@ -1491,6 +1491,10 @@
     "history-search-one-placeholder": {
       "category": "fixed",
       "message": "The History, Archive and Downloads search field no longer shows a second placeholder behind its own."
+    },
+    "harness-command-names-apart": {
+      "category": "internal",
+      "message": "Two test harness commands have names of their own, apart from the app's."
     }
   }
 }
