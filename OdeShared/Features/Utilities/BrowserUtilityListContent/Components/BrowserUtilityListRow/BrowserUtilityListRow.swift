@@ -123,15 +123,15 @@ struct BrowserUtilityListRow: View {
         return Text("\(icon) \(status)")
     }
 
+    /// Where what the page played stood, when Ode remembers it, then the
+    /// page's host and how many visits it counts, when there are more than one.
     private func historySubtitle(_ entry: HistoryPlace) -> Text {
         let host = URL(string: entry.url)?.host() ?? entry.url
-        guard entry.visitCount > 1 else { return Text(host) }
-        return Text(
-            BrowserUtilityPresentation.historyVisits(
-                host: host,
-                count: entry.visitCount
-            )
-        )
+        let line =
+            entry.visitCount > 1
+            ? String(localized: BrowserUtilityPresentation.historyVisits(host: host, count: entry.visitCount)) : host
+        guard let played = entry.played else { return Text(verbatim: line) }
+        return Text(BrowserUtilityPresentation.historyPlayed(line, played: played))
     }
 
 }

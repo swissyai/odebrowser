@@ -1459,6 +1459,10 @@
     "command-bar-media-rows-keep-position": {
       "category": "improved",
       "message": "In a narrow window, a Command Bar row that goes back to what was playing keeps how far in you were."
+    },
+    "history-shows-where-you-stopped": {
+      "category": "new",
+      "message": "History shows how far into a page's video or audio you were, for what Ode remembers."
     }
   }
 }
