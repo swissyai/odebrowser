@@ -1379,6 +1379,10 @@
     "command-bar-results-end-at-a-row": {
       "category": "fixed",
       "message": "In a small window the Command Bar no longer shows a row cut in half below a long answer; the next row waits out of view until you scroll to it."
+    },
+    "start-page-draft-caret-and-placeholder": {
+      "category": "fixed",
+      "message": "Text carried from the Start Page into the Command Bar keeps the cursor at its end, and the Start Page's field no longer cuts its placeholder off mid-word in a small window."
     }
   }
 }

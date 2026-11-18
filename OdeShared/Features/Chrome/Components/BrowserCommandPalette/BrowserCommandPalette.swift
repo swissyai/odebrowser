@@ -32,6 +32,7 @@ struct BrowserCommandPalette: View {
         focus: Binding<Bool>? = nil,
         commands: @autoclosure @escaping () -> BrowserCommandPaletteCommandRegistry? = nil,
         offersRestingCommands: Bool = true,
+        selectsQueryOnFocus: Bool = true,
         isSourceAvailable: @escaping (BrowserTabRuntimeAssignment) -> Bool,
         selectTab:
             @escaping (
@@ -64,6 +65,7 @@ struct BrowserCommandPalette: View {
                 initialQuery: query?.wrappedValue ?? initialQuery,
                 commands: commands(),
                 offersRestingCommands: offersRestingCommands,
+                selectsQueryOnFocus: selectsQueryOnFocus,
                 presentation: presentation,
                 lookups: BrowserCommandPaletteLookups(readPasteboard: readPasteboard),
                 isSourceAvailable: isSourceAvailable,

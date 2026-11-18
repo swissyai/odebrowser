@@ -778,9 +778,12 @@ final class BrowserInteractionModelTests: XCTestCase {
         chrome.presentCommandPalette(continuing: "how many pounds in a ton")
         XCTAssertEqual(chrome.initialQuery(for: .newTab), "how many pounds in a ton")
         XCTAssertEqual(chrome.initialQuery(for: .editLocation("https://example.com/")), "https://example.com/")
+        XCTAssertFalse(chrome.selectsQueryOnFocus(for: .newTab), "Typing goes on after a carried draft")
+        XCTAssertTrue(chrome.selectsQueryOnFocus(for: .editLocation("https://example.com/")))
         chrome.dismissCommandPalette()
         chrome.presentCommandPalette()
         XCTAssertEqual(chrome.initialQuery(for: .newTab), "", "A later Command Bar starts empty")
+        XCTAssertTrue(chrome.selectsQueryOnFocus(for: .newTab))
 
         chrome.dismissCommandPalette()
         chrome.startPageCommandBarFits(true)
@@ -789,10 +792,16 @@ final class BrowserInteractionModelTests: XCTestCase {
         XCTAssertNotEqual(chrome.startPageFocusRequest, initialFocusRequest)
     }
 
-    func testAStartPageKeepsItsOwnCommandBarOnlyWhereItsRowsRead() {
+    func testAStartPageKeepsItsOwnCommandBarOnlyWhereItsRowsRead() throws {
         XCTAssertTrue(BrowserStartPageContent.fitsCommandBar(in: CGSize(width: 760, height: 800)))
         XCTAssertFalse(BrowserStartPageContent.fitsCommandBar(in: CGSize(width: 300, height: 800)))
         XCTAssertFalse(BrowserStartPageContent.fitsCommandBar(in: CGSize(width: 760, height: 350)))
+        let heights = (600...900).map { CGSize(width: 760, height: CGFloat($0)) }
+        let standard = heights.first { BrowserStartPageContent.fitsCommandBar(in: $0) }
+        let privateWindow = heights.first { BrowserStartPageContent.fitsCommandBar(in: $0, isPrivateBrowsing: true) }
+        XCTAssertGreaterThan(
+            try XCTUnwrap(privateWindow).height, try XCTUnwrap(standard).height,
+            "A private window's notice needs room of its own")
     }
 
     func testRootNewTabActionKeepsTheSelectedStartPageCohesive() throws {

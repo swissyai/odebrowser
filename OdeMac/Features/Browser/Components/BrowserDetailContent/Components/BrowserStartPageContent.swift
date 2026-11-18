@@ -59,7 +59,7 @@ struct BrowserStartPageContent: View {
             )
             .id(handoffs)
             .onGeometryChange(for: Bool.self) { proxy in
-                Self.fitsCommandBar(in: proxy.size)
+                Self.fitsCommandBar(in: proxy.size, isPrivateBrowsing: browser.isPrivateBrowsing)
             } action: { fits in
                 fitsCommandBarChanged(fits)
             }
@@ -79,17 +79,28 @@ struct BrowserStartPageContent: View {
 
     /// Whether a page of `size` leaves its own palette room to read: the
     /// palette as wide as one grown out of a narrow field, and the page's
-    /// column tall enough for the palette's tallest results. Where it does
-    /// not, the palette opens over the window, as over any other tab.
-    static func fitsCommandBar(in size: CGSize, layout: BrowserStartPageLayout = .macOSPage) -> Bool {
+    /// column, with a private window's notice, tall enough for the palette's
+    /// tallest results. Where it does not, the palette opens over the window,
+    /// as over any other tab.
+    static func fitsCommandBar(
+        in size: CGSize, isPrivateBrowsing: Bool = false, layout: BrowserStartPageLayout = .macOSPage
+    ) -> Bool {
         let paletteWidth = min(size.width, layout.maximumWidth) - layout.padding * 2
-        let title = NSFont.preferredFont(forTextStyle: .largeTitle)
-        let titleHeight = ceil(title.ascender - title.descender + title.leading)
-        let columnHeight =
-            layout.padding * 2 + layout.markSize + titleHeight + layout.spacing * 2
+        var columnHeight =
+            layout.padding * 2 + layout.markSize + lineHeight(.largeTitle) + layout.spacing * 2
             + BrowserCommandPaletteMetrics.searchFieldMinimumHeight
             + BrowserCommandPaletteMetrics.maximumResultAreaHeight
+        if isPrivateBrowsing {
+            // Its heading, then two lines of what the window does not keep.
+            columnHeight +=
+                layout.spacing + lineHeight(.headline) + layout.privateNoticeSpacing + lineHeight(.callout) * 2
+        }
         return paletteWidth >= BrowserCommandPaletteMetrics.minimumReadableWidth && size.height >= columnHeight
+    }
+
+    private static func lineHeight(_ style: NSFont.TextStyle) -> CGFloat {
+        let font = NSFont.preferredFont(forTextStyle: style)
+        return ceil(font.ascender - font.descender + font.leading)
     }
 
     /// Records the page's room. A page that just became too small keeps no

@@ -44,6 +44,10 @@ final class BrowserCommandPaletteModel {
     /// anything is typed. The Start Page's palette offers commands only once
     /// what is typed matches one.
     let offersRestingCommands: Bool
+    /// Whether the field selects the query when it takes the keyboard, as for
+    /// an address to replace, rather than leaving the caret after it, as for
+    /// a draft carried over from another palette.
+    let selectsQueryOnFocus: Bool
     private let presentation: BrowserCommandPalettePresentation
 
     var query: String {
@@ -242,6 +246,7 @@ final class BrowserCommandPaletteModel {
         initialQuery: String,
         commands: BrowserCommandPaletteCommandRegistry?,
         offersRestingCommands: Bool = true,
+        selectsQueryOnFocus: Bool = true,
         presentation: BrowserCommandPalettePresentation = .overlay,
         lookups: BrowserCommandPaletteLookups = BrowserCommandPaletteLookups(),
         isSourceAvailable: @escaping (BrowserTabRuntimeAssignment) -> Bool,
@@ -256,6 +261,7 @@ final class BrowserCommandPaletteModel {
         self.selectedTabID = selectedTabID
         self.commands = commands
         self.offersRestingCommands = offersRestingCommands
+        self.selectsQueryOnFocus = selectsQueryOnFocus
         self.presentation = presentation
         query = initialQuery
         let core = browser.core

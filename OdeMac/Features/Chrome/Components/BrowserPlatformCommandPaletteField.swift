@@ -26,6 +26,7 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
         // The palette opens to be typed in, so the field takes the keyboard
         // as it enters the window rather than after SwiftUI's focus arrives.
         field.takesFocusInWindow = context.environment.isEnabled && context.environment.spaceContentIsInteractive
+        field.selectsTextOnFocus = model.selectsQueryOnFocus
         return field
     }
 
@@ -37,7 +38,7 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
         // address field a palette grows out of.
         field.font = .preferredFont(
             forTextStyle: presentation.input == .prominent ? .title1 : presentation.input.platformTextStyle)
-        field.placeholderString = String(localized: "Search or Enter URL…")
+        field.placeholders = (String(localized: "Search or Enter URL…"), String(localized: "Search"))
         field.lineBreakMode = .byClipping
         field.maximumNumberOfLines = 1
         field.cell?.wraps = false
@@ -84,7 +85,7 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
                 // entering the window: selecting again would select what was typed.
                 if let editor = field.currentEditor(), window.firstResponder === editor { return }
                 window.makeFirstResponder(field)
-                field.currentEditor()?.selectAll(nil)
+                (field as? Field)?.placeInsertion()
             }
         }
     }
@@ -98,6 +99,15 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
     /// The field, which can take the keyboard the moment it enters a window.
     final class Field: NSTextField {
         var takesFocusInWindow = false
+        /// Whether taking the keyboard selects what the field holds, as for
+        /// an address to replace, or leaves the caret after it, as for a
+        /// draft carried over.
+        var selectsTextOnFocus = true
+        /// The placeholder in full, and the word it shortens to where the
+        /// full one does not fit, so it never ends mid-word.
+        var placeholders = (full: "", short: "") {
+            didSet { fitPlaceholder() }
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -109,7 +119,30 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
             guard takesFocusInWindow, isEditable, let window else { return }
             takesFocusInWindow = false
             window.makeFirstResponder(self)
-            currentEditor()?.selectAll(nil)
+            placeInsertion()
+        }
+
+        func placeInsertion() {
+            guard let editor = currentEditor() else { return }
+            if selectsTextOnFocus {
+                editor.selectAll(nil)
+            } else {
+                editor.selectedRange = NSRange(location: editor.string.utf16.count, length: 0)
+            }
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            fitPlaceholder()
+        }
+
+        private func fitPlaceholder() {
+            guard !placeholders.full.isEmpty else { return }
+            let width = (placeholders.full as NSString).size(withAttributes: [.font: font ?? .systemFont(ofSize: 0)])
+                .width
+            let room = cell?.drawingRect(forBounds: bounds).width ?? bounds.width
+            let placeholder = width <= room ? placeholders.full : placeholders.short
+            if placeholderString != placeholder { placeholderString = placeholder }
         }
 
         override func becomeFirstResponder() -> Bool {

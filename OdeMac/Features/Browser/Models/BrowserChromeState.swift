@@ -206,6 +206,13 @@ final class BrowserChromeState {
         mode == .newTab ? commandPaletteDraft : mode.initialQuery
     }
 
+    /// Whether the Command Bar opened as `mode` selects its query when it
+    /// takes the keyboard: an address to replace, yes; a draft carried over
+    /// from a Start Page, no, so typing goes on after it.
+    func selectsQueryOnFocus(for mode: BrowserCommandPaletteMode) -> Bool {
+        mode != .newTab || commandPaletteDraft.isEmpty
+    }
+
     /// Records whether the Start Page the window shows leaves its own Command
     /// Bar room to read.
     func startPageCommandBarFits(_ fits: Bool) {

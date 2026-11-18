@@ -24,6 +24,7 @@ struct BrowserRootCommandPaletteLayer: View {
                 commands: model.paletteRegistry(
                     windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts,
                     settings: spaceSettingsPresentation),
+                selectsQueryOnFocus: model.chrome.selectsQueryOnFocus(for: mode),
                 isSourceAvailable: model.isPaletteSourceAvailable,
                 selectTab: model.selectPaletteTab,
                 openURL: { source, url, opening in
