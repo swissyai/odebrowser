@@ -6523,6 +6523,10 @@ struct SetLinkBehavior: Intent, LinkIntent, Equatable, Sendable {
     let isOn: Bool
 }
 
+struct SetMeasurementSystem: Intent, Equatable, Sendable {
+    let system: MeasurementSystem
+}
+
 struct SetPrivateSearch: Intent, SearchCatalogIntent, Equatable, Sendable {
     let provider: SearchProvider.Seed
 }
@@ -15875,6 +15879,44 @@ struct LinkRouteMatch: Hashable, Sendable {
         init(name: String, title: LocalizedStringResource) {
             self.name = name
             self.title = title
+        }
+    }
+}
+
+/// The members of the core's `MeasurementSystem`. A member's wire tag is its index in `all`.
+struct MeasurementSystem: Hashable, Sendable {
+    let tag: Int
+    var name: String { facts.name }
+    private let facts: Facts
+
+    private init(tag: Int, name: String) {
+        self.tag = tag
+        facts = Facts(name: name)
+    }
+
+    static let us = MeasurementSystem(tag: 0, name: "us")
+    static let uk = MeasurementSystem(tag: 1, name: "uk")
+    static let metric = MeasurementSystem(tag: 2, name: "metric")
+
+    static let all: [MeasurementSystem] = [us, uk, metric]
+
+    static func named(_ name: String?) -> MeasurementSystem? {
+        all.first { $0.name == name }
+    }
+
+    static func == (lhs: MeasurementSystem, rhs: MeasurementSystem) -> Bool {
+        lhs.tag == rhs.tag
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(tag)
+    }
+
+    private final class Facts: Sendable {
+        let name: String
+
+        init(name: String) {
+            self.name = name
         }
     }
 }

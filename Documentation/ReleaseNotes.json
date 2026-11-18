@@ -1107,6 +1107,10 @@
     "command-bar-stick-of-butter": {
       "category": "improved",
       "message": "The Command Bar converts a US stick of butter, such as “how many tablespoons in a stick of butter” (8) and “1 stick of butter in grams” (113.4)."
+    },
+    "command-bar-measurement-system-contract": {
+      "category": "internal",
+      "message": "The core accepts the device's measurement system, held in memory, so a later change can read measurement words by it."
     }
   }
 }
