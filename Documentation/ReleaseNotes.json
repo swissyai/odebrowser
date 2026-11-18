@@ -1343,6 +1343,10 @@
     "start-page-command-bar-small-windows": {
       "category": "fixed",
       "message": "In a small window, the Start Page opens the Command Bar over the window, where answers read in full, instead of squeezing them into the page."
+    },
+    "start-page-draft-follows-small-window": {
+      "category": "fixed",
+      "message": "Text typed on the Start Page carries over to the Command Bar when the window becomes too small for the page's own, and the page no longer keeps a squeezed copy."
     }
   }
 }

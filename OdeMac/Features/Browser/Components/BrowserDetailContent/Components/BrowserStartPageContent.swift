@@ -25,12 +25,12 @@ struct BrowserStartPageContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Whether the page leaves its own palette room to read.
     @State private var fitsCommandBar = true
-    /// What the page's palette holds and whether it has the keyboard, kept
-    /// without redrawing the page on each keystroke, for handing both to the
-    /// palette over the window when the page shrinks.
+    /// What the page's palette holds, kept without redrawing the page on
+    /// each keystroke, for handing to the palette over the window when the
+    /// page shrinks.
     @State private var typing = Typing()
-    /// Counts the drafts handed over, each of which leaves the page's palette
-    /// empty again.
+    /// Counts the drafts the page has let go of, each of which leaves its
+    /// palette empty again.
     @State private var handoffs = 0
 
     var body: some View {
@@ -46,9 +46,8 @@ struct BrowserStartPageContent: View {
                 isCommandPaletteObscured: chrome.isCommandPalettePresented,
                 layout: .macOSPage,
                 focusRequest: isShown ? chrome.startPageFocusRequest : nil,
-                // Each palette the page makes starts empty; these only follow it.
+                // Each palette the page makes starts empty; this only follows it.
                 query: Binding(get: { "" }, set: { typing.draft = $0 }),
-                queryFocus: Binding(get: { false }, set: { typing.isFocused = $0 }),
                 promotion: tab.map { tab in
                     BrowserStartPagePromotion(
                         namespace: tabPromotionNamespace,
@@ -93,14 +92,16 @@ struct BrowserStartPageContent: View {
         return paletteWidth >= BrowserCommandPaletteMetrics.minimumReadableWidth && size.height >= columnHeight
     }
 
-    /// Records the page's room, and moves what was being typed on a page
-    /// that just became too small into the palette over the window.
+    /// Records the page's room. A page that just became too small keeps no
+    /// draft: the one the window shows moves it into the palette over the
+    /// window, unless that is already open, and its own palette empties.
     private func fitsCommandBarChanged(_ fits: Bool) {
         fitsCommandBar = fits
-        guard isShown else { return }
-        chrome.startPageCommandBarFits(fits)
-        guard !fits, typing.isFocused, !typing.draft.isEmpty else { return }
-        chrome.presentCommandPalette(continuing: typing.draft)
+        if isShown { chrome.startPageCommandBarFits(fits) }
+        guard !fits, !typing.draft.isEmpty else { return }
+        if isShown, !chrome.isCommandPalettePresented {
+            chrome.presentCommandPalette(continuing: typing.draft)
+        }
         typing = Typing()
         handoffs &+= 1
     }
@@ -108,7 +109,6 @@ struct BrowserStartPageContent: View {
     @MainActor
     private final class Typing {
         var draft = ""
-        var isFocused = false
     }
 
     private func openStartPageURL(
