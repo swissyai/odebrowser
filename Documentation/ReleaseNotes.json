@@ -1071,6 +1071,10 @@
     "command-bar-us-tons": {
       "category": "fixed",
       "message": "The Command Bar answers “how many pounds in a ton” with 2,000 pounds and says it used a US ton, and converts long tons and the 240 mL US legal cup."
+    },
+    "command-bar-years-and-months": {
+      "category": "improved",
+      "message": "The Command Bar converts years, months and fortnights, such as “how many weeks in a year”, and says it takes a year as 365 days."
     }
   }
 }

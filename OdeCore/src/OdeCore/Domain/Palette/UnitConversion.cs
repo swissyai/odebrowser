@@ -20,9 +20,11 @@ internal sealed partial class UnitConversion {
     /// names that `ChoiceAlternative` beside a unit of its kind, and
     /// `ChoiceQualifier` tells this reading apart where both are offered. A unit
     /// whose names are `Everyday` words, as "tons of tabs" uses them, names a
-    /// unit in prose only after a number.
+    /// unit in prose only after a number. `Assumption` says what an answer in
+    /// a unit of no single length, as a year, takes it to be.
     private sealed record Unit(string Kind, string[] Names, double Scale, double Offset, string One, string Many,
-        int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null, bool Everyday = false);
+        int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null, bool Everyday = false,
+        string? Assumption = null);
 
     private sealed record SourceUnit(Unit Unit, int Start, int Length);
 
@@ -110,6 +112,12 @@ internal sealed partial class UnitConversion {
         new("duration", ["h", "hr", "hrs", "hour", "hours"], 3600, 0, "hour", "hours", ChoiceOrder: 2),
         new("duration", ["d", "day", "days"], 86_400, 0, "day", "days", ChoiceOrder: 3),
         new("duration", ["wk", "wks", "week", "weeks"], 604_800, 0, "week", "weeks", ChoiceOrder: 4),
+        new("duration", ["fortnight", "fortnights"], 1_209_600, 0, "fortnight", "fortnights"),
+        // A year is 365 days, as Apple's Calculator and Google take it, and a month a twelfth of one.
+        new("duration", ["mo", "mos", "month", "months"], 2_628_000, 0, "month", "months", Everyday: true,
+            Assumption: "A month is 1/12 of a 365-day year"),
+        new("duration", ["yr", "yrs", "year", "years"], 31_536_000, 0, "year", "years", Everyday: true,
+            Assumption: "A year is 365 days"),
     ];
 
     // One longest-first catalog matcher owns complete unit spans, including qualified aliases.
@@ -137,6 +145,10 @@ internal sealed partial class UnitConversion {
 
     /// The answer with its unit, such as "3.107 miles".
     public string Answered => $"{Answer} {Named(to, Value)}{(qualifier is null ? "" : $" ({qualifier})")}";
+
+    /// What was asked as the card shows it, with the length the answer takes
+    /// a unit of no single length to be, such as "1 year = · A year is 365 days".
+    public string Subtitle => (from.Assumption ?? to.Assumption) is { } assumption ? $"{Asked} = · {assumption}" : $"{Asked} =";
 
     private readonly Unit from;
     private readonly Unit to;
@@ -275,7 +287,7 @@ internal sealed partial class UnitConversion {
         if (amount is null) return null;
         var conversion = new UnitConversion(amount.Value, from, to);
         return double.IsFinite(conversion.Value)
-            ? PaletteInterpretation.Card(PaletteCardKind.Conversion, conversion.Answered, $"{conversion.Asked} =", conversion.Answer) : null;
+            ? PaletteInterpretation.Card(PaletteCardKind.Conversion, conversion.Answered, conversion.Subtitle, conversion.Answer) : null;
     }
 
     /// A model may use a catalog alias, but that exact unit must also be present in the source.

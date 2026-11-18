@@ -95,7 +95,7 @@ public sealed partial class Palette {
     }
 
     private static PaletteRow ConversionRow(UnitConversion conversion) =>
-        Row(new(PaletteCardKind.Conversion, conversion.Answered, $"{conversion.Asked} =", Body: null, conversion.Answer,
+        Row(new(PaletteCardKind.Conversion, conversion.Answered, conversion.Subtitle, Body: null, conversion.Answer,
             Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null, LicenseAddress: null));
 
     /// Where the platform may look `query` up for an encyclopedia card, or
