@@ -215,6 +215,45 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
         XCTAssertEqual(BrowserCommandPaletteAnswerControl.offered(for: card, in: help), [.doIt, .readMore])
     }
 
+    func testAHelpAnswerBelowTheSearchStaysOneRowUntilTheKeyboardReachesIt() async throws {
+        let browser = BrowserStore(seed: .preview)
+        func model(asking query: String) async -> BrowserCommandPaletteModel {
+            let model = BrowserCommandPaletteModel(
+                browser: browser, space: browser.shownSpace, selectedTabID: browser.shownTab?.id,
+                initialQuery: "", commands: nil,
+                lookups: BrowserCommandPaletteLookups(
+                    suggestionDebounce: .zero, fetchSuggestions: { _ in [] },
+                    lookUpDefinition: { _ in nil }, fetchWebSummary: { _ in nil }),
+                isSourceAvailable: { _ in true }, selectTab: { _, _ in false },
+                openURL: { _, _, _ in false }, dismiss: {})
+            // As the real field types, which lets an answer lead.
+            model.updateCompletionEditing(
+                text: query, selection: NSRange(location: query.utf16.count, length: 0), isComposing: false)
+            await model.waitForPendingResults()
+            return model
+        }
+
+        let below = await model(asking: "how do i do split view?")
+        defer { below.stop() }
+        XCTAssertEqual(below.items.first?.row.kind, .search)
+        let help = try XCTUnwrap(below.items.first { $0.row.answer != nil })
+        XCTAssertFalse(below.expandsAnswer(help))
+        below.selectResult(at: help.index, expandsAnswer: false)
+        XCTAssertFalse(below.expandsAnswer(help), "Hover alone does not open the answer")
+        below.selectResult(at: 0)
+        while below.selectedResultIndex != help.index { below.moveSelection(by: 1) }
+        XCTAssertTrue(below.expandsAnswer(help))
+        below.moveSelection(by: -help.index)
+        XCTAssertEqual(below.selectedResultIndex, 0)
+        XCTAssertFalse(below.expandsAnswer(help))
+
+        let leading = await model(asking: "incognito")
+        defer { leading.stop() }
+        let lead = try XCTUnwrap(leading.items.first)
+        XCTAssertNotNil(lead.row.answer)
+        XCTAssertTrue(leading.expandsAnswer(lead))
+    }
+
     func testStaleAnswerItemCannotDispatchAfterEditing() async throws {
         var dispatches = 0
         let registry = BrowserCommandPaletteCommandRegistry(

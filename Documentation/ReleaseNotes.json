@@ -1335,6 +1335,10 @@
     "private-answer-test-unit-abbreviated-again": {
       "category": "internal",
       "message": "A Command Bar test checks an abbreviated conversion again."
+    },
+    "command-bar-help-below-search-one-row": {
+      "category": "improved",
+      "message": "A help answer below the search shows as one row until you move to it, so the search stays the clear first choice."
     }
   }
 }

@@ -543,13 +543,15 @@ final class BrowserCommandPaletteModel {
         return BrowserCommandPaletteAnswerControl.offered(for: card, in: self).first ?? .readMore
     }
 
-    /// Keyboard or explicit selection expands an answer; otherwise the first
-    /// answer stays expanded while hover changes Return's target.
+    /// Keyboard or explicit selection expands an answer; otherwise an answer
+    /// the palette leads with stays expanded while hover changes Return's
+    /// target. One below the search shows as a single row until the person
+    /// moves to it, so the search keeps the eye as it keeps Return.
     func expandsAnswer(_ item: BrowserCommandPaletteItem) -> Bool {
         guard let card = item.row.answer, !isDirectFeedbackAction(card) else { return false }
         let expanded =
             items.first { $0.id == expandedAnswerID && $0.row.answer != nil }
-            ?? items.first { $0.row.answer != nil }
+            ?? items.first.flatMap { $0.row.answer != nil ? $0 : nil }
         return expanded?.id == item.id
     }
 
