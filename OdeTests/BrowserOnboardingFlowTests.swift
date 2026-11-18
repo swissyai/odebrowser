@@ -41,6 +41,29 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         XCTAssertTrue(makeFlow(sourceDiscovery: discovery, reader: reader, entryPoint: .rerun).offersCurrentLayout)
     }
 
+    func testAWelcomeInABuildWithoutICloudNeverWaitsOnIt() throws {
+        let flow = makeFlow(
+            sourceDiscovery: StubSourceDiscovery(sources: []), reader: SequencedImportReader(results: []),
+            entryPoint: .firstRun)
+        flow.start()
+        let state = try XCTUnwrap(flow.state)
+        let waited = BrowserOnboardingCloudWait.Stage(waited: .seconds(5))
+        XCTAssertEqual(
+            BrowserOnboardingWelcomeAction(flow: state, cloudPhase: .checking, wait: waited), .stillChecking,
+            "A build that can reach iCloud waits while it checks")
+
+        for phase in [CloudSyncPhase.checking, .failed, .disabled] {
+            XCTAssertEqual(
+                BrowserOnboardingWelcomeAction(flow: state, cloudPhase: phase, wait: waited, checksCloud: false),
+                .setup, phase.name)
+        }
+        let opening = BrowserOnboardingWelcomeAction(
+            flow: nil, cloudPhase: .checking, wait: .waiting, checksCloud: false)
+        XCTAssertTrue(opening.waits)
+        XCTAssertFalse(opening.waitsOnCloud, "Nothing says iCloud is being checked")
+        XCTAssertFalse(opening.offersSetupWithoutCloud)
+    }
+
     func testContinuingWithoutImportingPreservesLookAndLayoutWithoutApplyingASelectedOrReviewedImport() async throws {
         let defaults = BrowserChromeAppearancePreference.defaults
         let keys = [

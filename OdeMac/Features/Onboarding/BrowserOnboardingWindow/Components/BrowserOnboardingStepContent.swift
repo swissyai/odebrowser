@@ -30,7 +30,7 @@ struct BrowserOnboardingStepContent: View, BrowserOnboardingPages {
         BrowserOnboardingWelcomePage(
             action: BrowserOnboardingWelcomeAction(
                 flow: flow.state, cloudPhase: cloudSync.phase, wait: cloudWait.stage,
-                forcesSetup: progress.forcesSetup),
+                forcesSetup: progress.forcesSetup, checksCloud: cloudSync.checksCloud),
             continueSetup: continueSetup,
             setUpWithoutCloud: {
                 cloudWait.setUpWithoutCloud()

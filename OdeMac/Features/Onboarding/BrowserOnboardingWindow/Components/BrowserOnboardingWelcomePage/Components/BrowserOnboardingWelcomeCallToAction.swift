@@ -13,7 +13,7 @@ struct BrowserOnboardingWelcomeCallToAction: View {
         VStack(spacing: 12) {
             Button(action: perform) {
                 HStack(spacing: 10) {
-                    if action.waitsOnCloud {
+                    if action.waits {
                         ProgressView().controlSize(.small)
                     }
                     Text(action.opensOde ? "Open Ode" : "Continue")
@@ -24,7 +24,7 @@ struct BrowserOnboardingWelcomeCallToAction: View {
             .buttonStyle(.odePrimary)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
-            .disabled(action.waitsOnCloud)
+            .disabled(action.waits)
             .accessibilityLabel(
                 action.opensOde ? Text("Open Ode") : Text("Continue")
             )

@@ -16,3 +16,12 @@ extension CloudKitBrowserCloudSyncRemoteService {
         return containerEntitlement(value, contains: containerIdentifier)
     }
 }
+
+extension BrowserCloudSyncController {
+    /// Whether this build may open its iCloud container at all. One signed
+    /// without the entitlement never can, so setup does not wait on iCloud.
+    var checksCloud: Bool {
+        guard let containerIdentifier else { return false }
+        return CloudKitBrowserCloudSyncRemoteService.currentProcessContainsContainer(containerIdentifier)
+    }
+}

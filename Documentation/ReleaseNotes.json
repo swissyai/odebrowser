@@ -1159,6 +1159,10 @@
     "symbols-restricted-meaning": {
       "category": "fixed",
       "message": "Icons that stand for Apple products are no longer used for other things, and the icon picker no longer suggests them."
+    },
+    "welcome-skips-unreachable-icloud": {
+      "category": "fixed",
+      "message": "The welcome no longer waits on an iCloud check that this build of Ode cannot make."
     }
   }
 }

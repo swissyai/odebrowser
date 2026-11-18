@@ -57,7 +57,7 @@ struct BrowserOnboardingWelcomePage: View {
     // MARK: - Actions - Navigation
 
     private func performAction() {
-        guard !action.waitsOnCloud else { return }
+        guard !action.waits else { return }
         if action.opensOde {
             openOde()
         } else {
