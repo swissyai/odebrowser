@@ -1131,6 +1131,10 @@
     "cast-solid-in-dark": {
       "category": "improved",
       "message": "In dark appearance the welcome and tour figures use the solid blue drawings."
+    },
+    "welcome-cast-larger": {
+      "category": "improved",
+      "message": "The welcome page shows its figures larger, in the middle of the space below the button."
     }
   }
 }

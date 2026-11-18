@@ -16,8 +16,11 @@ struct BrowserOnboardingStage<Content: View>: View {
             BrowserOnboardingBackdrop(branding: branding)
             VStack(spacing: 0) {
                 BrowserOnboardingStageHeader()
+                // A page's footer stays within reach on a tall window. The
+                // welcome page has none, and centres its cast in all the room
+                // below its button.
                 content
-                    .frame(maxWidth: 1120, maxHeight: 820)
+                    .frame(maxWidth: 1120, maxHeight: step == .welcome ? .infinity : 820)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }

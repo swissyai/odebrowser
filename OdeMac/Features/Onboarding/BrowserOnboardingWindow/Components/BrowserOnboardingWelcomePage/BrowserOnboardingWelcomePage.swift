@@ -1,8 +1,14 @@
 import SwiftUI
 
 /// A compact welcome with what Ode is, Ode's cast and the next action close
-/// at hand. Its headline sits where every setup page's does.
+/// at hand. Its headline sits where every setup page's does, and the cast
+/// takes the middle of the room below the button.
 struct BrowserOnboardingWelcomePage: View {
+    // MARK: - Static Variables
+
+    /// The cast's widest, which a short window narrows to fit.
+    static let castWidth: CGFloat = 512
+
     // MARK: - Variables
 
     let action: BrowserOnboardingWelcomeAction
@@ -13,18 +19,19 @@ struct BrowserOnboardingWelcomePage: View {
     // MARK: - Actions - Presentation
 
     var body: some View {
-        ScrollView {
-            column
+        VStack(spacing: 0) {
+            introduction
                 .frame(maxWidth: 640)
-                .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
                 .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
-                .padding(.bottom, BrowserOnboardingStageMetrics.inset)
-                .frame(maxWidth: .infinity)
+            BrowserOnboardingWelcomeIllustration()
+                .frame(maxWidth: Self.castWidth)
+                .padding(.vertical, OdeSpacing.section)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
     }
 
-    private var column: some View {
+    private var introduction: some View {
         VStack(spacing: 0) {
             BrowserOnboardingHeadline("Welcome to Ode")
                 .multilineTextAlignment(.center)
@@ -44,9 +51,6 @@ struct BrowserOnboardingWelcomePage: View {
                 setUpWithoutCloud: setUpWithoutCloud
             )
             .padding(.top, OdeSpacing.section)
-            BrowserOnboardingWelcomeIllustration()
-                .frame(maxWidth: 320)
-                .padding(.top, OdeSpacing.section)
         }
     }
 
