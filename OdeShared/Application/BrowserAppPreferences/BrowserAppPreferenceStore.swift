@@ -71,6 +71,13 @@ final class BrowserAppPreferenceStore {
         set { set { $0.splitFocusFollowsMouse = newValue } }
     }
 
+    /// Whether history remembers what pages played, for the Command Bar to
+    /// go back to. Turning it off forgets what was kept.
+    var remembersMedia: Bool {
+        get { preferences.remembersMedia }
+        set { set { $0.remembersMedia = newValue } }
+    }
+
     /// Whether a tab a page opens nests under the tab of that page.
     var nestsTabsOpenedFromPages: Bool {
         get { preferences.nestsTabsOpenedFromPages }

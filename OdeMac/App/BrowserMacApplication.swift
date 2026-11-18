@@ -51,6 +51,8 @@ final class BrowserMacApplication {
     /// The media every page plays or paused, which the sidebar's player and
     /// Back to Playing Tab follow.
     let mediaSessions: BrowserMediaSessionStore
+    /// Tells the core what pages played for long enough to go back to.
+    let playbackMemory: BrowserMediaPlaybackMemory
     /// Which of Getting Started's everyday moves the person has made.
     let gettingStartedMoves: BrowserGettingStartedMoves
     let systemNowPlaying: BrowserSystemNowPlayingCoordinator?
@@ -191,6 +193,17 @@ final class BrowserMacApplication {
         // boundary as Ode's browser-session and sync owners.
         let tabStateArchive = BrowserTabStateArchive.forLaunch(launchEnvironment)
         let mediaSessions = BrowserMediaSessionStore()
+        // History remembers what the persistent session's pages played, which
+        // the Command Bar offers to continue; a private window's, nothing.
+        let playbackMemory = BrowserMediaPlaybackMemory(
+            workspace: { [weak browser, weak privateBrowser] owner in
+                guard let browser, browser.spaceModel(owner.spaceID) != nil,
+                    privateBrowser?.spaceModel(owner.spaceID) == nil
+                else { return nil }
+                return browser.family.workspaceID
+            },
+            remember: { core.send($0, orLog: .history) })
+        playbackMemory.start(following: mediaSessions)
         // A harness launch never takes the person's media keys or Now Playing.
         let systemNowPlaying =
             presentsInstalledApplicationUI && !BrowserMacHarness.isRunning
@@ -340,6 +353,7 @@ final class BrowserMacApplication {
             return await downloadDialogs.approveDownload(asked, spaceName: spaceName, dismissal: dismissal)
         }
         self.mediaSessions = mediaSessions
+        self.playbackMemory = playbackMemory
         self.systemNowPlaying = systemNowPlaying
         self.startupBehavior = startupBehavior
         safeMode = launch.safeMode

@@ -30,6 +30,9 @@ struct BrowserMediaSessionPageEvent: Equatable, Sendable {
     let availableActions: Set<MediaSessionAction>
     /// Where playback stands, when the page says.
     var position: BrowserMediaSessionPosition? = nil
+    /// Whether the playing element is a video, where the page plays one; nil
+    /// for a session no element plays, or an engine that does not say.
+    var isVideo: Bool? = nil
 }
 
 /// Where a session's playback stands: how far in, how long it is, and how
@@ -120,7 +123,8 @@ enum BrowserMediaSessionPageEventDecoder {
             isAudible: body["audible"] as? Bool == true,
             isMuted: body["muted"] as? Bool == true,
             availableActions: actions,
-            position: BrowserMediaSessionPosition.decode(body["position"], at: date)
+            position: BrowserMediaSessionPosition.decode(body["position"], at: date),
+            isVideo: (body["kind"] as? String).flatMap { ["video": true, "audio": false][$0] }
         )
     }
 
@@ -499,7 +503,9 @@ extension BrowserMediaSessionStore: BrowserMediaSessionDispositionPerformer {
             isMuted: event.isMuted,
             availableActions: event.availableActions,
             orderingOrdinal: ordinal,
-            position: event.position
+            position: event.position,
+            location: event.location,
+            isVideo: event.isVideo
         )
         publishIfChanged()
     }

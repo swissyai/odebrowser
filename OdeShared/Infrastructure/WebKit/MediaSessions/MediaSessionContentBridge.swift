@@ -352,6 +352,8 @@ enum BrowserMediaSessionContentBridge {
                 muted: players.length > 0 && players.every(element => element.muted),
                 actions: Array.from(actions),
                 position: position(players),
+                kind: players.length === 0 ? null
+                  : ((players.find(element => !element.paused) ?? players[0]) instanceof HTMLVideoElement ? "video" : "audio"),
                 ...extra
               });
             } catch (_) {}

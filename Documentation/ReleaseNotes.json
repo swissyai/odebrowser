@@ -1411,6 +1411,10 @@
     "command-bar-continue-media": {
       "category": "new",
       "message": "Type “continue watching”, “resume my podcast” or “continue” and a show’s name in the Command Bar to go back to what a page was playing, with how far in you were."
+    },
+    "remember-what-was-playing": {
+      "category": "new",
+      "message": "Ode remembers what a page played for 30 seconds or more, with your history on this Mac. Turn off Remember what was playing in a Space’s Privacy settings to stop it and remove what was kept."
     }
   }
 }

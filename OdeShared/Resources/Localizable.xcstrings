@@ -7577,6 +7577,9 @@
         }
       }
     },
+    "History keeps what each page played and where you stopped, in every Space, on this Mac only; turning this off deletes it." : {
+
+    },
     "Hold Shift as you open a link to do the opposite." : {
 
     },
@@ -13269,6 +13272,9 @@
           }
         }
       }
+    },
+    "Remember what was playing" : {
+
     },
     "Remind me tomorrow" : {
       "localizations" : {

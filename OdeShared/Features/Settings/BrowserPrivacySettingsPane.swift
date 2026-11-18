@@ -40,6 +40,10 @@ struct BrowserPrivacySettingsPane: View {
                     )
                 }
 
+                if !browser.isPrivateBrowsing {
+                    BrowserMediaMemorySettingsSection()
+                }
+
                 if browser.core.state.offers(.permissions) {
                     BrowserSavedSitePermissionSection(
                         records: records,

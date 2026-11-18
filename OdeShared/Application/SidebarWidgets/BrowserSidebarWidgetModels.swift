@@ -116,6 +116,11 @@ struct BrowserMediaSessionSnapshot: Equatable, Identifiable, Sendable {
     let orderingOrdinal: UInt64
     /// Where playback stands, when the page says; nil hides the progress.
     var position: BrowserMediaSessionPosition? = nil
+    /// The page's address as it last reported, which history remembers what
+    /// played with.
+    var location: String? = nil
+    /// Whether a video plays, where the page says.
+    var isVideo: Bool? = nil
 
     /// The tab's name, or, with none, what the session calls itself.
     var ownerDisplayTitle: String {
