@@ -1099,6 +1099,10 @@
     "setup-lines-wrap": {
       "category": "fixed",
       "message": "The welcome line reads on one line, and the Arc keys line after an import wraps instead of being cut off."
+    },
+    "harness-finish-tour": {
+      "category": "internal",
+      "message": "The test harness can leave the tour as Browse or Skip tour do."
     }
   }
 }

@@ -42,6 +42,16 @@
             return ["step": tour.step.rawValue]
         }
 
+        /// Leaves the tour as Browse does with `completed`, or as Skip tour does
+        /// without it; an offscreen window never receives Escape.
+        func finishTour(_ arguments: [String: Any]) throws -> [String: Any] {
+            guard let tour = try context().chrome.gettingStartedTour, tour.isRunning else {
+                throw Failure(description: "No tour is running")
+            }
+            tour.finishBrowsing(completed: arguments["completed"] as? Bool ?? false)
+            return ["running": tour.isRunning]
+        }
+
         /// Draws the everyday moves as Getting Started shows them, on `move`,
         /// in a window titled "Everyday Moves" that `snapshotWindow` can draw;
         /// a guide inside a tab sits in a scroll view the snapshot can't reach.
