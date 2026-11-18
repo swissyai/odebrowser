@@ -3,6 +3,16 @@
     {
       "filename" : "beret.png",
       "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "filename" : "beret-solid.png",
+      "idiom" : "universal"
     }
   ],
   "info" : {

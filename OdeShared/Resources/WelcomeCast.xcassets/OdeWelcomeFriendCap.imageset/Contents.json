@@ -3,6 +3,16 @@
     {
       "filename" : "friend-cap.png",
       "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "filename" : "friend-cap-solid.png",
+      "idiom" : "universal"
     }
   ],
   "info" : {
