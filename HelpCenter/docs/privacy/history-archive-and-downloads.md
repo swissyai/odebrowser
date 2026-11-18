@@ -49,7 +49,7 @@ Shortcut: **Command-Y**
 
 This clears the current Space only. Other Spaces keep their history.
 
-### Go back to what you were watching or listening to {#continue-watching}
+### Pick up what you were watching or listening to {#continue-watching}
 
 1. Open the Command Bar and type continue watching, continue listening, or continue and the show's name.
 2. Press Return to switch to its tab, or to open the page again if you closed it.

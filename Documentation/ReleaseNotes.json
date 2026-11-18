@@ -1431,6 +1431,10 @@
     "command-bar-media-plainly-named": {
       "category": "internal",
       "message": "Going back to what played leads only when the text plainly names it: text with an address in it never asks, a site matches only its address, a weaker match shows under the search, and each row names the domain it is on."
+    },
+    "help-continue-media-apart-from-tabs": {
+      "category": "internal",
+      "message": "The help answer on picking up what played no longer draws “where did my closed tabs go” away from Archive."
     }
   }
 }

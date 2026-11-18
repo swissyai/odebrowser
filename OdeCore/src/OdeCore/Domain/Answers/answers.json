@@ -6233,11 +6233,11 @@
       "status": "live",
       "kind": "task",
       "topic": "history",
-      "title": "Go back to what you were watching or listening to",
+      "title": "Pick up what you were watching or listening to",
       "questions": [
         "where did i stop watching",
-        "go back to the show i was watching",
-        "go back to my podcast",
+        "pick up the show i was watching",
+        "pick up my podcast where i left off",
         "remember what was playing"
       ],
       "aliases": [

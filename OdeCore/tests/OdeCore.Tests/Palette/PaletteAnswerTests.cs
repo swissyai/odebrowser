@@ -40,6 +40,7 @@ public sealed partial class BrowserContractsTests {
     [InlineData("sleep", "unload-tab")]
     [InlineData("how much sleep do i need", "sleeping-tabs")]
     [InlineData("how do i do split view?", "split-view-create")]
+    [InlineData("where did my closed tabs go", "show-archive")]
     public void AnAnswerThatDoesNotLeadShowsBelowTheSearch(string text, string card) {
         var (session, space) = PaletteSession([]);
         using var device = new TestDevice(session);
