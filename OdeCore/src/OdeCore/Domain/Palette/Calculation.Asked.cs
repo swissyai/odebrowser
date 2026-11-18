@@ -34,7 +34,7 @@ public sealed partial class Calculation {
         string shown = expression.TrimEnd('?').TrimEnd();
         string text = Thousands().Replace(shown, "");
         return Added(text, shown) ?? Tip(text, shown) ?? Share(text, shown) ?? Whole(text, shown) ?? Change(text, shown)
-            ?? Adjusted(text, shown);
+            ?? Adjusted(text, shown) ?? Measures(text, shown) ?? Fraction(text, shown);
     }
 
     private static Calculation? Added(string text, string shown) {
@@ -90,6 +90,33 @@ public sealed partial class Calculation {
         return Result(shown, amount * (1 + (less ? -rate : rate) / 100));
     }
 
+    /// "750 m as % of 3 km": a share of two measurements of one kind.
+    private static Calculation? Measures(string text, string shown) {
+        var match = AsShareOf().Match(text);
+        if (!match.Success || UnitConversion.Measured(match.Groups["part"].Value) is not { } part
+            || UnitConversion.Measured(match.Groups["whole"].Value) is not { } whole || part.Kind != whole.Kind || whole.Base == 0) return null;
+        return Result(shown, part.Base / whole.Base * 100, percentage: true);
+    }
+
+    /// "1.75 as fraction": a decimal written exactly as a reduced fraction,
+    /// and as a whole number with one when it is larger than one.
+    private static Calculation? Fraction(string text, string shown) {
+        var match = AsFraction().Match(text);
+        if (!match.Success || Plain(match.Groups["number"].Value) is not { } value) return null;
+        string digits = match.Groups["decimals"].Value;
+        long denominator = (long)Math.Pow(10, digits.Length);
+        long numerator = (long)Math.Round(Math.Abs(value) * denominator);
+        long divisor = Divisor(numerator, denominator);
+        (numerator, denominator) = (numerator / divisor, denominator / divisor);
+        string sign = value < 0 ? "-" : "";
+        string exact = denominator == 1 ? $"{sign}{numerator}" : $"{sign}{numerator}/{denominator}";
+        string? mixed = denominator > 1 && numerator > denominator
+            ? $"{sign}{numerator / denominator} {numerator % denominator}/{denominator}" : null;
+        return new Calculation(shown) { Value = value == 0 ? 0 : value, Line = mixed is null ? exact : $"{exact} = {mixed}", Exact = exact };
+    }
+
+    private static long Divisor(long first, long second) => second == 0 ? first : Divisor(second, first % second);
+
     private static Calculation? Result(string shown, double value, string? line = null, bool percentage = false) =>
         double.IsFinite(value) ? new Calculation(shown) { Value = value == 0 ? 0 : value, Line = line, IsPercentage = percentage } : null;
 
@@ -124,6 +151,14 @@ public sealed partial class Calculation {
     [GeneratedRegex(@"^(?<rate>\d+(?:\.\d+)?)\s*(?:%|percent)\s+(?<kind>increase|decrease|more|less)\s+(?:on|from|of|than)\s+(?<amount>-?\d+(?:\.\d+)?)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AdjustedBy();
+
+    [GeneratedRegex(@"^(?<part>.+?)\s+(?:as\s+(?:a\s+)?(?:%|percent(?:age)?)\s+of|is\s+what\s+(?:%|percent(?:age)?)\s+of)\s+(?<whole>.+)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsShareOf();
+
+    [GeneratedRegex(@"^(?<number>-?\d{1,9}(?:\.(?<decimals>\d{1,9}))?)\s+(?:as|in|to)\s+(?:a\s+)?fraction$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AsFraction();
 
     /// `expression` with its spelled operations written as the calculator's
     /// symbols and worked out, shown as typed; null when nothing was spelled

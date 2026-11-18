@@ -478,6 +478,14 @@ internal sealed partial class UnitConversion {
         return match.Success && ReadAmount(match.Groups["amount"].Value) is not null && Find(match.Groups["unit"].Value) is not null;
     }
 
+    /// A bare measurement, as "750 m", in its kind's base unit, with its kind;
+    /// null for anything else or a scale with an offset, as a temperature.
+    internal static (double Base, string Kind)? Measured(string source) {
+        var match = BareMeasurement().Match(source.Trim().ToLowerInvariant());
+        return match.Success && ReadAmount(match.Groups["amount"].Value) is { } amount && Find(match.Groups["unit"].Value) is { Offset: 0 } unit
+            ? (amount * unit.Scale, unit.Kind) : null;
+    }
+
     [GeneratedRegex(@"^(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*(?<unit>[a-z°²0-9 ]+)$", RegexOptions.CultureInvariant)]
     private static partial Regex BareMeasurement();
 

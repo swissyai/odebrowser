@@ -76,6 +76,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("percent change from 100 to 80", "-20%", "-20%")]
     [InlineData("percent decrease from 100 to 80", "20%", "20%")]
     [InlineData("15% decrease from 813", "691.05", "691.05")]
+    [InlineData("750 m as % of 3 km", "25%", "25%")]
+    [InlineData("1.75 as fraction", "7/4 = 1 3/4", "7/4")]
+    [InlineData("0.125 as a fraction", "1/8", "1/8")]
     public void PercentagesReadTheWayCalculatorsReadThem(string typed, string title, string value) {
         var (session, space) = PaletteSession([]);
         using var device = new TestDevice(session);
@@ -242,6 +245,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("80 + 15% tax")]
     [InlineData("percentage change from 0 to 5")]
     [InlineData("20 is what percent")]
+    [InlineData("5 km as % of 3 kg")]
+    [InlineData("70 f as % of 100 f")]
+    [InlineData("fractions as decimals")]
     [InlineData("what is a pound worth in ounces")]
     [InlineData("5 km")]
     [InlineData("iphone 15 to 16")]

@@ -1115,6 +1115,10 @@
     "command-bar-measurement-system-readings": {
       "category": "improved",
       "message": "On a Mac set to UK or metric measurements, Command Bar conversions read cups, spoons, pints, gallons and tons that way, name the measure used, and show the US reading next."
+    },
+    "command-bar-measure-shares-and-fractions": {
+      "category": "improved",
+      "message": "The Command Bar answers a share of two measurements, such as “750 m as % of 3 km”, and writes a decimal as a fraction, such as “1.75 as fraction”."
     }
   }
 }

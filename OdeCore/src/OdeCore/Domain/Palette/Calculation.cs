@@ -32,7 +32,7 @@ public sealed partial class Calculation {
 
     /// The answer as the palette copies it: up to twelve significant digits,
     /// without trailing zeros, and a percent sign when it is a percentage.
-    public string Answer => Value.ToString("G12", CultureInfo.InvariantCulture) + (IsPercentage ? "%" : "");
+    public string Answer => Exact ?? Value.ToString("G12", CultureInfo.InvariantCulture) + (IsPercentage ? "%" : "");
 
     /// The answer as the card shows it: the answer, or a fuller line, such as
     /// a tip with the total it makes.
@@ -42,6 +42,9 @@ public sealed partial class Calculation {
     private bool IsPercentage { get; init; }
 
     private string? Line { get; init; }
+
+    /// The answer written exactly, as a fraction such as "7/4".
+    private string? Exact { get; init; }
 
     private readonly string text;
     private int position;
