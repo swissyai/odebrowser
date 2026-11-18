@@ -47,7 +47,9 @@ struct BrowserOnboardingMakePage: View {
                     }
                 }
                 .frame(maxWidth: 960, alignment: .leading)
-                .padding(BrowserOnboardingStageMetrics.inset)
+                .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
+                .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+                .padding(.bottom, BrowserOnboardingStageMetrics.inset)
                 .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)

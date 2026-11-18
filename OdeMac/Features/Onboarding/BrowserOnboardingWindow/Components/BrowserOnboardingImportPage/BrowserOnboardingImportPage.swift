@@ -25,7 +25,12 @@ struct BrowserOnboardingImportPage: View {
     var body: some View {
         VStack(spacing: 0) {
             BrowserOnboardingHeadline("Bring your tabs")
-                .padding(.top, 22)
+                .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+            BrowserOnboardingBodyText(
+                "Choose where your tabs live now. You'll see everything before anything is brought over."
+            )
+            .padding(.top, OdeSpacing.medium)
+            .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
             // Keep the choices below the headline; only the area before the
             // footer grows, and a long list can still scroll.
             ScrollView { choices }

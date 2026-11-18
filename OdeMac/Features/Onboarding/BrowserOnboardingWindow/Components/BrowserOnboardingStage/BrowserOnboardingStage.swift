@@ -63,6 +63,11 @@ enum BrowserOnboardingStageMetrics {
     static func pageInset(for width: CGFloat) -> CGFloat {
         width >= wideStageWidth ? pageInset : inset
     }
-    /// How far a page's headline sits under the header.
+    /// The size of a page's headline.
     static let headlineSize: CGFloat = 46
+    /// How far every page's headline sits under the header, so it stays put
+    /// from page to page.
+    static let headlineTop: CGFloat = 22
+    /// The least room setup's pages lay out in, which the setup window keeps.
+    static let minimumSize = CGSize(width: 980, height: 660)
 }

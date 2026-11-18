@@ -1047,6 +1047,10 @@
     "capsule-button-ends": {
       "category": "internal",
       "message": "Draw capsule buttons with circular ends."
+    },
+    "setup-welcome-story": {
+      "category": "improved",
+      "message": "Setup opens by saying what Ode is, and every setup page keeps its headline in the same place."
     }
   }
 }

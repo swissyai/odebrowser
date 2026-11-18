@@ -64,7 +64,10 @@ struct BrowserOnboardingWindowContent: View {
                     .frame(height: BrowserOnboardingStageMetrics.headerHeight)
             }
         }
-        .frame(minWidth: 820, minHeight: 620)
+        .frame(
+            minWidth: BrowserOnboardingStageMetrics.minimumSize.width,
+            minHeight: BrowserOnboardingStageMetrics.minimumSize.height
+        )
         .tint(OdeBrandTheme.accent)
         .environment(\.odeUsesPointingHandControls, true)
         .background(BrowserOnboardingWindowConfigurator())

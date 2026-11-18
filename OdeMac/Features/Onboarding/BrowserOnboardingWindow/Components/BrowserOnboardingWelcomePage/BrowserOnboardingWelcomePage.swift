@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A compact welcome with Ode's cast and the next action close at hand.
+/// A compact welcome with what Ode is, Ode's cast and the next action close
+/// at hand. Its headline sits where every setup page's does.
 struct BrowserOnboardingWelcomePage: View {
     // MARK: - Variables
 
@@ -12,31 +13,40 @@ struct BrowserOnboardingWelcomePage: View {
     // MARK: - Actions - Presentation
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                column
-                    .frame(maxWidth: 440)
-                    .padding(BrowserOnboardingStageMetrics.inset)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: geometry.size.height)
-            }
+        ScrollView {
+            column
+                .frame(maxWidth: 520)
+                .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
+                .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+                .padding(.bottom, BrowserOnboardingStageMetrics.inset)
+                .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var column: some View {
-        VStack(spacing: OdeSpacing.extraExtraLarge) {
-            Text("Welcome to Ode")
-                .font(OdeTypography.display(40))
-                .foregroundStyle(OdeBrandTheme.textDisplay)
+        VStack(spacing: 0) {
+            BrowserOnboardingHeadline("Welcome to Ode")
                 .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
+            BrowserOnboardingBodyText(
+                "A Mac browser with one Command Bar for everything and tabs that stay in order."
+            )
+            .padding(.top, OdeSpacing.medium)
+            Text("No account · No AI unless you turn it on · Free and open source")
+                .font(OdeTypography.sans(13, weight: .medium))
+                .foregroundStyle(OdeBrandTheme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, OdeSpacing.small)
             BrowserOnboardingWelcomeCallToAction(
                 action: action,
                 perform: performAction,
                 setUpWithoutCloud: setUpWithoutCloud
             )
+            .padding(.top, OdeSpacing.section)
             BrowserOnboardingWelcomeIllustration()
                 .frame(maxWidth: 320)
+                .padding(.top, OdeSpacing.section)
         }
     }
 

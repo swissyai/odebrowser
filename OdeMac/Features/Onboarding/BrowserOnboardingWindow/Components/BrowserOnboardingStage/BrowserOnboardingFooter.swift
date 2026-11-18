@@ -51,6 +51,23 @@ struct BrowserOnboardingHeadline: View {
     }
 }
 
+/// The line under a page's headline: what the page is for.
+struct BrowserOnboardingBodyText: View {
+    let text: LocalizedStringKey
+
+    init(_ text: LocalizedStringKey) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(OdeTypography.sans(16))
+            .foregroundStyle(OdeBrandTheme.textSecondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// The primary button that carries a page forward, with its arrow.
 struct BrowserOnboardingContinueButton: View {
     let title: Text

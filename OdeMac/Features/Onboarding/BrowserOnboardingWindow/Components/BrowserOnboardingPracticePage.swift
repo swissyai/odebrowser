@@ -16,7 +16,9 @@ struct BrowserOnboardingPracticePage: View {
             ScrollView {
                 BrowserOnboardingTabLesson(branding: branding)
                     .frame(maxWidth: 660)
-                    .padding(BrowserOnboardingStageMetrics.inset)
+                    .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
+                    .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
+                    .padding(.bottom, BrowserOnboardingStageMetrics.inset)
                     .frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)

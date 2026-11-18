@@ -53,7 +53,7 @@ struct BrowserMacWindowKind: Hashable {
         name: "setup", title: BrowserOnboardingWindowActivation.windowTitle,
         styleMask: [.titled, .closable, .resizable, .fullSizeContentView], hidesTitle: true,
         hidesTitleBarSeparator: true, contentSize: CGSize(width: 1440, height: 900),
-        minimumContentSize: CGSize(width: 980, height: 660),
+        minimumContentSize: BrowserOnboardingStageMetrics.minimumSize,
         sizingOptions: [], fillsScreen: true, isSingleton: true, identifier: "onboarding")
     /// The release notes for the update the sidebar card presents, which keep
     /// their content's minimum size.
