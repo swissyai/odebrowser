@@ -1419,6 +1419,10 @@
     "help-continue-media": {
       "category": "improved",
       "message": "Help explains how to go back to what you were watching or listening to, and what Ode keeps about it on your Mac."
+    },
+    "remember-what-was-playing-mac-only": {
+      "category": "internal",
+      "message": "Remember what was playing appears only in the Mac's settings, where Ode saves what pages play."
     }
   }
 }
