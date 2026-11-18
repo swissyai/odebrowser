@@ -1163,6 +1163,10 @@
     "welcome-skips-unreachable-icloud": {
       "category": "fixed",
       "message": "The welcome no longer waits on an iCloud check that this build of Ode cannot make."
+    },
+    "private-windows-no-intelligence": {
+      "category": "fixed",
+      "message": "Tabs in a private window are never sent to a model: pinning, saving and tidying there leave titles as they are."
     }
   }
 }

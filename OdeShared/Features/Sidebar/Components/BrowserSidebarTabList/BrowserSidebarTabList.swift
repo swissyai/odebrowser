@@ -51,7 +51,8 @@ private struct BrowserCurrentTabsSeam: View {
             showsClearAction: showsClearAction,
             canClear: holdsCurrentTabs,
             clear: { _ = context.tabActions.clearCurrentTabs() },
-            tidyTabs: isIntelligenceEnabled ? { context.tabActions.tidyableTabs() } : nil,
+            tidyTabs: isIntelligenceEnabled && context.tabActions.browser.letsIntelligenceReadTabs
+                ? { context.tabActions.tidyableTabs() } : nil,
             applyTidy: { _ = context.tabActions.tidyCurrentTabs(into: $0, closing: $1) }
         )
     }

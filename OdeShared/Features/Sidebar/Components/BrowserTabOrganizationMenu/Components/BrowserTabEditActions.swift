@@ -10,7 +10,8 @@ struct BrowserTabEditActions: View {
     let replaceSavedLocation: () -> Void
     let clearIcon: () -> Void
     let changeIcon: () -> Void
-    let tidyTitle: () -> Void
+    /// Gives the tab a tidy title; nil where no model may read the tab.
+    let tidyTitle: (() -> Void)?
     let restoreOriginalTitle: () -> Void
 
     @AppStorage(BrowserIntelligencePreference.enabledKey)
@@ -58,7 +59,7 @@ struct BrowserTabEditActions: View {
         if isIntelligenceEnabled {
             let tidiesTitle = tab.isWebPage && tab.placement.isDurable
             let hasCustomTitle = BrowserShownTitle.resolve(tab.customTitle) != nil
-            if tidiesTitle {
+            if tidiesTitle, let tidyTitle {
                 Button("Tidy Title", systemImage: "wand.and.sparkles") {
                     performIfCurrent(tidyTitle)
                 }

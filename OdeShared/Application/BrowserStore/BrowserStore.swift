@@ -42,6 +42,11 @@ final class BrowserStore {
     @ObservationIgnored weak var interactionObserver: (any BrowserStoreInteractionObserving)?
     @ObservationIgnored weak var tabLinkProvider: (any BrowserTabLinkProviding)?
     @ObservationIgnored weak var tabCopying: (any BrowserTabCopying)?
+    /// The model tab organization asks for a tidy title, read each time it
+    /// asks: the one Settings chose, or nil while intelligence is off.
+    @ObservationIgnored var intelligenceProvider: @MainActor () -> (any BrowserIntelligenceProvider)? = {
+        BrowserIntelligenceProviderResolver.configuredProvider()
+    }
     /// What this window showed when it last read the core, which it keeps
     /// showing once the core no longer has it open.
     @ObservationIgnored private var lastWindow: WindowState

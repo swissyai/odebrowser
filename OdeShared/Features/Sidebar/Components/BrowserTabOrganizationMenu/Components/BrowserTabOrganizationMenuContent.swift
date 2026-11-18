@@ -109,7 +109,8 @@ struct BrowserTabOrganizationMenuContent: View {
                     )
                 },
                 changeIcon: { changeIcon?() },
-                tidyTitle: { browser.tidyTabTitle(tab.id, matching: sourceAssignment) },
+                tidyTitle: browser.letsIntelligenceReadTabs
+                    ? { browser.tidyTabTitle(tab.id, matching: sourceAssignment) } : nil,
                 restoreOriginalTitle: {
                     browser.setTabCustomTitle(
                         nil,

@@ -81,10 +81,10 @@ struct BrowserSidebarTabActions {
     }
 
     /// The tabs Tidy may group: those at the top of the Space's current
-    /// section, in sidebar order. Tabs in a folder or a split, and pinned and
-    /// saved tabs, stay out.
+    /// section, in sidebar order. Tabs in a folder or a split, pinned and
+    /// saved tabs, and every tab of a private window stay out.
     func tidyableTabs() -> [BrowserTidyToday.Tab] {
-        guard
+        guard browser.letsIntelligenceReadTabs,
             let space = browser.selectedUnlockedSpace(matching: assignment, accessController: spaceAccess)
         else { return [] }
         return space.sidebar.section(.current).rows.compactMap { row in

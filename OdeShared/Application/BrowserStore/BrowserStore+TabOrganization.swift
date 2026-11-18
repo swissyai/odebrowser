@@ -28,13 +28,20 @@ extension BrowserStore {
         tidyTitleAfterOrganizing(id)
     }
 
+    /// Whether a model may read this window's tabs. A private window's never
+    /// reach one, whichever model Settings chose, so pinning, saving or
+    /// tidying there sends no title or site anywhere.
+    var letsIntelligenceReadTabs: Bool { !isPrivateBrowsing }
+
     /// "Tidy Title": asks the configured provider for a short title and gives
     /// it to the tab when one comes back and the Space still holds the tab.
     func tidyTabTitle(_ id: UUID, matching assignment: BrowserSpaceRuntimeAssignment) {
-        guard BrowserIntelligencePreference.isEnabled, let tab = spaceModel(matching: assignment)?.shownTab(id)
+        guard letsIntelligenceReadTabs, BrowserIntelligencePreference.isEnabled,
+            let tab = spaceModel(matching: assignment)?.shownTab(id)
         else { return }
+        let provider = intelligenceProvider()
         Task { [weak self] in
-            guard let title = await BrowserTidyTitles.title(for: tab) else { return }
+            guard let title = await BrowserTidyTitles.title(for: tab, using: provider) else { return }
             guard let self, self.spaceModel(matching: assignment)?.shownTab(id) != nil else { return }
             _ = self.renameSessionTab(title, tabID: id, in: assignment.spaceID)
         }
@@ -44,12 +51,13 @@ extension BrowserStore {
     /// intelligence and its setting are on. A tab the person named keeps its
     /// name, including one they name while the model answers.
     private func tidyTitleAfterOrganizing(_ id: UUID) {
-        guard BrowserIntelligencePreference.tidyTitlesOnPin, let space = shownSpace,
+        guard letsIntelligenceReadTabs, BrowserIntelligencePreference.tidyTitlesOnPin, let space = shownSpace,
             let tab = space.shownTab(id), BrowserShownTitle.resolve(tab.customTitle) == nil
         else { return }
         let spaceID = space.id
+        let provider = intelligenceProvider()
         Task { [weak self] in
-            guard let title = await BrowserTidyTitles.title(for: tab) else { return }
+            guard let title = await BrowserTidyTitles.title(for: tab, using: provider) else { return }
             guard let self, let current = self.spaceModel(spaceID)?.shownTab(id), current.placement.isDurable,
                 BrowserShownTitle.resolve(current.customTitle) == nil
             else { return }

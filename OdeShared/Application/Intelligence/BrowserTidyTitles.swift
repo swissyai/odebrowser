@@ -20,14 +20,18 @@ enum BrowserTidyTitles {
 
     // MARK: - Actions - Titles
 
-    /// A tidy title for the page a web tab shows. Native views, such as
-    /// downloads, and pages without a web host, such as files, get none.
-    static func title(for tab: TabStateModel) async -> String? {
+    /// A tidy title for the page a web tab shows, from `provider`. Native
+    /// views, such as downloads, and pages without a web host, such as files,
+    /// get none.
+    static func title(
+        for tab: TabStateModel,
+        using provider: (any BrowserIntelligenceProvider)? = BrowserIntelligenceProviderResolver.configuredProvider()
+    ) async -> String? {
         guard tab.isWebPage, let address = tab.address,
             let scheme = address.scheme?.lowercased(), scheme == "http" || scheme == "https",
             let host = address.host(), !host.isEmpty
         else { return nil }
-        return await title(for: tab.title, host: host)
+        return await title(for: tab.title, host: host, using: provider)
     }
 
     /// A tidy title for a page titled `title` on `host` from `provider`, the
