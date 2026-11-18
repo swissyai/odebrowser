@@ -247,7 +247,7 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
         XCTAssertEqual(below.selectedResultIndex, 0)
         XCTAssertFalse(below.expandsAnswer(help))
 
-        let leading = await model(asking: "incognito")
+        let leading = await model(asking: "adblock")
         defer { leading.stop() }
         let lead = try XCTUnwrap(leading.items.first)
         XCTAssertNotNil(lead.row.answer)

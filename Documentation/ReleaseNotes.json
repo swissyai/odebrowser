@@ -1387,6 +1387,10 @@
     "filter-list-updater-off-test": {
       "category": "internal",
       "message": "A test checks that ad blocking Off requests no filter lists."
+    },
+    "help-expansion-test-adblock": {
+      "category": "internal",
+      "message": "A Command Bar test checks a leading help answer with a word only help carries."
     }
   }
 }
