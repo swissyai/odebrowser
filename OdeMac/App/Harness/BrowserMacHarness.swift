@@ -80,6 +80,8 @@ enum BrowserMacLaunchPhase: String, Sendable {
         var marks: [(mark: BrowserCommandBarTiming.Mark, at: UInt64)] = []
         /// Finishes first-run setup the way Open Ode does.
         private var completeSetup: (@MainActor () -> Void)?
+        /// Opens Ode from the held setup as its Open Ode button does.
+        private(set) var openHeldSetup: (@MainActor () -> Void)?
         /// First-run setup on screen, while the harness holds it open.
         private(set) weak var heldSetup: BrowserOnboardingFlow?
         private(set) var phases: [BrowserMacLaunchPhase] = []
@@ -137,9 +139,13 @@ enum BrowserMacLaunchPhase: String, Sendable {
         /// First-run setup showed; the harness finishes it once the setup
         /// flow has started, as Open Ode does after Set Up by Hand, unless the
         /// launch asks it to hold setup open.
-        static func onboardingShown(flow: BrowserOnboardingFlow, complete: @escaping @MainActor () -> Void) {
+        static func onboardingShown(
+            flow: BrowserOnboardingFlow, openOde: @escaping @MainActor () -> Void,
+            complete: @escaping @MainActor () -> Void
+        ) {
             guard let shared else { return }
             shared.completeSetup = complete
+            shared.openHeldSetup = openOde
             if ProcessInfo.processInfo.environment[holdSetupKey] == "1" {
                 shared.heldSetup = flow
                 return
@@ -154,6 +160,7 @@ enum BrowserMacLaunchPhase: String, Sendable {
         func finishHeldSetup() {
             completeSetup?()
             completeSetup = nil
+            openHeldSetup = nil
             heldSetup = nil
         }
 
@@ -206,7 +213,13 @@ enum BrowserMacLaunchPhase: String, Sendable {
         static var isRunning: Bool { false }
         static func attach(to shell: BrowserMacShell, launch: BrowserMacLaunchContext) {}
         static func phase(_ phase: BrowserMacLaunchPhase) {}
-        static func onboardingShown(flow: BrowserOnboardingFlow, complete: @escaping @MainActor () -> Void) {}
+        static func onboardingShown(
+            flow: BrowserOnboardingFlow, openOde: @escaping @MainActor () -> Void,
+            complete: @escaping @MainActor () -> Void
+        ) {}
+        static func demoImportFlow(request: BrowserOnboardingRequest, browser: BrowserStore) -> BrowserOnboardingFlow? {
+            nil
+        }
     }
 
 #endif

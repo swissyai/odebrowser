@@ -32,7 +32,8 @@ struct BrowserOnboardingWindow: View {
             cloudSync: cloudSync,
             progress: progress,
             spaceAccess: spaceAccess,
-            flow: BrowserOnboardingFlow(request: request, browser: browser, extensionInstaller: extensionInstaller),
+            flow: BrowserMacHarness.demoImportFlow(request: request, browser: browser)
+                ?? BrowserOnboardingFlow(request: request, browser: browser, extensionInstaller: extensionInstaller),
             closeWindow: closeWindow, openBrowser: openBrowser
         )
     }
@@ -76,7 +77,7 @@ struct BrowserOnboardingWindow: View {
             // never reads another browser's data. An import asked for stays
             // on its first page, which reads none until a browser is chosen.
             guard request.entryPoint != .importBrowser else { return }
-            BrowserMacHarness.onboardingShown(flow: flow) {
+            BrowserMacHarness.onboardingShown(flow: flow, openOde: openOde) {
                 flow.beginManualSetup()
                 openOde()
             }

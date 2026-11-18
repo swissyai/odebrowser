@@ -1199,6 +1199,10 @@
     "setup-back-keeps-review": {
       "category": "fixed",
       "message": "Going back from an import review and continuing again keeps the choices you made in it."
+    },
+    "harness-demo-import": {
+      "category": "internal",
+      "message": "The test harness can walk an import through setup with made-up data and press Open Ode."
     }
   }
 }
