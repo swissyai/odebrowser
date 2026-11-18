@@ -140,3 +140,41 @@ struct BrowserLaunchEnvironment: Equatable, Sendable {
         case softwareUpdateTestFeedURL = "ODE_UPDATE_TEST_FEED_URL"
     }
 }
+
+#if DEBUG || ODE_REVIEW_BUILD
+    /// Network activity a launch starts on its own, which a test-harness
+    /// launch leaves off so it reaches no server nobody asked for. The harness
+    /// sets `ODE_TEST_HARNESS`; a test that needs one of these names it, or
+    /// `all`, in `ODE_TEST_HARNESS_NETWORK`, separated by commas.
+    enum BrowserHarnessNetwork {
+        enum Activity: String, CaseIterable, Sendable {
+            /// Looking up the icons of kept tabs no page has loaded.
+            case tabIcons
+            /// Fetching a site's `/favicon.ico` for a tab or search engine
+            /// without an icon.
+            case faviconFallback
+            /// Downloading filter lists and the scriptlet resources.
+            case filterLists
+        }
+
+        static func allows(
+            _ activity: Activity, environment: [String: String] = ProcessInfo.processInfo.environment
+        ) -> Bool {
+            guard environment["ODE_TEST_HARNESS"] == "1" else { return true }
+            let named = (environment["ODE_TEST_HARNESS_NETWORK"] ?? "").split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            return named.contains(activity.rawValue) || named.contains("all")
+        }
+    }
+#else
+    /// A release build has no test harness, so every launch may start its
+    /// own network activity.
+    enum BrowserHarnessNetwork {
+        enum Activity: Sendable {
+            case tabIcons, faviconFallback, filterLists
+        }
+
+        @inline(__always)
+        static func allows(_: Activity, environment _: [String: String] = [:]) -> Bool { true }
+    }
+#endif

@@ -29,12 +29,17 @@ actor BrowserFaviconFallbackLoader {
     private var profileGenerations: [UUID: UInt64] = [:]
     private var nextRequestID: UInt64 = 0
 
-    init(
-        download: @escaping @Sendable (URL) async -> Data? = { iconURL in
-            await BrowserFaviconFallbackLoader.download(iconURL)
-        }
-    ) {
+    init(download: @escaping @Sendable (URL) async -> Data? = BrowserFaviconFallbackLoader.networkDownload()) {
         downloadData = download
+    }
+
+    /// How the loader fetches an icon in `environment`: with `fetch`, or not
+    /// at all in a test-harness launch that did not ask for it.
+    static func networkDownload(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        fetch: @escaping @Sendable (URL) async -> Data? = { await BrowserFaviconFallbackLoader.download($0) }
+    ) -> @Sendable (URL) async -> Data? {
+        BrowserHarnessNetwork.allows(.faviconFallback, environment: environment) ? fetch : { _ in nil }
     }
 
     func data(for pageURL: URL, profileID: UUID) async -> Data? {

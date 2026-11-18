@@ -70,9 +70,13 @@ final class BrowserTabIconBackfill {
     /// The backfill of a launch whose windows show `browser`: one for the
     /// session the core keeps in its file, none in a test, a preview or a
     /// private window.
-    static func forLaunch(_ browser: BrowserStore, environment: BrowserLaunchEnvironment) -> BrowserTabIconBackfill? {
+    static func forLaunch(
+        _ browser: BrowserStore, environment: BrowserLaunchEnvironment,
+        processEnvironment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> BrowserTabIconBackfill? {
         guard !environment.isXCTestRuntime, !environment.isSwiftUIPreviewRuntime, !browser.isPrivateBrowsing,
-            browser.family.keepsWindowRecords
+            browser.family.keepsWindowRecords,
+            BrowserHarnessNetwork.allows(.tabIcons, environment: processEnvironment)
         else { return nil }
         return BrowserTabIconBackfill(state: browser.core.state, workspaceID: browser.family.workspaceID)
     }

@@ -45,8 +45,19 @@ final class BrowserFilterListUpdater {
 
     // MARK: - Initializers
 
-    init(core: OdeCore) {
+    /// Whether this launch downloads lists at all; a test-harness launch
+    /// does not unless it asked to.
+    let downloadsLists: Bool
+    /// What fetching one list brings, as the intent that tells the core.
+    private let fetchOutcome: (@Sendable (FilterDownload, URLSession) async -> any Intent)?
+
+    init(
+        core: OdeCore, environment: [String: String] = ProcessInfo.processInfo.environment,
+        fetch: (@Sendable (FilterDownload, URLSession) async -> any Intent)? = nil
+    ) {
         self.core = core
+        downloadsLists = BrowserHarnessNetwork.allows(.filterLists, environment: environment)
+        fetchOutcome = fetch
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
@@ -90,6 +101,7 @@ final class BrowserFilterListUpdater {
     /// Downloads each list due now, one at a time, and asks again when a check
     /// came in meanwhile.
     func check() async {
+        guard downloadsLists else { return }
         guard !isChecking else {
             checksAgain = true
             return
@@ -107,7 +119,13 @@ final class BrowserFilterListUpdater {
     // MARK: - Actions - Downloading
 
     private func download(_ fetch: FilterDownload) async {
-        _ = try? core.send(await Self.outcome(of: fetch, in: session))
+        let outcome: any Intent
+        if let fetchOutcome {
+            outcome = await fetchOutcome(fetch, session)
+        } else {
+            outcome = await Self.outcome(of: fetch, in: session)
+        }
+        _ = try? core.send(outcome)
     }
 
     /// What the download of `fetch` brought, as the intent that tells the
