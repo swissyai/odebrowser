@@ -33,9 +33,10 @@ internal sealed record LocalAnswer(Calculation? Calculation, UnitConversion? Con
         if (Arithmetic(context, text) is { } calculation) return new(calculation, null, [], null);
         if (!context.Preferences.Offers(PaletteSource.Conversions)) return None;
         // A last unit word that may still be another unit shows its choices,
-        // even when it already names one exactly.
-        var choices = UnitConversion.Choices(text);
-        if (UnitConversion.Of(text) is { } conversion) return new(null, conversion, choices, null);
+        // even when it already names one exactly, and a word the measurement
+        // setting reads otherwise than US customary shows the US reading too.
+        var choices = UnitConversion.Choices(text, context.Measurement);
+        if (UnitConversion.Of(text, context.Measurement) is { } conversion) return new(null, conversion, UnitConversion.Rows(conversion, choices), null);
         if (choices.Count > 0) return new(null, null, choices, ZoneClock.Of(text, context.Now, context.Zone));
         if (UnitConversion.NeedsIngredient(text)) return new(null, null, [], null, NeedsIngredient: true);
         if (CalendarAnswer.Of(text, context.Now, context.Zone) is { } calendar) return new(null, null, [], null, Calendar: calendar);

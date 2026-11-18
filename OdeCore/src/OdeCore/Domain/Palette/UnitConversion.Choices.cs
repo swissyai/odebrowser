@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using OdeCore.Contracts;
+
 namespace OdeCore.Domain;
 
 internal sealed partial class UnitConversion {
@@ -22,27 +24,37 @@ internal sealed partial class UnitConversion {
     /// not inferred from usage: a symbol at a request's end, as "10 ft in m",
     /// and a whole name of two letters or more, as "ton", lead their list,
     /// while a single letter after an article is a word still being typed and
-    /// comes last.
-    public static IReadOnlyList<UnitConversion> Choices(string typed) {
+    /// comes last. Each unit reads in `system` as complete conversions do.
+    public static IReadOnlyList<UnitConversion> Choices(string typed, MeasurementSystem? system = null) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
+        var setting = system ?? MeasurementSystem.US;
         if (text.Length is 0 or > MaximumLength) return [];
         if (HowManyPrefix().Match(text) is { Success: true } question && ReadAmount(question) is { } amount
             && Find(question.Groups["to"].Value) is { } to) {
             string prefix = question.Groups["from"].Value.Trim();
-            return Completions(prefix, to, prefix.Length >= 2, unit => Paired(unit, to) is { } pair
-                ? new UnitConversion(amount, pair.A, pair.B, pair.B.ChoiceQualifier) : null);
+            bool namedTo = Generic(to, question.Groups["to"].Value);
+            return Completions(prefix, to, prefix.Length >= 2, (unit, generic) => Paired(unit, to) is { } pair
+                ? new UnitConversion(amount, ReadIn(pair.A, generic || pair.A != unit, setting), ReadIn(pair.B, namedTo || pair.B != to, setting),
+                    pair.B.ChoiceQualifier)
+                : null);
         }
         if (RequestPrefix().Match(text) is { Success: true } request && ReadAmount(request) is { } given
-            && Find(request.Groups["from"].Value) is { } from && request.Groups["to"].Value.Trim() is { Length: > 0 } target)
-            return Completions(target, from, leads: true, unit => Paired(from, unit) is { } pair ? new UnitConversion(given, pair.A, pair.B) : null);
+            && Find(request.Groups["from"].Value) is { } from && request.Groups["to"].Value.Trim() is { Length: > 0 } target) {
+            bool namedFrom = Generic(from, request.Groups["from"].Value);
+            return Completions(target, from, leads: true, (unit, generic) => Paired(from, unit) is { } pair
+                ? new UnitConversion(given, ReadIn(pair.A, namedFrom || pair.A != from, setting), ReadIn(pair.B, generic || pair.B != unit, setting))
+                : null);
+        }
         return [];
     }
 
     /// The conversions to every unit `prefix` may complete to that reads with
     /// `other`, in curated order, the exact name first when it `leads` and
-    /// last when it does not; none when the exact name is the only one.
-    private static IReadOnlyList<UnitConversion> Completions(string prefix, Unit other, bool leads, Func<Unit, UnitConversion?> convert) {
+    /// last when it does not; none when the exact name is the only one. A
+    /// unit reached by a word that reads by the setting, or offered with no
+    /// prefix, reads as the setting says.
+    private static IReadOnlyList<UnitConversion> Completions(string prefix, Unit other, bool leads, Func<Unit, bool, UnitConversion?> convert) {
         var exact = Find(prefix) is { } named && Paired(named, other) is not null ? named : null;
         var units = Units.Where(unit => unit != exact && Paired(unit, other) is not null
                 && (prefix.Length == 0 ? unit.ChoiceOrder > 0 : unit.Names.Any(name => name.StartsWith(prefix, StringComparison.Ordinal))))
@@ -51,8 +63,10 @@ internal sealed partial class UnitConversion {
             if (units.Count == 0) return [];
             units.Insert(leads ? 0 : units.Count, exact);
         }
+        bool Generic(Unit unit) => prefix.Length == 0 || unit.Setting is { } setting
+            && setting.Names.Any(name => name.StartsWith(prefix, StringComparison.Ordinal));
         // A unit and its reading of the other kind, as a stick of butter and its weight, show once.
-        return [.. units.Select(convert).OfType<UnitConversion>().Where(conversion => double.IsFinite(conversion.Value))
+        return [.. units.Select(unit => convert(unit, Generic(unit))).OfType<UnitConversion>().Where(conversion => double.IsFinite(conversion.Value))
             .DistinctBy(conversion => (conversion.from, conversion.to)).Take(MaximumChoices)];
     }
 

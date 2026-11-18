@@ -1111,6 +1111,10 @@
     "command-bar-measurement-system-contract": {
       "category": "internal",
       "message": "The core accepts the device's measurement system, held in memory, so a later change can read measurement words by it."
+    },
+    "command-bar-measurement-system-readings": {
+      "category": "improved",
+      "message": "On a Mac set to UK or metric measurements, Command Bar conversions read cups, spoons, pints, gallons and tons that way, name the measure used, and show the US reading next."
     }
   }
 }
