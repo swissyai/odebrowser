@@ -11,13 +11,14 @@ extension BrowserStore {
         selectDismissalFallback(afterDismissing: id)
     }
 
+    /// Shows the Space's guide, opening it in `placement` when the Space has none.
     @discardableResult
-    func openGettingStarted() -> UUID? {
+    func openGettingStarted(placement: TabPlacement = .saved) -> UUID? {
         if let existing = shownSpace?.tabs.models.first(where: { $0.nativeTabContent == .gettingStarted }) {
             selectTab(existing.id)
             return existing.id
         }
-        return openNativeTab(.gettingStarted)
+        return openNativeTab(.gettingStarted, placement: placement)
     }
 
     @discardableResult
@@ -28,7 +29,8 @@ extension BrowserStore {
             BrowserSpaceRuntimeAssignment(space: firstSpace) == assignment
         else { return nil }
         selectSpace(firstSpace.id)
-        guard let tabID = openGettingStarted() else { return nil }
+        // The guide setup opens is an open tab; saving it is the tour's last step.
+        guard let tabID = openGettingStarted(placement: .current) else { return nil }
         let guide = BrowserTabRuntimeAssignment(
             tabID: tabID, spaceID: assignment.spaceID, profileID: assignment.profileID)
         gettingStartedTourRequest = guide

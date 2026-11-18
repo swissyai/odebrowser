@@ -13,7 +13,7 @@ struct BrowserOnboardingTabLesson: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var practice: BrowserGettingStartedPractice
     @State private var moment = Moment.commandBar
-    @State private var query = "23c in f"
+    @State private var query = "1 cup in tbsp"
     @State private var findQuery = ""
     @State private var quickAnswer: PaletteCard?
     @State private var foundTabs: [PaletteRow] = []
@@ -81,7 +81,7 @@ struct BrowserOnboardingTabLesson: View {
                     }
                     .accessibilityElement(children: .combine)
                 } else {
-                    Text("Try 23c in f or 12 × 4.")
+                    Text("Try 1 cup in tbsp or 12 × 4.")
                         .font(.callout).foregroundStyle(SpaceRoleStyle.secondaryText)
                 }
             }

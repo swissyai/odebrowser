@@ -60,36 +60,36 @@ final class BrowserGettingStartedTourTests: XCTestCase {
         XCTAssertFalse(tour.isRunning)
     }
 
-    func testOnlyActualOutcomesAdvanceAndAnUnfinishedSidebarExerciseRestoresItsOriginalState() throws {
+    func testOnlyActualOutcomesAdvanceAndSavingTheGuideFinishesTheTour() throws {
         let browser = BrowserStore(seed: .preview)
         let chrome = BrowserChromeState()
-        chrome.sidebarToggle = { [weak chrome] in
-            guard let chrome else { return }
-            chrome.columnVisibility = chrome.columnVisibility == .detailOnly ? .all : .detailOnly
-        }
-        let guide = try openGuide(in: browser)
-        let original = browser.sessionSeed
+        let guide = try openGuide(in: browser, placement: .current)
         let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: chrome)
         chrome.gettingStartedTour = tour
         tour.start(guide, automatically: false)
         XCTAssertEqual(tour.step, .commandBar)
+        XCTAssertEqual(tour.step.position, 1)
         chrome.presentCommandPalette()
         XCTAssertTrue(tour.confirmed)
         XCTAssertEqual(tour.step, .answer)
+        XCTAssertEqual(tour.step.position, 2)
         tour.copiedCard(.translation)
         XCTAssertEqual(tour.confirmation, .commandBar)
-        tour.copiedCard(.calculation)
+        tour.copiedCard(.conversion)
         XCTAssertTrue(tour.confirmed)
         XCTAssertEqual(tour.confirmation, .answer)
-        XCTAssertEqual(tour.step, .sidebar)
-        tour.clearConfirmation()
+        XCTAssertEqual(tour.step, .save)
+        XCTAssertEqual(tour.step.position, 3)
         XCTAssertFalse(chrome.isCommandPalettePresented)
-        chrome.columnVisibility = .detailOnly
-        XCTAssertEqual(tour.step, .sidebar, "The return press is part of the exercise")
-        XCTAssertEqual(tour.confirmation, .sidebar)
-        tour.dismiss()
-        XCTAssertEqual(chrome.columnVisibility, .all)
-        XCTAssertEqual(browser.sessionSeed, original)
+        tour.sessionChanged()
+        XCTAssertEqual(tour.step, .save, "Only the guide arriving in Saved finishes the tour")
+        XCTAssertTrue(browser.moveTab(guide.tabID, to: .saved))
+        tour.sessionChanged()
+        XCTAssertEqual(tour.step, .finished)
+        XCTAssertEqual(tour.confirmation, .save)
+        XCTAssertNil(tour.step.position, "The finished tour shows no count")
+        XCTAssertNil(tour.expectedShortcut, "The finished tour asks for no keys")
+        XCTAssertTrue(tour.isRunning, "The finished tour waits for Browse or Full guide")
     }
 
     func testPrivateWindowsCannotStartOrPersistATour() throws {
@@ -112,8 +112,7 @@ final class BrowserGettingStartedTourTests: XCTestCase {
             let browser = BrowserStore(seed: .preview)
             let chrome = BrowserChromeState()
             let fallbackID = try XCTUnwrap(browser.shownTab?.id)
-            let guide = try openGuide(in: browser)
-            let original = browser.sessionSeed
+            let guide = try openGuide(in: browser, placement: .current)
             let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: chrome)
             chrome.gettingStartedTour = tour
             tour.start(guide, automatically: false)
@@ -124,18 +123,19 @@ final class BrowserGettingStartedTourTests: XCTestCase {
             chrome.presentCommandPalette()
             tour.clearConfirmation()
             XCTAssertTrue(chrome.isCommandPalettePresented)
-            chrome.hideSidebar()
-            chrome.showSidebar()
+            XCTAssertTrue(browser.moveTab(guide.tabID, to: .saved))
+            tour.sessionChanged()
             XCTAssertEqual(tour.step, .finished)
-            XCTAssertEqual(chrome.columnVisibility, .all)
+            let saved = browser.sessionSeed
             tour.finishBrowsing(completed: completed)
             XCTAssertFalse(
                 chrome.isCommandPalettePresented, "Returning to browsing closes the matching guide’s palette")
             XCTAssertEqual(tour.disposition, completed ? .completed : .dismissed)
             XCTAssertFalse(tour.isRunning)
             XCTAssertEqual(browser.shownTab?.id, fallbackID)
+            XCTAssertEqual(browser.shownSpace?.tabs.model(guide.tabID)?.placement, .saved)
             let after = browser.sessionSeed
-            var expected = original
+            var expected = saved
             let spaceIndex = try XCTUnwrap(expected.spaces.firstIndex { $0.id == guide.spaceID })
             let tabIndex = try XCTUnwrap(expected.spaces[spaceIndex].tabs.firstIndex { $0.id == fallbackID })
             let activation = after.spaces[spaceIndex].tabs[tabIndex].lastActivatedAt
@@ -149,10 +149,6 @@ final class BrowserGettingStartedTourTests: XCTestCase {
     func testNativeEscapeYieldsToThePaletteAndDismissesOnlyTheMatchingGuide() throws {
         let browser = BrowserStore(seed: .preview)
         let chrome = BrowserChromeState()
-        chrome.sidebarToggle = { [weak chrome] in
-            guard let chrome else { return }
-            chrome.columnVisibility = chrome.columnVisibility == .detailOnly ? .all : .detailOnly
-        }
         let guide = try openGuide(in: browser)
         let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: chrome)
         chrome.gettingStartedTour = tour
@@ -170,10 +166,8 @@ final class BrowserGettingStartedTourTests: XCTestCase {
         XCTAssertFalse(tour.handleCancel(try escape()), "The palette receives the first Escape")
         XCTAssertTrue(tour.isRunning)
         tour.copiedCard(.calculation)
-        tour.clearConfirmation()
-        chrome.hideSidebar()
+        XCTAssertEqual(tour.step, .finished, "A replayed guide already in Saved has nothing left to save")
         XCTAssertTrue(tour.handleCancel(try escape()))
-        XCTAssertEqual(chrome.columnVisibility, .all)
         XCTAssertFalse(tour.isRunning)
         XCTAssertNotEqual(browser.shownTab?.id, guide.tabID)
         XCTAssertEqual(browser.shownSpace?.tabs.model(guide.tabID)?.placement, .saved)
@@ -269,8 +263,10 @@ final class BrowserGettingStartedTourTests: XCTestCase {
                 isARepeat: false, keyCode: 53))
     }
 
-    private func openGuide(in browser: BrowserStore) throws -> BrowserTabRuntimeAssignment {
-        let id = try XCTUnwrap(browser.openGettingStarted())
+    private func openGuide(
+        in browser: BrowserStore, placement: TabPlacement = .saved
+    ) throws -> BrowserTabRuntimeAssignment {
+        let id = try XCTUnwrap(browser.openGettingStarted(placement: placement))
         let space = try XCTUnwrap(browser.shownSpace)
         return BrowserTabRuntimeAssignment(tabID: id, spaceID: space.id, profileID: space.profileID)
     }

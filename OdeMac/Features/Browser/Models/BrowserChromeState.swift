@@ -17,10 +17,7 @@ final class BrowserChromeState {
     let notices = BrowserNotices()
     var columnVisibility: NavigationSplitViewVisibility {
         get { observed(\.columnVisibilityStorage, as: \.columnVisibility) }
-        set {
-            publish(newValue, into: \.columnVisibilityStorage, as: \.columnVisibility)
-            gettingStartedTour?.sidebarChanged(isPresented: newValue != .detailOnly)
-        }
+        set { publish(newValue, into: \.columnVisibilityStorage, as: \.columnVisibility) }
     }
     @ObservationIgnored private var columnVisibilityStorage: NavigationSplitViewVisibility
     /// Whether the undocked sidebar is floating over the page, as it does while

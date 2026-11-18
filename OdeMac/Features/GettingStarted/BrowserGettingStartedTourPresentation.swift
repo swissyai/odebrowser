@@ -18,8 +18,8 @@ struct BrowserGettingStartedTourPresentation: ViewModifier {
                 model.browser.gettingStartedTourRequest = nil
             }
             .onChange(of: model.browser.sessionRevision) {
-                guard let tour = model.chrome.gettingStartedTour, tour.isRunning, !tour.isShowingGuide else { return }
-                tour.dismiss()
+                guard let tour = model.chrome.gettingStartedTour, tour.isRunning else { return }
+                if tour.isShowingGuide { tour.sessionChanged() } else { tour.dismiss() }
             }
     }
 }

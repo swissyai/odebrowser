@@ -9,7 +9,13 @@ final class BrowserGettingStartedTour {
     // MARK: - Types
 
     enum Step: Int {
-        case commandBar, answer, sidebar, finished
+        case commandBar, answer, save, finished
+
+        /// How many steps the tour counts; finishing is not one of them.
+        static let count = 3
+
+        /// The step's place in the tour, from one, or nil once it is done.
+        var position: Int? { self == .finished ? nil : rawValue + 1 }
     }
 
     enum Disposition: String {
@@ -30,7 +36,6 @@ final class BrowserGettingStartedTour {
     private(set) var pressedModifiers: ShortcutModifiers = []
     private(set) var answerIsReady = false
     private(set) var answerIsAvailable = false
-    private(set) var sidebarChanges = 0
     private(set) var disposition: Disposition?
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private weak var browser: BrowserStore?
@@ -40,23 +45,27 @@ final class BrowserGettingStartedTour {
     @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private var focusObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var heldKeyCode: UInt16?
-    @ObservationIgnored private var originalSidebar = true
-    @ObservationIgnored private var lastSidebar = true
 
     var confirmed: Bool { confirmation != nil }
     var isRunning: Bool { guide != nil }
-    var sidebarIsPresented: Bool { chrome?.columnVisibility != .detailOnly }
     var isCommandBarPresented: Bool { chrome?.isCommandPalettePresented == true }
 
+    /// The keys the step asks for. Saving has no shortcut until the person
+    /// assigns one, and the finished tour asks for none.
     var expectedShortcut: BrowserShortcut? {
         if step == .commandBar { return shortcut(for: .newTab) }
         if step == .answer {
             if !isCommandBarPresented { return shortcut(for: .newTab) }
             if answerIsReady { return BrowserShortcut(key: .special(.tab), modifiers: []) }
         }
-        if step == .sidebar { return shortcut(for: .toggleSidebar) }
-        if step == .finished, !isCommandBarPresented { return shortcut(for: .newTab) }
+        if step == .save { return shortcut(for: .toggleSelectedTabSaved) }
         return nil
+    }
+
+    /// Whether the guide's own tab is among the Space's saved tabs.
+    var guideIsSaved: Bool {
+        guard let guide, let space = browser?.shownSpace, space.id == guide.spaceID else { return false }
+        return space.tabs.model(guide.tabID)?.placement == .saved
     }
 
     var isShowingGuide: Bool {
@@ -109,9 +118,6 @@ final class BrowserGettingStartedTour {
         answerIsReady = false
         answerIsAvailable = false
         copyAnswerAction = nil
-        sidebarChanges = 0
-        originalSidebar = sidebarIsPresented
-        lastSidebar = originalSidebar
         startKeyboardObservation()
     }
 
@@ -126,11 +132,6 @@ final class BrowserGettingStartedTour {
 
     func dismiss(completed: Bool = false) {
         guard isRunning else { return }
-        if isShowingGuide, step == .sidebar, sidebarChanges == 1,
-            let chrome, sidebarIsPresented == lastSidebar, lastSidebar != originalSidebar
-        {
-            chrome.sidebarToggle?()
-        }
         disposition = completed ? .completed : .dismissed
         defaults?.set(disposition?.rawValue, forKey: Self.defaultsKey)
         stopKeyboardObservation()
@@ -201,22 +202,23 @@ final class BrowserGettingStartedTour {
         else { return }
         confirmation = .answer
         completedShortcut = BrowserShortcut(key: .special(.tab), modifiers: [])
-        step = .sidebar
+        step = .save
         copyAnswerAction = nil
         answerIsReady = false
         answerIsAvailable = false
-        originalSidebar = sidebarIsPresented
-        lastSidebar = originalSidebar
         chrome?.dismissCommandPalette()
+        // A guide already among the saved tabs, as a replay finds it, has
+        // nothing left to save.
+        sessionChanged()
     }
 
-    func sidebarChanged(isPresented: Bool) {
-        guard isShowingGuide, step == .sidebar, isPresented != lastSidebar else { return }
-        lastSidebar = isPresented
-        sidebarChanges += 1
-        confirmation = .sidebar
-        completedShortcut = shortcut(for: .toggleSidebar)
-        if sidebarChanges >= 2, isPresented == originalSidebar { step = .finished }
+    /// The session changed: the guide moved into Saved, by the tour's button,
+    /// the sidebar or a menu, which finishes the last step.
+    func sessionChanged() {
+        guard isShowingGuide, step == .save, guideIsSaved else { return }
+        confirmation = .save
+        completedShortcut = shortcut(for: .toggleSelectedTabSaved)
+        step = .finished
     }
 
     func clearConfirmation() {

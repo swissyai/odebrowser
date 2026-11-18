@@ -1059,6 +1059,10 @@
     "import-plain-keychain-and-arc-keys": {
       "category": "improved",
       "message": "Bringing passwords explains the Keychain request more plainly, and an Arc import ends by saying ⌘T and ⌘S work as before."
+    },
+    "first-run-tour-reasons-and-save": {
+      "category": "improved",
+      "message": "The first-run tour says why each step matters, counts all three, converts 1 cup to tablespoons and ends by saving the guide."
     }
   }
 }

@@ -203,7 +203,7 @@ final class BrowserCommandPaletteNativeEditingTests: XCTestCase {
                     initial.coordinator.perform(#selector(NSResponder.insertTab(_:)), in: initial.editor, modifiers: [])
                 )
                 XCTAssertEqual(NSPasteboard.general.string(forType: .string), "36")
-                XCTAssertEqual(fixture.tour.step, .sidebar)
+                XCTAssertEqual(fixture.tour.step, .save)
             } else {
                 // The real palette's Exit command calls this same bound action.
                 initial.coordinator.model.dismiss()
@@ -361,7 +361,7 @@ private final class PaletteReopenFixture {
         }
         let browser = BrowserStore(seed: .preview)
         _ = BrowserShortcutStore(core: browser.core)
-        _ = try XCTUnwrap(browser.openGettingStarted())
+        _ = try XCTUnwrap(browser.openGettingStarted(placement: .current))
         let pages = BrowserPagePool(browser: browser, usesEphemeralWebsiteDataStores: true)
         pages.select()
         root = BrowserRootModel(

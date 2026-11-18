@@ -10,6 +10,14 @@ import SwiftUI
 /// identity as the card arrives (``BrowserCommandPaletteHandoff``); where no
 /// field holds it, the card simply appears where it rests.
 struct BrowserCommandPaletteCard: View {
+    // MARK: - Static Variables
+
+    #if os(macOS)
+        /// The result area below which the tour's cue takes its small size:
+        /// the medium one would leave less room than an answer card needs.
+        private static let roomForFullTourCue: CGFloat = 360
+    #endif
+
     // MARK: - Variables
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -134,17 +142,15 @@ struct BrowserCommandPaletteCard: View {
     @ViewBuilder
     private var tourCue: some View {
         #if os(macOS)
-            if let tour, tour.isShowingGuide, tour.step == .answer || tour.step == .finished {
+            if let tour, tour.isShowingGuide, tour.step == .answer {
                 VStack(spacing: OdeSpacing.small) {
                     Divider()
+                    // A short Command Bar takes the smaller cue, so the
+                    // answer it points to stays in view above it.
                     BrowserGettingStartedTourCue(
                         tour: tour, runCommand: { model.commands?.perform($0).wasPerformed == true },
-                        compact: maximumResultAreaHeight < 260)
-                    HStack {
-                        Image(decorative: "OdeWelcomeBeret").resizable().scaledToFit().frame(height: 40)
-                        Spacer()
-                        Button("Skip tour") { tour.finishBrowsing(completed: false) }.buttonStyle(.odeSecondary)
-                    }
+                        size: maximumResultAreaHeight < Self.roomForFullTourCue ? .small : .medium,
+                        showsProgress: true)
                 }
                 .padding(OdeSpacing.medium)
                 .onGeometryChange(for: CGFloat.self) {
