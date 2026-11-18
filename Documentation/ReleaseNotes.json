@@ -1347,6 +1347,10 @@
     "start-page-draft-follows-small-window": {
       "category": "fixed",
       "message": "Text typed on the Start Page carries over to the Command Bar when the window becomes too small for the page's own, and the page no longer keeps a squeezed copy."
+    },
+    "command-bar-names-lead-with-doing": {
+      "category": "fixed",
+      "message": "In the Command Bar, “settings” and “preferences” open Settings again, and text that names something Ode does leads with doing it: “sidebar” shows or hides the sidebar, “downloads” shows downloads and “devtools” the Web Inspector. One ordinary word alone, such as “archive”, no longer runs a command it only begins."
     }
   }
 }

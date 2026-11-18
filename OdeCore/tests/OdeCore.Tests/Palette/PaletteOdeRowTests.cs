@@ -1,0 +1,72 @@
+using System.Text;
+
+using OdeCore.Contracts;
+using OdeCore.Domain;
+
+using Xunit;
+
+namespace OdeCore.Tests;
+
+/// Doing is a command, explaining is help: text that names something Ode can
+/// do leads with doing it, as "settings" opens Settings and "sidebar" shows or
+/// hides the sidebar; and one ordinary word alone does not run a command it
+/// only begins.
+public sealed partial class BrowserContractsTests {
+    #region Actions - Ode's own rows
+
+    [Theory]
+    [InlineData("settings", "settingsPage", "general")]
+    [InlineData("Preferences", "settingsPage", "general")]
+    [InlineData("shortcuts", "settingsPage", "shortcuts")]
+    [InlineData("downloads", "command", "showDownloads")]
+    [InlineData("devtools", "command", "webInspectorInstructions")]
+    [InlineData("incognito", "command", "newPrivateWindow")]
+    [InlineData("sidebar", "command", "toggleSidebar")]
+    [InlineData("reload", "command", "reloadPage")]
+    public void TextThatNamesWhatOdeDoesLeadsWithDoingIt(string text, string kind, string target) {
+        var first = OdeRows(text)[0];
+
+        Assert.Equal((kind, target), (first.Kind.Name, first.Command?.Name ?? first.SettingsPage));
+        Assert.DoesNotContain(OdeRows(text), row => row.Kind == PaletteRowKind.Answer);
+    }
+
+    [Fact]
+    public void OneOrdinaryWordAloneDoesNotRunACommandItOnlyBegins() {
+        Assert.Equal(PaletteRowKind.Search, OdeRows("archive")[0].Kind);
+        Assert.Equal(ShortcutCommand.ArchiveTab, OdeRows("archive tab")[0].Command);
+        Assert.Equal(ShortcutCommand.Back, OdeRows("back")[0].Command);
+    }
+
+    [Fact]
+    public void ALeadsAloneMarkMustBeOneWordThatNamesItsCard() {
+        static AnswerCatalog Read(string marked) => AnswerCatalog.Read(new MemoryStream(Encoding.UTF8.GetBytes($$"""
+            { "schemaVersion": 1, "helpBase": "https://odebrowser.com/guides/", "synonyms": [], "suggested": [], "cards": [
+              { "id": "show-downloads", "status": "live", "kind": "task", "topic": "downloads", "title": "Show downloads",
+                "questions": ["downloads list"], "aliases": ["Downloads"], "leadsAlone": [{{marked}}], "steps": ["Open it."],
+                "help": "/downloads/#show-downloads" } ] }
+            """)));
+
+        Assert.Equal("show-downloads", Read("\"downloads\"").LeadingNames["Downloads"].Id);
+        Assert.Throws<InvalidDataException>(() => Read("\"files\""));
+        Assert.Throws<InvalidDataException>(() => Read("\"downloads list\""));
+    }
+
+    /// The rows a palette with the app's commands and a few settings pages
+    /// shows for `text`, after the dictionary answered for the word it asked
+    /// about.
+    private static List<PaletteRow> OdeRows(string text) {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var window = device.Open(space);
+        PaletteCommand[] commands = [.. ShortcutCommand.All.Where(offered => offered.OffersInPalette)
+            .Select(offered => new PaletteCommand(offered, offered.Title, offered.Section.Title))];
+        PaletteSettingsPage[] pages = [new("general", "General", "Browsing and startup"), new("shortcuts", "Shortcuts", "Keyboard commands"),
+            new("privacy", "Privacy & Permissions", "Site access and data history cookies")];
+        var question = Asking(window, text) with { Commands = commands, SettingsPages = pages };
+        var answer = device.Query(question);
+        if (answer.DefinitionTerm is { } term) answer = device.Query(question with { Definition = new(term, "A dictionary entry.") });
+        return [.. answer.Groups.SelectMany(group => group.Rows)];
+    }
+
+    #endregion
+}

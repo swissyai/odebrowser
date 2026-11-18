@@ -38,6 +38,7 @@ The file is one JSON object.
 | `questions` | yes | At least three ways people ask for this, in lowercase, as they type them: short, without punctuation, sometimes without a verb. |
 | `aliases` | no | Other names for the feature: Ode's menu and settings labels, and the words other browsers use, such as Arc's "Little Arc" for Quick Window. An alias names one card only, and is never a website's or brand's name, since typing a name exactly leads with its card. |
 | `keywords` | no | Loose words that point to the card, brand names included. |
+| `leadsAlone` | no | One-word names of the card, each one of its aliases or questions, that typed alone lead the Command Bar with what the card does: its command or settings page where the app offers it, else the card. Mark only a word that, typed into a browser, asks for the browser itself, such as "downloads" or "devtools", never one people also search the web for, such as "history" or "print". |
 | `steps` | yes | One to three sentences, each ending in a period, written for someone who is not technical. A `task` card's steps are actions in order; an `explain` or `missing` card's steps are statements read as one paragraph. Prefer what to click over what to press; the shortcut has its own field. |
 | `keys` | no | The default shortcut in Mac key symbols, modifiers in the order ⌃⌥⇧⌘, such as `⇧⌘T`. When `action` names a command, the Command Bar shows the person's current shortcut for it instead. |
 | `action` | no | What the card's "Do it" button runs, exactly one of: `{"command": name}`, a `ShortcutCommand` name from `OdeCore/src/OdeCore/Contracts/Shortcuts/ShortcutCommand.cs`; `{"settings": name}`, a `BrowserSettingsDestination` name; `{"space": name}`, a `BrowserSpaceSettingsTab` name, which opens that page of the current Space's settings; or `{"app": name}`, a `BrowserMacApplicationAction` name. Leave it out when no single action does the task. |
@@ -85,12 +86,18 @@ questions, when it reads as a question and the card scores clearly, or when
 the card outscores every other by a wide margin; in the last two cases most
 of the words typed must be the card's own. An address is answered by no card.
 
-The answer leads the Command Bar, above the search, only when the text is
-plainly about the browser: it is one of the card's titles, aliases or
-questions, unless it is one ordinary word alone, such as "sleep"; it names
-Ode; or it holds a browser word the card holds. Otherwise, while the search
-leads, the answer shows below it, after any other card, so Return still
-searches and the answer is an arrow key away. "Do It" runs the card's action and "Read More" opens its
+Doing is a command, explaining is help. Text that names something Ode can do
+leads with doing it: a command whose title the text names, a settings page or
+Settings itself, which "preferences" also opens, a command that text made only
+of browser words names, as "sidebar" names Show or Hide Sidebar, and what a
+card does for a word in its `leadsAlone`. One ordinary word alone never runs a
+command it only begins, so "archive" searches. The answer leads, above the
+search, only when the text is plainly about the browser: it is one of the
+card's titles, aliases or questions, unless it is one ordinary word alone, such
+as "sleep"; it names Ode; or it holds a browser word the card holds.
+
+Otherwise, while the search leads, the answer shows below it, after any
+other card, so Return still searches and the answer is an arrow key away. "Do It" runs the card's action and "Read More" opens its
 guide; Return runs the one Tab is on.
 
 The browser words are in `OdeCore/src/OdeCore/Domain/Answers/vocabulary.json`,

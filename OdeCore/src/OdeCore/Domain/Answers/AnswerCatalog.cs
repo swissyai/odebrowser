@@ -9,9 +9,10 @@ namespace OdeCore.Domain;
 
 /// One live answer with the words that find it: its card, then its title,
 /// the questions people ask for it, its other names, loose keywords, its
-/// steps, its note and the words of its default keys.
+/// steps, its note, the words of its default keys, and the one-word names
+/// that, typed alone, lead with what the answer does.
 internal sealed record AnswerEntry(AnswerCard Card, string Title, IReadOnlyList<string> Questions, IReadOnlyList<string> Aliases,
-    IReadOnlyList<string> Keywords, IReadOnlyList<string> Steps, string Note, string KeyWords);
+    IReadOnlyList<string> Keywords, IReadOnlyList<string> Steps, string Note, string KeyWords, IReadOnlyList<string> LeadsAlone);
 
 #endregion
 
@@ -71,6 +72,11 @@ internal sealed class AnswerCatalog {
     /// holds one is plainly about the browser.
     public IReadOnlySet<string> BrowserWords { get; }
 
+    /// The answer each word its card marks to lead alone names, as
+    /// "downloads" names Show Downloads: typed alone, exactly as marked, the
+    /// word leads with what the answer does, though it is an ordinary word.
+    public IReadOnlyDictionary<string, AnswerCard> LeadingNames { get; }
+
     public AnswerIndex Index { get; }
 
     #endregion
@@ -83,6 +89,8 @@ internal sealed class AnswerCatalog {
         Synonyms = synonyms;
         Suggested = suggested;
         BrowserWords = browserWords;
+        LeadingNames = entries.SelectMany(entry => entry.LeadsAlone.Select(word => (Word: word.Trim(), entry.Card)))
+            .ToDictionary(named => named.Word, named => named.Card, StringComparer.OrdinalIgnoreCase);
         Index = new AnswerIndex(this);
     }
 
@@ -141,7 +149,19 @@ internal sealed class AnswerCatalog {
             card.TryGetProperty("action", out var action) ? Action(id, action) : null, guides + card.GetProperty("help").GetString());
         return new(answer, answer.Title, Strings(card, "questions"), Strings(card, "aliases"), Strings(card, "keywords"), answer.Steps,
             answer.Note ?? "", keys is null ? "" : string.Join(' ', keys.Select(key => KeyNames.TryGetValue(key, out var name)
-                ? name : key.ToString().ToLowerInvariant())));
+                ? name : key.ToString().ToLowerInvariant())), LeadsAlone(id, card));
+    }
+
+    /// The one-word names a card marks to lead alone, each one of its own
+    /// titles, names or questions.
+    private static IReadOnlyList<string> LeadsAlone(string id, JsonElement card) {
+        var marked = Strings(card, "leadsAlone");
+        var named = Strings(card, "aliases").Concat(Strings(card, "questions")).Append(Text(card.GetProperty("title")))
+            .Select(text => AnswerText.Of(text).Phrase).ToHashSet(StringComparer.Ordinal);
+        foreach (var word in marked)
+            if (AnswerText.Of(word).Words.Count != 1 || !named.Contains(AnswerText.Of(word).Phrase))
+                throw new InvalidDataException($"{id}: {word} leads alone only as one word that names the card.");
+        return marked;
     }
 
     private static AnswerAction Action(string id, JsonElement action) {

@@ -3986,6 +3986,9 @@
         "incognito",
         "Private Browsing"
       ],
+      "leadsAlone": [
+        "incognito"
+      ],
       "keywords": [
         "private",
         "incognito",
@@ -5220,6 +5223,9 @@
         "Inspect Element",
         "DevTools"
       ],
+      "leadsAlone": [
+        "devtools"
+      ],
       "keywords": [
         "inspect",
         "console",
@@ -5745,6 +5751,9 @@
         "Show Downloads",
         "Downloads",
         "Show All Downloads"
+      ],
+      "leadsAlone": [
+        "downloads"
       ],
       "keywords": [
         "downloads",
@@ -7101,6 +7110,9 @@
       ],
       "aliases": [
         "Content Blocking"
+      ],
+      "leadsAlone": [
+        "adblock"
       ],
       "keywords": [
         "ads",

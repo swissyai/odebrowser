@@ -40,7 +40,7 @@ internal sealed class CommandFinder : PaletteFinder {
             .Take(Math.Min(context.Preferences.Limit(PaletteSource.Actions), PaletteSection.Actions.RestingLimit))
             .Select(Row)];
 
-    private static PaletteRow Row(PaletteCommand command) =>
+    internal static PaletteRow Row(PaletteCommand command) =>
         PaletteRow.Of(PaletteRowKind.Command, command.Title, command.SectionTitle, command.Command.Symbol, command: command.Command);
 
     #endregion

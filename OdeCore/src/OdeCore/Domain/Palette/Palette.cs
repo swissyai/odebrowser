@@ -155,7 +155,7 @@ public sealed partial class Palette {
         string localText = Preferences.Offers(PaletteSource.AskOde) ? GenerativeAnswerLookup.Input(query.Text) : query.Text;
         var (local, ranked) = (LocalAnswer.Of(context, localText), Rank(query, question, intent));
         var lead = LeadingRow(translation,
-            new(query, local, completion, question.AllowsCompletion ? habit : null, ranked, question.AllowsCompletion));
+            new(query, local, completion, question.AllowsCompletion ? habit : null, ranked, question.AllowsCompletion, question));
         if (lead is not null) ranked.RemoveAll(entry => entry.Row with { Reason = lead.Row.Reason } == lead.Row);
         List<PaletteGroup> groups = [];
         List<PaletteRow> intents = [];

@@ -7,9 +7,10 @@ namespace OdeCore.Domain;
 /// What deciding the palette's best match reads for typed text: the query,
 /// what it asks the palette to work out itself, the address the field
 /// completes, the row the person picked before for the same text, every row
-/// ranked, and whether the field may complete now.
+/// ranked, whether the field may complete now, and the commands and
+/// settings pages the platform offers.
 internal sealed record PaletteLeading(PaletteQuery Query, LocalAnswer Local, AddressMatch? Completion, PaletteDestination? Habit,
-    IReadOnlyList<PaletteCandidate> Ranked, bool Completes);
+    IReadOnlyList<PaletteCandidate> Ranked, bool Completes, PaletteSuggestions Question);
 
 #endregion
 
@@ -17,10 +18,13 @@ internal sealed record PaletteLeading(PaletteQuery Query, LocalAnswer Local, Add
 /// it. The rules are asked in order and the first that names a row leads:
 /// the address the field completes, what the person picked at
 /// least twice for this text, a strongly used place whose title or address
-/// starts with the text, a command the text names, a written answer to what
+/// starts with the text, a command the text names, what a written answer
+/// does when the text is one of the words its card marks to lead alone, the
+/// command text made only of browser words names, a written answer to what
 /// the text asks, then a settings page or command whose title the text
-/// spells. While the field may not complete, as after the person deleted a
-/// completion, no match leads, so Return runs what they typed.
+/// spells. Doing leads explaining: a command beats an answer about it. While
+/// the field may not complete, as after the person deleted a completion, no
+/// match leads, so Return runs what they typed.
 internal sealed class PaletteLeadRule {
     #region Static Variables
 
@@ -71,6 +75,30 @@ internal sealed class PaletteLeadRule {
             .Select(named => named.Entry).FirstOrDefault();
     });
 
+    /// What a written answer does, when the text is one word its card marks
+    /// to lead alone, as "downloads" or "devtools": the command or settings
+    /// page it runs, where the platform offers it, else the answer itself.
+    public static readonly PaletteLeadRule MarkedName = new((context, leading) =>
+        leading.Completes && AnswerCatalog.Shipped.LeadingNames.TryGetValue(leading.Query.Text, out var card)
+            ? ActionOf(card, leading.Question, context.Preferences) ?? (context.Preferences.Offers(PaletteSource.Answers)
+                ? new(AnswerFinder.Row(card, PaletteReason.Answers), PaletteSource.Answers, int.MaxValue, Place: null, MayLead: true) : null)
+            : null);
+
+    /// The command text made only of browser words names, as "sidebar" names
+    /// Show or Hide Sidebar: of the ranked commands whose titles hold every
+    /// word, the one whose title leaves fewest words over, then the
+    /// shortest.
+    public static readonly PaletteLeadRule BrowserCommand = new((context, leading) => {
+        var asked = AnswerText.Of(leading.Query.Text);
+        if (!leading.Completes || !asked.HasContent || !asked.Terms.All(AnswerCatalog.Shipped.BrowserWords.Contains)) return null;
+        return leading.Ranked
+            .Select(entry => (Entry: entry, Title: AnswerText.Of(entry.Row.Title)))
+            .Where(named => named.Entry.Row.Kind == PaletteRowKind.Command && asked.Terms.All(named.Title.Words.Contains))
+            .OrderBy(named => named.Title.Terms.Count(term => !asked.Terms.Contains(term))).ThenBy(named => named.Entry.Row.Title.Length)
+            .ThenBy(named => named.Entry, PaletteOrder.Comparer)
+            .Select(named => named.Entry).FirstOrDefault();
+    });
+
     /// The written answer to what the text asks, when one card answers it
     /// clearly and the text is plainly about the browser, the text asks no
     /// local numeric answer or time, which a card below the search answers,
@@ -84,12 +112,16 @@ internal sealed class PaletteLeadRule {
 
     /// The best ranked row whose kind leads by its title, once the text,
     /// three letters or more and not an address, spells enough of that title
-    /// from its start, as "appear" does Appearance.
+    /// from its start, as "appear" does Appearance; or Settings, when the text
+    /// is "Preferences", its former name.
     public static readonly PaletteLeadRule TitledAction = new((context, leading) =>
-        leading.Completes ? leading.Ranked.Where(entry => SpellsTitle(leading, entry)).Order(PaletteOrder.Comparer).FirstOrDefault() : null);
+        !leading.Completes ? null
+        : SettingsPageFinder.IsFormerName(leading.Query.Text) ? leading.Ranked.FirstOrDefault(entry => SettingsPageFinder.IsSettings(entry.Row))
+        : leading.Ranked.Where(entry => SpellsTitle(leading, entry)).Order(PaletteOrder.Comparer).FirstOrDefault());
 
     /// The rules, in the order the palette asks them.
-    public static IReadOnlyList<PaletteLeadRule> All { get; } = [Completion, Habit, StrongPlace, NamedCommand, Answer, TitledAction];
+    public static IReadOnlyList<PaletteLeadRule> All { get; } =
+        [Completion, Habit, StrongPlace, NamedCommand, MarkedName, BrowserCommand, Answer, TitledAction];
 
     /// The fewest letters that let a row lead by its title.
     private const int MinimumTitleLead = 3;
@@ -119,18 +151,41 @@ internal sealed class PaletteLeadRule {
 
     /// Whether the text, three letters or more and not an address, spells
     /// enough of `entry`'s title from its start for its kind to lead by it.
+    /// One ordinary word alone,
+    /// as "archive", does not lead a command it only begins: Return would
+    /// run the command on a word people search for.
     private static bool SpellsTitle(PaletteLeading leading, PaletteCandidate entry) {
         string text = leading.Query.Text;
         return text.Length >= MinimumTitleLead && !text.Contains('.', StringComparison.Ordinal)
             && !text.Contains('/', StringComparison.Ordinal) && entry.Row.Kind.TitleLeadShare is { } share
-            && leading.Query.Prefixes(entry.Row.Title) && text.Length >= share * entry.Row.Title.Length;
+            && leading.Query.Prefixes(entry.Row.Title) && text.Length >= share * entry.Row.Title.Length
+            && !OnlyBeginsACommand(entry.Row, AnswerText.Of(text));
+    }
+
+    /// Whether `asked` is one ordinary word that only begins `row`'s title,
+    /// when the row is a command.
+    private static bool OnlyBeginsACommand(PaletteRow row, AnswerText asked) =>
+        row.Kind == PaletteRowKind.Command && asked.Words.Count == 1 && AnswerText.Of(row.Title).Words.Count > 1
+        && !AnswerCatalog.Shipped.BrowserWords.Contains(asked.Words[0]);
+
+    /// The command or settings page `card` runs, as a row, where the
+    /// platform offers it.
+    private static PaletteCandidate? ActionOf(AnswerCard card, PaletteSuggestions question, PalettePreferences preferences) {
+        if (card.Action?.Command is { } command && preferences.Offers(PaletteSource.Actions)
+            && question.Commands.FirstOrDefault(offered => offered.Command == command && command.OffersInPalette) is { } named)
+            return new(CommandFinder.Row(named), PaletteSource.Actions, int.MaxValue, Place: null, MayLead: true);
+        if (card.Action?.SettingsPage is { } name && preferences.Offers(PaletteSource.SettingsPages)
+            && question.SettingsPages.FirstOrDefault(page => page.Name == name) is { } page)
+            return new(SettingsPageFinder.Row(page), PaletteSource.SettingsPages, int.MaxValue, Place: null, MayLead: true);
+        return null;
     }
 
     /// Whether the text spells the whole title of a ranked row whose kind
-    /// leads only by its whole title.
+    /// leads only by its whole title, or of a settings page, which opening
+    /// does what an answer about it could only explain.
     private static bool NamesWhole(PaletteLeading leading) =>
-        leading.Ranked.Any(entry => entry.Row.Kind.TitleLeadShare is >= 1 && leading.Query.Prefixes(entry.Row.Title)
-            && leading.Query.Text.Length >= entry.Row.Title.Length);
+        leading.Ranked.Any(entry => entry.Row.Kind.TitleLeadShare is 0 or >= 1
+            && leading.Query.Text.Length >= entry.Row.Title.Length && leading.Query.Prefixes(entry.Row.Title));
 
     /// The strongest tab on the host `completion` completes to, when it
     /// completes to the host alone; null otherwise or when none is on it.
