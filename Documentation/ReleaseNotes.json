@@ -1295,6 +1295,10 @@
     "measurement-system-from-region": {
       "category": "improved",
       "message": "Command Bar conversions on Mac and iPhone use the measurement system chosen in Language & Region."
+    },
+    "private-answer-test-unit-written-out": {
+      "category": "internal",
+      "message": "A Command Bar test uses a conversion with one reading."
     }
   }
 }
