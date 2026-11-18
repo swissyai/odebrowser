@@ -589,6 +589,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("What is a plant", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("How do I walk in nature", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("ordinary search prose", PaletteGenerativeRoute.Nonnumeric)]
+    [InlineData("tons of tabs", PaletteGenerativeRoute.Nonnumeric)]
+    [InlineData("a ton of work", PaletteGenerativeRoute.Nonnumeric)]
+    [InlineData("ask ode 2 tons of steel in kg", PaletteGenerativeRoute.Conversion)]
     [InlineData("rewrite: convert nine yards to feet", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("ask ode summarize: multiply 14 by 23", PaletteGenerativeRoute.Nonnumeric)]
     public void CoreSelectsOneGenerationShapeWithRewritePrecedence(string text, PaletteGenerativeRoute route,

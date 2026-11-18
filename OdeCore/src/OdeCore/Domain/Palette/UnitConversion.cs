@@ -18,9 +18,11 @@ internal sealed partial class UnitConversion {
     /// answer names it, once and for any other amount. A name that also
     /// abbreviates a unit of another kind, as "oz" does the fluid ounce,
     /// names that `ChoiceAlternative` beside a unit of its kind, and
-    /// `ChoiceQualifier` tells this reading apart where both are offered.
+    /// `ChoiceQualifier` tells this reading apart where both are offered. A unit
+    /// whose names are `Everyday` words, as "tons of tabs" uses them, names a
+    /// unit in prose only after a number.
     private sealed record Unit(string Kind, string[] Names, double Scale, double Offset, string One, string Many,
-        int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null);
+        int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null, bool Everyday = false);
 
     private sealed record SourceUnit(Unit Unit, int Start, int Length);
 
@@ -56,6 +58,9 @@ internal sealed partial class UnitConversion {
         new("mass", ["g", "gram", "grams", "gr"], 0.001, 0, "gram", "grams", ChoiceOrder: 3),
         new("mass", ["kg", "kilogram", "kilograms", "kilo", "kilos", "kgs"], 1, 0, "kilogram", "kilograms", ChoiceOrder: 2),
         new("mass", ["t", "tonne", "tonnes", "metric ton", "metric tons"], 1000, 0, "tonne", "tonnes"),
+        // A ton is the US short ton, as Apple's Calculator and CLDR define it; the card names it.
+        new("mass", ["ton", "tons", "short ton", "short tons", "us ton", "us tons"], 907.18474, 0, "US ton", "US tons", Everyday: true),
+        new("mass", ["long ton", "long tons"], 1016.0469088, 0, "long ton", "long tons"),
         new("mass", ["oz", "ounce", "ounces"], 0.028349523125, 0, "ounce", "ounces",
             ChoiceAlternative: "fl oz", ChoiceQualifier: "weight"),
         new("mass", ["lb", "lbs", "pound", "pounds"], 0.45359237, 0, "pound", "pounds", ChoiceOrder: 1),
@@ -68,6 +73,8 @@ internal sealed partial class UnitConversion {
         new("volume", ["tbsp", "tablespoon", "tablespoons", "us tbsp", "us tablespoon", "us tablespoons"], 0.01478676478125, 0, "US tablespoon", "US tablespoons"),
         new("volume", ["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces", "us fl oz", "us fl. oz", "us fl. oz.", "us floz", "us fluid ounce", "us fluid ounces"], 0.0295735295625, 0, "US fluid ounce", "US fluid ounces"),
         new("volume", ["cup", "cups", "us cup", "us cups"], 0.2365882365, 0, "US cup", "US cups", ChoiceOrder: 1),
+        // The 240 mL cup of US nutrition labels (21 CFR 101.9), only when named.
+        new("volume", ["us legal cup", "us legal cups", "legal cup", "legal cups"], 0.24, 0, "US legal cup", "US legal cups"),
         new("volume", ["pt", "pint", "pints", "us pt", "us pint", "us pints"], 0.473176473, 0, "US pint", "US pints", ChoiceOrder: 2),
         new("volume", ["qt", "quart", "quarts", "us qt", "us quart", "us quarts"], 0.946352946, 0, "US quart", "US quarts"),
         new("volume", ["gal", "gallon", "gallons", "us gal", "us gallon", "us gallons"], 3.785411784, 0, "US gallon", "US gallons", ChoiceOrder: 3),
@@ -407,8 +414,15 @@ internal sealed partial class UnitConversion {
     [GeneratedRegex(@"^(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*(?<unit>[a-z°²0-9 ]+)$", RegexOptions.CultureInvariant)]
     private static partial Regex BareMeasurement();
 
+    /// Whether `source` asks a conversion or names a unit, apart from the
+    /// connector "in", one letter, and an everyday unit word no number counts,
+    /// as "tons of tabs" or "a ton of work".
     internal static bool MentionsUnit(string source) => ReadRequest(source) is not null || UnitNames.Matches(source).Any(match =>
-        match.Length > 1 && !match.Value.Equals("in", StringComparison.OrdinalIgnoreCase));
+        match.Length > 1 && !match.Value.Equals("in", StringComparison.OrdinalIgnoreCase)
+        && (Find(match.Value.ToLowerInvariant()) is not { Everyday: true } || Counted(source, match.Index)));
+
+    private static bool Counted(string source, int unitStart) => PaletteInterpretation.NumberBefore(source, unitStart) is { } number
+        && !number.Quote.Equals("a", StringComparison.OrdinalIgnoreCase) && !number.Quote.Equals("an", StringComparison.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"\b(?:imperial|british|uk|australian|metric\s+(?:cup|spoon|teaspoon|tablespoon))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

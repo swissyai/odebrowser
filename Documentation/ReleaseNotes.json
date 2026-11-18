@@ -1067,6 +1067,10 @@
     "command-bar-private-answers-fluid-ounces": {
       "category": "fixed",
       "message": "With Ode's private answers on, a conversion such as “how much is 8 oz in cups” reads ounces next to a volume as US fluid ounces."
+    },
+    "command-bar-us-tons": {
+      "category": "fixed",
+      "message": "The Command Bar answers “how many pounds in a ton” with 2,000 pounds and says it used a US ton, and converts long tons and the 240 mL US legal cup."
     }
   }
 }
