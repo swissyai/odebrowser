@@ -76,6 +76,15 @@ public sealed record PaletteGroup(PaletteSection Section, IReadOnlyList<PaletteR
 public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtitle, string Symbol, Guid? SubjectId, Guid? TabId,
     string? Address, ShortcutCommand? Command, SearchProvider? Provider, string? SettingsPage, PaletteScope? Scope, PaletteReason? Reason,
     AnswerCard? Answer = null, string? TopResult = null, PaletteCard? Card = null, PaletteEmphasis? Emphasis = null) {
+    #region Variables
+
+    /// Whether the row opens Settings itself, on its first page, rather than
+    /// one of its pages. The core alone reads it; it is not part of the
+    /// contract.
+    internal bool OpensSettings { get; init; }
+
+    #endregion
+
     #region Constructors
 
     /// A row of `kind` with only what it names, wearing its kind's symbol

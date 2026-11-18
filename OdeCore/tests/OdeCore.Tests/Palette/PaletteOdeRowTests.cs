@@ -50,6 +50,19 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(PaletteCardKind.Definition, rows[2].Card?.Kind);
     }
 
+    /// Settings itself names the menu it lives in, as a command row names its
+    /// menu, and the palette tells it from its pages by what it opens, not by
+    /// its text.
+    [Fact]
+    public void SettingsItselfNamesTheOdeMenuAndIsToldFromItsPages() {
+        var settings = OdeRows("settings")[0];
+        var general = Assert.Single(OdeRows("general"), row => row.Kind == PaletteRowKind.SettingsPage);
+
+        Assert.Equal(("Settings", "Ode", "general", true), (settings.Title, settings.Subtitle, settings.SettingsPage, settings.OpensSettings));
+        Assert.Equal(("General", "Settings", false), (general.Title, general.Subtitle, general.OpensSettings));
+        Assert.Equal(settings.SettingsPage, OdeRows("Preferences")[0].SettingsPage);
+    }
+
     [Fact]
     public void OneOrdinaryWordAloneDoesNotRunACommandItOnlyBegins() {
         Assert.Equal(PaletteRowKind.Search, OdeRows("archive")[0].Kind);

@@ -1391,6 +1391,10 @@
     "help-expansion-test-adblock": {
       "category": "internal",
       "message": "A Command Bar test checks a leading help answer with a word only help carries."
+    },
+    "command-bar-settings-row-names-ode": {
+      "category": "improved",
+      "message": "In the Command Bar, the Settings row now reads “Settings — Ode”, the menu Settings lives in, instead of naming the page it opens on."
     }
   }
 }
