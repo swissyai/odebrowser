@@ -124,6 +124,18 @@ public sealed partial class FilterLibraryTests {
     }
 
     [Fact]
+    public void NothingIsDueWhileAdBlockingIsOff() {
+        var library = new Library { Level = ContentBlockingLevel.Off };
+        library.Choices[FilterList.AdGuardBase] = true;
+        Assert.Empty(library.Filters.Due());
+        library.Filters.RefreshAll();
+        Assert.Empty(library.Filters.Due());
+
+        library.Level = ContentBlockingLevel.Balanced;
+        Assert.Contains(library.Filters.Due(), fetch => fetch.Id == FilterLibrary.ResourcesId);
+    }
+
+    [Fact]
     public void ListsAreDueUntilDownloadedThenWhenTheyExpireAndFailuresBackOff() {
         var library = new Library();
         var due = library.Filters.Due();

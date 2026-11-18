@@ -1355,6 +1355,10 @@
     "command-bar-ode-row-under-search": {
       "category": "improved",
       "message": "When a Command Bar search keeps Return for a word Ode also knows, such as “history” or “print”, Ode’s own row sits directly under the search, above the dictionary entry, and runs the action where there is one."
+    },
+    "ad-blocking-off-downloads-nothing": {
+      "category": "fixed",
+      "message": "With ad blocking Off, Ode no longer downloads filter lists or their scriptlet resources; turning blocking back on brings every list up to date at once."
     }
   }
 }

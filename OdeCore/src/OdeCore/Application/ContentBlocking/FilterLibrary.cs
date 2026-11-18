@@ -225,9 +225,13 @@ internal sealed class FilterLibrary {
 
     /// The downloads due now: each list the device subscribes to whose copy is
     /// missing or due, unless one was handed out moments ago. Handing them
-    /// out keeps them from being handed out again for a while.
+    /// out keeps them from being handed out again for a while. With ad
+    /// blocking Off nothing is due, the scriptlet resources included: no page
+    /// reads the lists then, and turning blocking back on makes them due at
+    /// once.
     public IReadOnlyList<FilterDownload> Due() {
         var chosen = preferences();
+        if (!chosen.Level.BlocksContent) return [];
         var now = clock.Now;
         lock (gate) {
             var due = new List<FilterDownload>();
@@ -248,8 +252,9 @@ internal sealed class FilterLibrary {
     }
 
     /// Makes every list the device subscribes to, and the resources, due now,
-    /// as the person asked to update them, so the platform downloads each
-    /// again on its next ask. Answers whether any was held.
+    /// as the person asked to update them or turned blocking back on, so the
+    /// platform downloads each again on its next ask. Answers whether any was
+    /// held.
     public bool RefreshAll() {
         var chosen = preferences();
         var now = clock.Now;

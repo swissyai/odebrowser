@@ -75,6 +75,32 @@ public sealed partial class BrowserContractsTests {
         }
     }
 
+    /// Off downloads no list and no resources, however long it lasts; turning
+    /// blocking back on makes every list it subscribes to due at once, though
+    /// the copies held are current, so blocking starts with current lists.
+    [Fact]
+    public void OffDownloadsNothingAndTurningBlockingOnMakesTheListsDueAtOnce() {
+        using var directory = new StorageDirectory();
+        var (app, _, _) = DeviceApp(directory);
+        using var disposal = app;
+        var subscribed = app.Query(new DueFilterDownloads()).Select(fetch => fetch.Id).ToHashSet();
+        Assert.Contains(FilterLibrary.ResourcesId, subscribed);
+        foreach (var id in subscribed.Where(id => id != FilterLibrary.ResourcesId))
+            app.Send(new FilterDownloadFetched(id, "! Expires: 4 days\n||ads.example^", "\"v1\"", null));
+        app.Send(new FilterDownloadFailed(FilterLibrary.ResourcesId));
+        Assert.Empty(app.Query(new DueFilterDownloads()));
+
+        app.Send(new SetContentBlockingLevel(ContentBlockingLevel.Off));
+        Assert.Empty(app.Query(new DueFilterDownloads()));
+        app.Send(new RefreshFilterLists());
+        Assert.Empty(app.Query(new DueFilterDownloads()));
+
+        app.Send(new SetContentBlockingLevel(ContentBlockingLevel.Balanced));
+        var resumed = app.Query(new DueFilterDownloads());
+        Assert.Equal(subscribed, resumed.Select(fetch => fetch.Id).ToHashSet());
+        Assert.All(resumed.Where(fetch => fetch.Id != FilterLibrary.ResourcesId), fetch => Assert.Equal("\"v1\"", fetch.EntityTag));
+    }
+
     [Fact]
     public void ALevelSetsTheListsForEverySpaceAndOffBlocksNothing() {
         using var directory = new StorageDirectory();

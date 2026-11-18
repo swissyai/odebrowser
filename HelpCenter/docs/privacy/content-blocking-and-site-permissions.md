@@ -17,14 +17,14 @@ Ode needs no account. Your tabs, history and passwords are kept on your Mac. Sea
 
 Blocking is on in every Space from the start. Chromium and WebKit pages both use Ode's own blocker, with the filter lists ad blockers use: EasyList, EasyPrivacy and uBlock Origin's lists, plus one for your language. On WebKit pages, Site Controls shows what a page blocked.
 
-The lists download from their makers and stay up to date on their own. Blocked ads leave no empty boxes, and floating video players are hidden.
+The lists download from their makers and stay up to date on their own while blocking is on. With blocking Off, Ode downloads no lists, and brings them up to date as soon as you turn blocking back on. Blocked ads leave no empty boxes, and floating video players are hidden.
 
 ### Choose how much Ode blocks {#ad-blocking-level}
 
 1. Choose Ode > Settings, then click Ad Blocking.
 2. Choose Off, Balanced or Strict.
 
-Balanced blocks ads and trackers and keeps sites working. Strict also hides cookie notices and other annoyances and adds AdGuard's ad list, so a few sites may not work. Turn a single list on or off and the setting says Customized; its reset button brings back the level's lists. Update Now downloads every list again.
+Balanced blocks ads and trackers and keeps sites working. Strict also hides cookie notices and other annoyances and adds AdGuard's ad list, so a few sites may not work. Turn a single list on or off and the setting says Customized; its reset button brings back the level's lists. Update Now downloads every list again while blocking is on.
 
 ### Add a filter list or your own rules {#custom-filters}
 
