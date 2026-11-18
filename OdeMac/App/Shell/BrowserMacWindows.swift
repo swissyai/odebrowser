@@ -453,6 +453,14 @@ final class BrowserMacWindows {
         /// The models of the open Quick Windows, for the harness to type into.
         var quickWindowModels: [BrowserQuickWindowModel] { quickWindows.values.map(\.model) }
 
+        /// Opens a Blank Window over the Space `assignment` names and answers
+        /// its stores, for the harness to type into.
+        func openBlankWindowContext(over assignment: BrowserSpaceRuntimeAssignment) -> BrowserMacWindowContext? {
+            let request = BrowserMacWindowRequest.temporary(sourceWindowID: nil, assignment: assignment)
+            open(request, activation: .key)
+            return application.windowCoordinator.existingModel(for: request.id).map(Self.context(of:))
+        }
+
         /// The private window's stores while one is open, for the harness to
         /// type into.
         var privateWindowContext: BrowserMacWindowContext? {

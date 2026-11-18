@@ -99,6 +99,21 @@
                         BrowserAppearanceMode.named(arguments["mode"] as? String) ?? .system
                     return [:]
                 },
+                "targetBlankWindow": { [self] arguments in
+                    // A Blank Window over the shown Space, opened for the
+                    // harness, or none to go back to the last used window.
+                    guard arguments["on"] as? Bool ?? true else {
+                        Self.targetedBlankWindow = nil
+                        return ["blank": false]
+                    }
+                    let browser = try context().browser
+                    guard let space = browser.shownSpace,
+                        let blank = shell.windows?.openBlankWindowContext(
+                            over: BrowserSpaceRuntimeAssignment(spaceID: space.id, profileID: space.profileID))
+                    else { throw Failure(description: "No Blank Window opened") }
+                    Self.targetedBlankWindow = blank
+                    return ["blank": true, "windowID": blank.windowID.uuidString]
+                },
                 "targetPrivateWindow": { arguments in
                     Self.targetsPrivateWindow = arguments["on"] as? Bool ?? true
                     return ["private": Self.targetsPrivateWindow]
@@ -109,6 +124,13 @@
                 "setSearchSuggestions": { [self] arguments in
                     _ = try context().browser.core.send(SetSearchSuggestions(enabled: arguments["on"] as? Bool ?? true))
                     return [:]
+                },
+                "setRemembersMedia": { arguments in
+                    // As Settings > Privacy's switch sets it, which a synthetic
+                    // click cannot reach.
+                    let on = arguments["on"] as? Bool ?? true
+                    BrowserAppPreferenceStore.shared.remembersMedia = on
+                    return ["remembersMedia": BrowserAppPreferenceStore.shared.remembersMedia]
                 },
                 "setAdBlocking": { [self] arguments in
                     let name = arguments["level"] as? String
@@ -665,7 +687,12 @@
         /// `targetPrivateWindow` asks.
         static var targetsPrivateWindow = false
 
+        /// The Blank Window keys, text and commands go to, as
+        /// `targetBlankWindow` opened it.
+        static var targetedBlankWindow: BrowserMacWindowContext?
+
         func context() throws -> BrowserMacWindowContext {
+            if let blank = Self.targetedBlankWindow { return blank }
             if Self.targetsPrivateWindow {
                 guard let context = shell.windows?.privateWindowContext else {
                     throw Failure(description: "No private window is open")
@@ -820,6 +847,8 @@
                 "rows": model.items.map { item -> [String: Any] in
                     [
                         "kind": item.row.kind.name, "title": item.row.title, "address": item.row.address ?? "",
+                        "subtitle": item.row.subtitle, "tabID": item.row.tabID?.uuidString ?? "",
+                        "continuesMedia": item.row.continuesMedia,
                         "answer": item.row.answer?.id ?? "", "topResult": item.row.topResult ?? "",
                         "card": item.row.card?.kind.name ?? "", "cardBody": item.row.card?.body ?? "",
                         "cardImage": item.row.card?.image?.credit ?? "",

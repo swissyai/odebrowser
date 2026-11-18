@@ -1451,6 +1451,10 @@
     "help-remember-what-was-playing-in-privacy": {
       "category": "improved",
       "message": "Help says Remember what was playing is in Settings > Privacy and which video and audio Ode remembers."
+    },
+    "harness-media-checks": {
+      "category": "internal",
+      "message": "The test harness reports Command Bar row details, opens a Blank Window for its commands and sets Remember what was playing."
     }
   }
 }
