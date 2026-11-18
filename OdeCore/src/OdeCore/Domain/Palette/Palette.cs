@@ -143,8 +143,9 @@ public sealed partial class Palette {
     }
 
     /// Typed text: the best match, the address or search, the offers Tab
-    /// enters, the cards, a written answer that does not lead among them, and
-    /// every kind ranked, with a completion and suggestions.
+    /// enters, the cards with Ode's own row for the text when it does not
+    /// lead, after what the device works out and before what it looks up,
+    /// and every kind ranked, with a completion and suggestions.
     private PaletteAnswer Typed(PaletteQuery query, PaletteSuggestions question) {
         var habit = Preferences.LearnsChoices ? context.Memory.Habit(query.Text, context.Now) : null;
         var completion = Completion(question);
@@ -172,7 +173,10 @@ public sealed partial class Palette {
         var generative = GenerativeFor(query, intent, lead, local, translation);
         var cards = Cards(local, query, question, intent, lead, translation, generative);
         bool hasCard = cards.Count > 0;
-        if (HelpBelow(query, local, lead, translation) is { } help) cards = [.. cards, help];
+        if (OdeRowBelow(query, local, lead, translation, ranked) is { } own) {
+            if (own.Kind != PaletteRowKind.Answer) ranked.RemoveAll(entry => ReferenceEquals(entry.Row, own));
+            cards = cards.Any(WorkedOut) ? [.. cards, own] : [own, .. cards];
+        }
         if (cards.Count > 0) groups.Add(new(PaletteSection.Card, cards));
         var shown = groups.SelectMany(group => group.Rows).Concat(ranked.Select(entry => entry.Row)).ToList();
         groups.AddRange(Preferences.Layout.GroupsByKind ? Sections(ranked) : Blended(ranked));

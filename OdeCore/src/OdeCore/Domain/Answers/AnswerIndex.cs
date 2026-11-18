@@ -180,6 +180,10 @@ internal sealed class AnswerIndex {
     /// the search unless it leads.
     public AnswerCard? Match(string text) => Answering(text)?.Card;
 
+    /// Whether `text` is, word for word, one of the titles, names or
+    /// questions of the card that answers it.
+    public bool NamesExactly(string text) => Answering(text)?.Exact == true;
+
     /// The card that should lead the palette for `text`, above the search,
     /// or null: the card that answers it, when the text is plainly about the
     /// browser.

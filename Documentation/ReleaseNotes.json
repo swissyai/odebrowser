@@ -1351,6 +1351,10 @@
     "command-bar-names-lead-with-doing": {
       "category": "fixed",
       "message": "In the Command Bar, “settings” and “preferences” open Settings again, and text that names something Ode does leads with doing it: “sidebar” shows or hides the sidebar, “downloads” shows downloads and “devtools” the Web Inspector. One ordinary word alone, such as “archive”, no longer runs a command it only begins."
+    },
+    "command-bar-ode-row-under-search": {
+      "category": "improved",
+      "message": "When a Command Bar search keeps Return for a word Ode also knows, such as “history” or “print”, Ode’s own row sits directly under the search, above the dictionary entry, and runs the action where there is one."
     }
   }
 }

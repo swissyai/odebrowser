@@ -9,8 +9,10 @@ namespace OdeCore.Tests;
 
 /// Doing is a command, explaining is help: text that names something Ode can
 /// do leads with doing it, as "settings" opens Settings and "sidebar" shows or
-/// hides the sidebar; and one ordinary word alone does not run a command it
-/// only begins.
+/// hides the sidebar; a word that is also a common search, as "history" or
+/// "print", keeps Return on the search with Ode's row right under it, above
+/// any dictionary entry; and one ordinary word alone does not run a command
+/// it only begins.
 public sealed partial class BrowserContractsTests {
     #region Actions - Ode's own rows
 
@@ -28,6 +30,22 @@ public sealed partial class BrowserContractsTests {
 
         Assert.Equal((kind, target), (first.Kind.Name, first.Command?.Name ?? first.SettingsPage));
         Assert.DoesNotContain(OdeRows(text), row => row.Kind == PaletteRowKind.Answer);
+    }
+
+    /// A word that is also a common search keeps Return on the search, with
+    /// Ode's row for it directly under, above the dictionary's entry for it.
+    [Theory]
+    [InlineData("history", "showHistory", null)]
+    [InlineData("print", "printPage", null)]
+    [InlineData("archive", "showArchive", null)]
+    [InlineData("notes", null, "arc-notes")]
+    [InlineData("download", "showDownloads", null)]
+    public void ACommonSearchKeepsReturnWithOdesRowDirectlyUnderIt(string text, string? command, string? answer) {
+        var rows = OdeRows(text);
+
+        Assert.Equal(PaletteRowKind.Search, rows[0].Kind);
+        Assert.Equal((command, answer), (rows[1].Command?.Name, rows[1].Answer?.Id));
+        Assert.Equal(PaletteCardKind.Definition, rows[2].Card?.Kind);
     }
 
     [Fact]

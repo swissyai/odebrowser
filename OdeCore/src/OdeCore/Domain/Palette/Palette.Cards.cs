@@ -73,15 +73,34 @@ public sealed partial class Palette {
         return PaletteLeadRule.First(context, leading);
     }
 
-    /// The written answer that answers the text but does not lead it, as for
-    /// "how much sleep do i need", shown below the search while the search
-    /// leads: never beside a translation or a local answer that answers
-    /// outright, and never under a row that leads, which the answer could
-    /// only have led in its place.
-    private PaletteRow? HelpBelow(PaletteQuery query, LocalAnswer local, PaletteCandidate? lead, PaletteTranslationLookup? translation) =>
-        translation is null && lead is null && Preferences.Offers(PaletteSource.Answers) && !local.AnswersOutright
-        && AnswerCatalog.Shipped.Index.Match(query.Text) is { } card
-            ? AnswerFinder.Row(card, PaletteReason.Answers) : null;
+    /// Ode's own row for text it answers without leading, below the search
+    /// and above any card the device looked up, a dictionary entry
+    /// included, though after one it worked out itself: what the
+    /// written answer the text names exactly does, as Show History for
+    /// "history", when that command or settings page is ranked, else the
+    /// answer itself, as for "notes" or "how much sleep do i need". Never
+    /// beside a translation or a local answer that answers outright, and
+    /// never under a row that leads, which Ode's row could only have led in
+    /// its place.
+    private PaletteRow? OdeRowBelow(PaletteQuery query, LocalAnswer local, PaletteCandidate? lead, PaletteTranslationLookup? translation,
+        IReadOnlyList<PaletteCandidate> ranked) {
+        if (translation is not null || lead is not null || !Preferences.Offers(PaletteSource.Answers) || local.AnswersOutright
+            || AnswerCatalog.Shipped.Index.Match(query.Text) is not { } card) return null;
+        var action = card.Action;
+        var doing = AnswerCatalog.Shipped.Index.NamesExactly(query.Text) && action is not null
+            ? ranked.FirstOrDefault(entry => action.Command is { } command && entry.Row.Command == command
+                || action.SettingsPage is { } page && entry.Row.Kind == PaletteRowKind.SettingsPage && entry.Row.SettingsPage == page
+                    && !SettingsPageFinder.IsSettings(entry.Row))
+            : null;
+        return doing?.Row ?? AnswerFinder.Row(card, PaletteReason.Answers);
+    }
+
+    /// Whether `row` is a card the device worked out for the text itself,
+    /// as arithmetic, a conversion, a time or a question back, rather than
+    /// a definition, summary or model answer it looked up.
+    private static bool WorkedOut(PaletteRow row) =>
+        row.Card?.Kind is { } kind && (kind == PaletteCardKind.Calculation || kind == PaletteCardKind.Conversion
+            || kind == PaletteCardKind.Time || kind == PaletteCardKind.Clarification);
 
     private static PaletteTranslationLookup? TranslationFor(PaletteQuery query, PaletteRow? intent) =>
         intent?.Kind != PaletteRowKind.OpenAddress && !NamesScheme(query.Text) ? TranslationLookup.Of(query.Text) : null;
