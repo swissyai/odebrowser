@@ -47,10 +47,10 @@ enum SessionPreviewSeed {
 
     private static func workTabs(folderID: UUID) -> [TabState.Seed] {
         [
-            tab("Apple", "https://apple.com", "apple.logo", .pinned),
+            tab("Apple", "https://apple.com", "globe", .pinned),
             tab("GitHub", "https://github.com", "chevron.left.forwardslash.chevron.right", .pinned),
             tab("Linear", "https://linear.app", "line.3.horizontal.decrease.circle.fill", .pinned),
-            tab("WebKit", "https://webkit.org", "safari.fill", .pinned),
+            tab("WebKit", "https://webkit.org", "globe", .pinned),
             tab(
                 "Apple sidebars", "https://developer.apple.com/design/human-interface-guidelines/sidebars",
                 "sidebar.left", .saved, folderID),
@@ -71,7 +71,7 @@ enum SessionPreviewSeed {
             name: "Personal", symbol: "house.fill", accent: .orange, branding: SpaceAccent.indigo.house,
             folders: [folder],
             tabs: [
-                tab("Apple", "https://apple.com", "apple.logo", .pinned),
+                tab("Apple", "https://apple.com", "globe", .pinned),
                 tab("YouTube", "https://youtube.com", "play.fill", .pinned),
                 tab("Music", "https://music.apple.com", "music.note", .pinned),
                 tab("Maps", "https://maps.apple.com", "map.fill", .pinned),

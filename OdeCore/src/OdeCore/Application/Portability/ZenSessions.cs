@@ -107,7 +107,7 @@ internal static class ZenSessions {
         ["time"] = "clock.fill",
         ["trash"] = "trash.fill",
         ["triangle"] = "triangle.fill",
-        ["video"] = "video.fill",
+        ["video"] = "play.rectangle.fill",
         ["volume-high"] = "speaker.wave.3.fill",
         ["wallet"] = "wallet.pass.fill",
         ["warning"] = "exclamationmark.triangle.fill",

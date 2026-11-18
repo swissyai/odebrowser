@@ -47,7 +47,7 @@ struct BrowserOnboardingWindowPreviewFixture {
             profiles: []
         ),
         icon: NSImage(
-            systemSymbolName: "safari.fill",
+            systemSymbolName: "globe",
             accessibilityDescription: "Preview browser"
         ) ?? NSImage(size: NSSize(width: 54, height: 54))
     )

@@ -27,7 +27,7 @@ enum BrowserSidebarPreviewFixture {
                 idByte: 0x41,
                 title: "Apple Developer",
                 path: "/preview/apple-developer",
-                symbol: "apple.logo",
+                symbol: "globe",
                 placement: .pinned
             ),
             tab(

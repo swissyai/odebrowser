@@ -73,7 +73,7 @@ struct BrowserDeveloperViewportMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Viewport Preview", systemImage: "macbook.and.iphone")
+            Label("Viewport Preview", systemImage: "aspectratio")
                 .labelStyle(.iconOnly)
                 .frame(height: BrowserDeveloperToolbarMetrics.buttonSize)
         }

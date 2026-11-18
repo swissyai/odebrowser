@@ -195,7 +195,17 @@ struct BrowserIconCatalog: Sendable {
         "macmini", "imac", "macstudio", "visionpro", "vision.pro", "applelogo", "apple.", "icloud", "airtag",
         "beats.", "facetime", "airplay", "carplay", "applescript", "swift", "xcode", "safari", "appclip", "siri",
         "homekit", "magicmouse", "keyboard.badge", "pencil.tip", "airport", "earpods", "headphones.over",
-        "studentdesk.ipad",
+        "studentdesk.ipad", "spatial.capture", "person.badge.key", "person.2.badge.key",
+    ]
+
+    /// Name segments of symbols the license reserves for an Apple product,
+    /// app or feature wherever they appear, such as "video" (FaceTime),
+    /// "message" (Messages) or a brand's "logo".
+    private static let productSegments: Set<Substring> = [
+        "icloud", "message", "video", "applewatch", "applepencil", "homepod", "appletv", "macbook", "iphone", "ipad",
+        "digitalcrown", "environments", "livephoto", "sharedwithyou", "shareplay", "teletype", "deskview", "opticid",
+        "faceid", "touchid", "finder", "translate", "accessibility", "voiceover", "bonjour", "arkit", "xserve",
+        "magsafe", "spatialaudio", "summary", "logo", "vision",
     ]
 
     static func isSuggestible(_ name: String) -> Bool {
@@ -203,6 +213,7 @@ struct BrowserIconCatalog: Sendable {
         let segments = name.split(separator: ".")
         if segments.first?.count == 1 { return false }
         if let last = segments.last, scriptSuffixes.contains(String(last)) { return false }
+        if segments.contains(where: productSegments.contains) { return false }
         return !productPrefixes.contains { name.hasPrefix($0) }
     }
 

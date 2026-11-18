@@ -6,11 +6,11 @@ struct BrowserDeveloperViewport: Hashable, Identifiable, Sendable {
     // MARK: - Static Variables
 
     static let compactPhone = BrowserDeveloperViewport(
-        name: "compactPhone", title: "Compact Phone", symbol: "iphone", width: 375, height: 667)
+        name: "compactPhone", title: "Compact Phone", symbol: "smartphone", width: 375, height: 667)
     static let phone = BrowserDeveloperViewport(
-        name: "phone", title: "Phone", symbol: "iphone", width: 390, height: 844)
+        name: "phone", title: "Phone", symbol: "smartphone", width: 390, height: 844)
     static let largePhone = BrowserDeveloperViewport(
-        name: "largePhone", title: "Large Phone", symbol: "iphone", width: 430, height: 932)
+        name: "largePhone", title: "Large Phone", symbol: "smartphone", width: 430, height: 932)
     static let desktop = BrowserDeveloperViewport(
         name: "desktop", title: "Desktop", symbol: "laptopcomputer", width: 1280, height: 800)
     static let wideDesktop = BrowserDeveloperViewport(

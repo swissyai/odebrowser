@@ -22,7 +22,7 @@ enum BrowserRootPreviewFixture {
                 id: uuid(0x42),
                 title: "Apple Developer",
                 url: URL(fileURLWithPath: "/preview/apple-developer"),
-                symbol: "apple.logo",
+                symbol: "globe",
                 placement: .pinned,
                 lastActivatedAt: Date(timeIntervalSince1970: 0)
             ),
@@ -30,7 +30,7 @@ enum BrowserRootPreviewFixture {
                 id: uuid(0x43),
                 title: "WebKit Notes",
                 url: URL(fileURLWithPath: "/preview/webkit-notes"),
-                symbol: "safari.fill",
+                symbol: "globe",
                 placement: .current,
                 lastActivatedAt: Date(timeIntervalSince1970: 0)
             ),
@@ -51,7 +51,7 @@ enum BrowserRootPreviewFixture {
             id: uuid(0x62),
             title: "WebKit Notes",
             url: URL(fileURLWithPath: "/preview/webkit-notes"),
-            symbol: "safari.fill",
+            symbol: "globe",
             placement: .current,
             splitGroupID: splitGroupID,
             lastActivatedAt: Date(timeIntervalSince1970: 0)

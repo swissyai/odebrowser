@@ -1006,7 +1006,7 @@
     "play.rectangle",
     "film",
     "tv",
-    "video"
+    "camera"
    ],
    "emoji": [
     "🎬",
@@ -2228,7 +2228,7 @@
    ],
    "symbols": [
     "film",
-    "video",
+    "camera",
     "movieclapper"
    ],
    "emoji": [
@@ -2248,7 +2248,7 @@
    "symbols": [
     "dot.radiowaves.left.and.right",
     "play.tv",
-    "video"
+    "play.rectangle"
    ],
    "emoji": [
     "📺",
@@ -3561,7 +3561,7 @@
    ],
    "symbols": [
     "bubble.left.and.bubble.right",
-    "message"
+    "text.bubble"
    ],
    "emoji": [
     "💬",
@@ -3579,7 +3579,7 @@
     "video"
    ],
    "symbols": [
-    "video",
+    "web.camera",
     "person.2",
     "calendar"
    ],

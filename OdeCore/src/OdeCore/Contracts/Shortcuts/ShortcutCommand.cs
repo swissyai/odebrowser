@@ -297,7 +297,7 @@ public sealed class ShortcutCommand {
         searchTerms: "split view cards move reorder rearrange left right arrow", availableWhen: ShowingSplit);
     public static readonly ShortcutCommand ToggleDeveloperToolbar = new(Kinds.ToggleDeveloperToolbar,
         name: "toggleDeveloperToolbar", ShortcutSection.View, title: "Show or Hide Developer Toolbar",
-        symbol: "macbook.and.iphone", shortcuts: Everywhere(Character("i", Command | Shift)),
+        symbol: "aspectratio", shortcuts: Everywhere(Character("i", Command | Shift)),
         searchTerms: "developer toolbar viewport preview responsive custom size", menuTitle: "Show Developer Toolbar",
         whenPageUsesKeys: ShortcutPreference.UseBoth);
     public static readonly ShortcutCommand ToggleTranslationToolbar = new(Kinds.ToggleTranslationToolbar,

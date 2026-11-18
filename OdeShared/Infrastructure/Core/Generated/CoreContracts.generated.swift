@@ -22010,7 +22010,7 @@ struct ShortcutCommand: Hashable, Sendable {
         title: LocalizedStringResource("Show or Hide Developer Toolbar"),
         searchTerms: LocalizedStringResource("developer toolbar viewport preview responsive custom size"),
         menuTitle: LocalizedStringResource("Show Developer Toolbar"),
-        symbol: "macbook.and.iphone",
+        symbol: "aspectratio",
         requiredCapability: nil,
         selects: nil,
         number: nil,

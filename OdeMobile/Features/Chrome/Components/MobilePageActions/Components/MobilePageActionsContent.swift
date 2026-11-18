@@ -66,7 +66,7 @@ struct MobilePageActionsContent: View {
         Button(
             pages.preferredContentModeActionTitle,
             systemImage: pages.activePage?.isRequestingDesktopSite == true
-                ? "iphone"
+                ? "smartphone"
                 : "desktopcomputer"
         ) {
             pages.togglePreferredContentMode()

@@ -1155,6 +1155,10 @@
     "symbols-camera-network-errors": {
       "category": "fixed",
       "message": "The camera permission and some network error pages use icons that no longer stand for FaceTime or iCloud."
+    },
+    "symbols-restricted-meaning": {
+      "category": "fixed",
+      "message": "Icons that stand for Apple products are no longer used for other things, and the icon picker no longer suggests them."
     }
   }
 }
