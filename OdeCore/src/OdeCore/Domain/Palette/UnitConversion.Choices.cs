@@ -25,8 +25,8 @@ internal sealed partial class UnitConversion {
         string prefix = match.Groups["from"].Value.Trim();
         if (Find(prefix) is not null) return [];
 
-        // Only incomplete questions may offer the separate fluid interpretation
-        // of "oz". Completed ounces-to-cup questions still require clarification.
+        // An incomplete question offers both readings of "oz"; a completed one
+        // reads it by the kind of the unit it names, as `Beside` does.
         var alternative = to.ChoiceAlternative is { } name ? Find(name) : null;
         List<UnitConversion> choices = [];
         foreach (var from in Units.OrderBy(unit => unit.ChoiceOrder > 0 ? unit.ChoiceOrder : int.MaxValue)) {

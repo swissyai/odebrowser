@@ -14,7 +14,10 @@ internal sealed partial class UnitConversion {
 
     /// A unit: its kind, the names a person types for it, what one of it is
     /// in its kind's base unit, the offset temperatures add, and how the
-    /// answer names it, once and for any other amount.
+    /// answer names it, once and for any other amount. A name that also
+    /// abbreviates a unit of another kind, as "oz" does the fluid ounce,
+    /// names that `ChoiceAlternative` beside a unit of its kind, and
+    /// `ChoiceQualifier` tells this reading apart where both are offered.
     private sealed record Unit(string Kind, string[] Names, double Scale, double Offset, string One, string Many,
         int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null);
 
@@ -398,12 +401,21 @@ internal sealed partial class UnitConversion {
         bool direct = !match.Success;
         if (direct) match = Asking().Match(text);
         if (!match.Success || ReadAmount(match) is not { } amount) return null;
-        if (Find(match.Groups["from"].Value) is not { } from || Find(match.Groups["to"].Value) is not { } to || from == to)
+        if (Find(match.Groups["from"].Value) is not { } named || Find(match.Groups["to"].Value) is not { } asked || named == asked)
             return null;
+        var (from, to) = (Beside(named, asked), Beside(asked, named));
         // An offset temperature is not a unit ratio; require its actual amount.
         if (direct && !match.Groups["amount"].Success && (from.Offset != 0 || to.Offset != 0)) return null;
         return (amount, from, to);
     }
+
+    /// `unit` as it reads beside `other`: a weight ounce converted to or from
+    /// a volume is the fluid ounce, as "cups to oz" and "how many ounces in a
+    /// gallon" ask, unless `other` is that fluid ounce, which sets the two
+    /// apart. A weight and a volume otherwise need an ingredient.
+    private static Unit Beside(Unit unit, Unit other) =>
+        unit.ChoiceAlternative is { } name && Find(name) is { } alternative && alternative.Kind == other.Kind && alternative != other
+            ? alternative : unit;
 
     /// The amount in either conversion grammar; an article means one.
     private static double? ReadAmount(Match match) => match.Groups["amount"].Success ? ReadAmount(match.Groups["amount"].Value) : 1;

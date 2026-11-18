@@ -1043,6 +1043,10 @@
     "first-run-quick-tour": {
       "category": "new",
       "message": "Try the Command Bar, quick answers, and sidebar after setup, with a quieter guide that teaches one action at a time."
+    },
+    "command-bar-fluid-ounces-in-volumes": {
+      "category": "fixed",
+      "message": "The Command Bar answers “how many ounces in a cup” with 8 US fluid ounces instead of asking whether you mean weight."
     }
   }
 }

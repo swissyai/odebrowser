@@ -63,6 +63,13 @@ public sealed partial class BrowserContractsTests {
     [InlineData("how many oz in a pound?", "16 ounces", "1 pound =", "16")]
     [InlineData("how many fluid ounces in a US cup", "8 US fluid ounces", "1 US cup =", "8")]
     [InlineData("how many fluid ounces in a cup", "8 US fluid ounces", "1 US cup =", "8")]
+    // Beside a volume an ounce is the US fluid ounce, either way round; beside a weight it stays a weight.
+    [InlineData("how many ounces in a cup", "8 US fluid ounces", "1 US cup =", "8")]
+    [InlineData("1 cup in oz", "8 US fluid ounces", "1 US cup =", "8")]
+    [InlineData("how many oz in a gallon", "128 US fluid ounces", "1 US gallon =", "128")]
+    [InlineData("8 oz to cups", "1 US cup", "8 US fluid ounces =", "1")]
+    [InlineData("500 ml to oz", "16.91 US fluid ounces", "500 milliliters =", "16.91")]
+    [InlineData("100 grams to oz", "3.527 ounces", "100 grams =", "3.527")]
     [InlineData("10 inches to cm", "25.4 centimeters", "10 inches =", "25.4")]
     [InlineData("60 mph in km/h", "96.56 kilometers per hour", "60 miles per hour =", "96.56")]
     [InlineData("1.5 gb to mb", "1500 megabytes", "1.5 gigabytes =", "1500")]
@@ -151,8 +158,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("5 grams to tsp")]
     [InlineData("ask ode 5 grams to tsp")]
     [InlineData("5 tsp to grams")]
-    [InlineData("how many oz in a cup")]
-    [InlineData("how many oz in a US cup")]
+    [InlineData("how many grams in a cup")]
+    [InlineData("how many grams in a US cup")]
+    [InlineData("oz to fl oz")]
     public void MassAndVolumeAllowPrivateEnrichmentWithoutInventingValuesOrRequestingExternalServices(string text) {
         var (device, window) = SuggestingPalette([]);
         using (device) {
@@ -179,9 +187,9 @@ public sealed partial class BrowserContractsTests {
             Assert.DoesNotContain(answer.Groups, group => group.Section == PaletteSection.SearchSuggestions);
             Assert.Null(UnitConversion.Of(text));
 
-            string from = text.Contains("oz", StringComparison.Ordinal) ? "cup"
+            string from = text.Contains("cup", StringComparison.Ordinal) ? "cup" : text.Contains("fl oz", StringComparison.Ordinal) ? "oz"
                 : text.Contains("5 tsp", StringComparison.Ordinal) ? "tsp" : "grams";
-            string to = from == "cup" ? "oz" : from == "tsp" ? "grams" : "tsp";
+            string to = from == "cup" ? "grams" : from == "oz" ? "fl oz" : from == "tsp" ? "grams" : "tsp";
             var interpretation = new PaletteInterpretation(PaletteInterpretationKind.Conversion, null, null, from, to, null);
             foreach (var result in new[] {
                 new PaletteGenerativeResult(lookup, "999", PaletteGenerativeStatus.Answered),
