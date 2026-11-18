@@ -117,6 +117,9 @@ internal sealed class Page {
     /// whatever memory pressure or cleanup would otherwise take.
     public bool RunsMedia => Phase == PagePhase.Live && shown.Media != PageMediaActivity.None;
 
+    /// Whether the page's engine last said it plays media now.
+    public bool PlaysMedia => Phase == PagePhase.Live && shown.Media.HasFlag(PageMediaActivity.Playing);
+
     /// Trusted editing is a page-lifetime latch, not saved text. Unknown
     /// bridge state cannot authorize a browser-initiated document discard.
     private bool hasReportedDraft;

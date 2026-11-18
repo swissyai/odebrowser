@@ -1483,6 +1483,10 @@
     "sub-space-history-shared": {
       "category": "fixed",
       "message": "A Sub-Space's History lists its group's pages, and removing a site there removes it from the whole group."
+    },
+    "continue-watching-playing-tab-first": {
+      "category": "improved",
+      "message": "When a tab is playing, “continue watching” leads with the row that switches to it."
     }
   }
 }

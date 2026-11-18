@@ -358,6 +358,10 @@ internal sealed class Pages(Device device, Engines engines, IClock clock, IIdSou
         open.Values.Where(page => page.WorkspaceId == workspaceId && page.RunsMedia).Select(page => page.TabId).OfType<Guid>()
             .ToHashSet();
 
+    /// The tabs whose pages play media now, as their engines last said.
+    internal IReadOnlySet<Guid> TabsPlayingMedia() =>
+        open.Values.Where(page => page.PlaysMedia).Select(page => page.TabId).OfType<Guid>().ToHashSet();
+
     /// Forgets what a tab kept once the tab is gone from its Space, closed or
     /// archived, or its Space is gone or being deleted.
     public void PruneRestoreStates() {

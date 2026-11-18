@@ -45,7 +45,8 @@ public sealed record PaletteSuggestions(Guid WindowId, string Text, IReadOnlyLis
     /// palette answering on another thread never holds up the window.
     internal override PaletteAnswer Answer(OdeApp app) {
         Palette palette;
-        lock (app.Gate) palette = app.Device.Palette(WindowId, SpaceId, app.Pages.OpensInternalPages, app.Clock.Now);
+        lock (app.Gate)
+            palette = app.Device.Palette(WindowId, SpaceId, app.Pages.OpensInternalPages, app.Clock.Now, app.Pages.TabsPlayingMedia());
         return palette.Answer(this);
     }
 

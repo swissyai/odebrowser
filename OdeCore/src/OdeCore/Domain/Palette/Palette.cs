@@ -61,16 +61,16 @@ public sealed partial class Palette {
         : this(space, shownTabId, isPrivate, allowsInternalPages, app, catalog, memory, spaces, now, zone, measurement, playedMedia: null) { }
 
     /// The palette as above, offering to go back to what `playedMedia` reads
-    /// the Space played.
+    /// the Space played, where the tabs `playing` play media now.
     internal Palette(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, AppPreferences app,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone,
-        MeasurementSystem? measurement, Func<IReadOnlyList<PlayedMedia>>? playedMedia) {
+        MeasurementSystem? measurement, Func<IReadOnlyList<PlayedMedia>>? playedMedia, IReadOnlySet<Guid>? playing = null) {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(spaces);
         context = new(space, shownTabId, isPrivate, allowsInternalPages, app.Palette, catalog, memory, spaces, now, zone, measurement,
-            playedMedia);
+            playedMedia, playing);
     }
 
     #endregion

@@ -66,14 +66,19 @@ internal sealed class PaletteContext {
     /// What `playedMedia` read, on first use.
     private IReadOnlyList<PlayedMedia>? played;
 
+    /// The tabs whose pages play media now.
+    public IReadOnlySet<Guid> PlayingTabs { get; }
+
     #endregion
 
     #region Constructors
 
     public PaletteContext(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, PalettePreferences preferences,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
-        MeasurementSystem? measurement = null, Func<IReadOnlyList<PlayedMedia>>? playedMedia = null) {
+        MeasurementSystem? measurement = null, Func<IReadOnlyList<PlayedMedia>>? playedMedia = null,
+        IReadOnlySet<Guid>? playingTabs = null) {
         this.playedMedia = playedMedia;
+        PlayingTabs = playingTabs ?? new HashSet<Guid>();
         Space = space;
         ShownTabId = shownTabId;
         IsPrivate = isPrivate;

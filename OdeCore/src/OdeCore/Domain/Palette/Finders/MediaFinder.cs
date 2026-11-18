@@ -334,8 +334,9 @@ internal sealed class MediaNames {
 
 /// What history remembers pages played, for text that plainly asks to go
 /// back to it, read from the newest `Device.MediaReadLimit` remembered:
-/// up to three, those that may lead first, then last played first,
-/// leaving out what played to within its last twentieth. A page still open
+/// up to three, those that may lead first, then, for a phrase, what a tab
+/// plays now, then last played first, leaving out what played to within its
+/// last twentieth. A page still open
 /// in a tab switches to that tab; another opens its address, where the site
 /// picks up where it left off. Ode only remembers the address; it never
 /// seeks or plays a page. A row that may not lead shows directly under the
@@ -373,15 +374,20 @@ internal sealed class MediaFinder : PaletteFinder {
         if (context.Space is not { } space || MediaRequest.Of(query.Text) is not { } request) yield break;
         var played = context.PlayedMedia();
         bool[] sited = request.Asking == MediaAsking.Phrase ? [] : request.SiteWords(MediaNames.Sites(played, space.History));
+        TabState? Open(PlayedMedia media) => space.Tabs.FirstOrDefault(tab => tab.Id != context.ShownTabId && tab.Url is { } url
+            && new WebAddress(url).Normalized == media.Url);
+        // For a phrase, what a tab plays now is the newest of all.
+        bool PlaysNow(PlayedMedia media) =>
+            request.Asking == MediaAsking.Phrase && Open(media) is { } tab && context.PlayingTabs.Contains(tab.Id);
         var found = played.Where(media => media.Fraction <= FinishedFraction)
             .Select(media => (Media: media, Match: request.Match(media, sited)))
             .Where(found => found.Match != MediaMatch.None)
             .OrderByDescending(found => found.Match)
+            .ThenByDescending(found => PlaysNow(found.Media))
             .Take(MaximumRows);
         int index = 0;
         foreach (var (media, match) in found) {
-            var open = space.Tabs.FirstOrDefault(tab => tab.Id != context.ShownTabId && tab.Url is { } url
-                && new WebAddress(url).Normalized == media.Url);
+            var open = Open(media);
             string title = Title(media), subtitle = Subtitle(media, context.Now, context.Zone);
             var row = (open is null
                 ? PaletteRow.Of(PaletteRowKind.History, title, subtitle, symbol: Symbol(media), address: media.Url)

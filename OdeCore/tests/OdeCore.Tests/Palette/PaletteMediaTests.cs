@@ -593,6 +593,36 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
+    public void WhatATabPlaysNowLeadsThePlainPhrases() {
+        using var directory = new StorageDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var (app, engine, workspace, space, page, window) = StoredBrowsing(directory, new TestClock(now));
+        using var disposal = app;
+        const string Playing = "https://video.example/watch/playing", Newer = "https://video.example/watch/newer";
+        var (tab, tabPage) = (Guid.NewGuid(), Guid.NewGuid());
+        app.Send(new OpenTab(workspace, window, space, tab, new TabContent(Playing, null, "Night Train"), TabPlacement.Current, null,
+            Shows: false));
+        app.Send(new OpenPage(tabPage, workspace, space, tab, window));
+        app.Report(engine, new PageCreated(tabPage));
+        Browse(app, engine, page, Playing, "Night Train");
+        Browse(app, engine, page, Newer, "Quiet Hours");
+        app.Send(new RememberMediaPlayback(workspace, space, tab, Playing, "Night Train", null, null, true, 1800, 1380, now.AddHours(-2)));
+        app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), Newer, "Quiet Hours", null, null, true, 1800,
+            600, now.AddHours(-1)));
+        app.Send(new ShowTab(window, space, TabOf(app, workspace, space)));
+        app.History!.Flush();
+        PaletteRow Lead(string text) => app.Query(Asking(window, text)).Groups.SelectMany(group => group.Rows).First();
+
+        Assert.Equal("Continue Quiet Hours", Lead("continue watching").Title);
+        app.Report(engine, new PageStateChanged(tabPage, Showing(Playing) with { Media = PageMediaActivity.Playing }));
+        app.Drain();
+        var lead = Lead("continue watching");
+        Assert.Equal((PaletteRowKind.Tab, tab, "Continue Night Train"), (lead.Kind, lead.TabId, lead.Title));
+        // A request that names something still goes by its name.
+        Assert.Equal("Continue Quiet Hours", Lead("continue quiet hours").Title);
+    }
+
+    [Fact]
     public void PickingWhatPlayedIsNeverLearned() {
         using var directory = new StorageDirectory();
         var now = DateTimeOffset.UtcNow;

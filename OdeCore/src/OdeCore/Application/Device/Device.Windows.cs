@@ -23,8 +23,10 @@ internal sealed partial class Device {
     /// the device's app-wide preferences and with what the palette of the
     /// Space's group remembers, offering the workspace's other Spaces to
     /// switch to, in the measurement system the platform named. It searches
-    /// the whole group's history.
-    public Palette Palette(Guid windowId, Guid? asked, bool allowsInternalPages, DateTimeOffset now) {
+    /// the whole group's history, and knows which tabs `playing` play media
+    /// now.
+    public Palette Palette(Guid windowId, Guid? asked, bool allowsInternalPages, DateTimeOffset now,
+        IReadOnlySet<Guid>? playing = null) {
         var window = Opened(windowId);
         var authority = Workspace(window.WorkspaceId);
         Guid spaceId;
@@ -48,7 +50,7 @@ internal sealed partial class Device {
         bool keepsHistory = Persistent() is (var persistent, _) && persistent == window.WorkspaceId;
         Func<IReadOnlyList<PlayedMedia>>? played = space is null || isPrivate || !keepsHistory ? null : () => PlayedMedia(space, MediaReadLimit);
         return new(space is null ? null : session.Searched(space), shown, isPrivate,
-            allowsInternalPages, preferences, SearchCatalog, memory, others, now, zone: null, system, played);
+            allowsInternalPages, preferences, SearchCatalog, memory, others, now, zone: null, system, played, playing);
     }
 
     /// The rule that would refuse `intent` in `authority` now, or null when it
