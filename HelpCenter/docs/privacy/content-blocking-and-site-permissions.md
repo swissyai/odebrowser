@@ -9,7 +9,7 @@ keywords: [ad blocking, content blocking, ads, trackers, filter lists, strict, b
 
 ## What Ode sends and keeps {#privacy-data}
 
-Ode needs no account. Your tabs, history and passwords are kept on your Mac. Search suggestions are off until you turn them on in Settings > Search. Then they send what you type to your search engine. Intelligence stays off until you turn it on. Ode checks for updates on its own; turn off Check for updates automatically in Settings > About.
+Ode needs no account. Your tabs, history, what pages played and passwords are kept on your Mac. Search suggestions are off until you turn them on in Settings > Search. Then they send what you type to your search engine. Intelligence stays off until you turn it on. Ode checks for updates on its own; turn off Check for updates automatically in Settings > About.
 
 ## Ads and trackers
 

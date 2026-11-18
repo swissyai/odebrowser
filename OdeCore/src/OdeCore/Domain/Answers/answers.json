@@ -6229,6 +6229,36 @@
       ]
     },
     {
+      "id": "continue-watching",
+      "status": "live",
+      "kind": "task",
+      "topic": "history",
+      "title": "Go back to what you were watching or listening to",
+      "questions": [
+        "where did i stop watching",
+        "go back to the show i was watching",
+        "go back to my podcast",
+        "remember what was playing"
+      ],
+      "aliases": [
+        "Remember what was playing"
+      ],
+      "keywords": [
+        "episode",
+        "stopped"
+      ],
+      "steps": [
+        "Open the Command Bar and type continue watching, continue listening, or continue and the show's name.",
+        "Press Return to switch to its tab, or to open the page again if you closed it."
+      ],
+      "note": "Ode remembers what a page played for 30 seconds or more, with your history on this Mac. To stop it and remove what was kept, turn off Remember what was playing in a Space's Privacy settings.",
+      "help": "/history-archive-and-downloads/#continue-watching",
+      "related": [
+        "show-history",
+        "clear-history"
+      ]
+    },
+    {
       "id": "history-retention",
       "status": "live",
       "kind": "task",
@@ -7490,7 +7520,7 @@
         "collect"
       ],
       "steps": [
-        "Ode needs no account. Your tabs, history and passwords are kept on your Mac.",
+        "Ode needs no account. Your tabs, history, what pages played and passwords are kept on your Mac.",
         "Search suggestions are off until you turn them on in Settings > Search. Then they send what you type to your search engine.",
         "Intelligence stays off until you turn it on. Ode checks for updates on its own; turn off Check for updates automatically in Settings > About."
       ],
