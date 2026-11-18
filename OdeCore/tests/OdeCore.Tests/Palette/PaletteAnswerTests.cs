@@ -4,11 +4,13 @@ using Xunit;
 
 namespace OdeCore.Tests;
 
-/// How the palette uses the written answers: a question leads with its
-/// answer, whose row carries the card and what "Do it" runs, while an address,
-/// a site's name, or a question about something else that shares a word or
-/// two with an answer searches; and "help" or "ode" and Tab, or "?" and a
-/// space, narrow the palette to Ode Help, which lists only answers.
+/// How the palette uses the written answers: a question plainly about the
+/// browser leads with its answer, whose row carries the card and what "Do it"
+/// runs; an answer to other text shows right below the search, so Return
+/// still searches; an address, a site's name, or a question about something
+/// else that shares a word or two with an answer searches; and "help" or
+/// "ode" and Tab, or "?" and a space, narrow the palette to Ode Help, which
+/// lists only answers.
 public sealed partial class BrowserContractsTests {
     [Fact]
     public void AQuestionLeadsThePaletteWithItsAnswer() {
@@ -22,12 +24,33 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(PaletteReason.Answers, lead.Reason);
         Assert.Contains(asked.Groups.SelectMany(group => group.Rows), row => row.Kind == PaletteRowKind.Search);
 
-        var settings = device.Query(Asking(window, "settings")).Groups[0].Rows[0];
-        Assert.Equal(("open-settings", "settings"), (settings.Answer?.Id, settings.Answer?.Action?.ApplicationAction));
         Assert.Equal(ShortcutCommand.ReopenClosedTab, device.Query(Asking(window, "undo close tab")).Groups[0].Rows[0].Answer?.Action?.Command);
 
         foreach (var text in new[] { "github", "taylor swift", "example.org" })
             Assert.DoesNotContain(device.Query(Asking(window, text)).Groups.SelectMany(group => group.Rows), row => row.Kind == PaletteRowKind.Answer);
+    }
+
+    /// An answer to text that is not plainly about the browser, as one
+    /// ordinary word alone or an everyday question, shows as the row right
+    /// below the search, the first of the cards, so Return still searches
+    /// and the answer is one row away; the search is never replaced.
+    [Theory]
+    [InlineData("settings", "open-settings")]
+    [InlineData("sleep", "unload-tab")]
+    [InlineData("how much sleep do i need", "sleeping-tabs")]
+    [InlineData("how do i do split view?", "split-view-create")]
+    public void AnAnswerThatDoesNotLeadShowsBelowTheSearch(string text, string card) {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var window = device.Open(space);
+
+        var groups = device.Query(Asking(window, text)).Groups;
+        var rows = groups.SelectMany(group => group.Rows).ToList();
+
+        Assert.Equal(PaletteRowKind.Search, rows[0].Kind);
+        Assert.Equal((PaletteRowKind.Answer, card), (rows[1].Kind, rows[1].Answer?.Id));
+        Assert.Contains(groups, group => group.Section == PaletteSection.Card && group.Rows.Contains(rows[1]));
+        Assert.DoesNotContain(groups, group => group.Section == PaletteSection.TopHit);
     }
 
     [Theory]

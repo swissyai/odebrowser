@@ -5,8 +5,9 @@ namespace OdeCore.Domain;
 /// The written answers, which rank only when the person narrowed the palette
 /// to Ode Help: the cards that answer what was typed, best first, or the
 /// suggested ones before anything is typed. In the open palette an answer
-/// never joins the ranked rows; it leads, through its own lead rule, when the
-/// text asks something one card answers.
+/// never joins the ranked rows; when one card answers the text, it leads,
+/// through its own lead rule, if the text is plainly about the browser, and
+/// otherwise shows below the search.
 internal sealed class AnswerFinder : PaletteFinder {
     #region Static Variables
 

@@ -72,9 +72,10 @@ internal sealed class PaletteLeadRule {
     });
 
     /// The written answer to what the text asks, when one card answers it
-    /// clearly, the text asks no local numeric answer or time, which a card
-    /// below the search answers, and the text is not the whole name of a row
-    /// that leads by its name, such as a folder.
+    /// clearly and the text is plainly about the browser, the text asks no
+    /// local numeric answer or time, which a card below the search answers,
+    /// and the text is not the whole name of a row that leads by its name,
+    /// such as a folder. An answer that does not lead shows below the search.
     public static readonly PaletteLeadRule Answer = new((context, leading) =>
         leading.Completes && context.Preferences.Offers(PaletteSource.Answers) && !leading.Local.AnswersOutright
             && !NamesWhole(leading) && AnswerCatalog.Shipped.Index.Lead(leading.Query.Text) is { } card

@@ -80,11 +80,30 @@ treats as one; a typo fixed against the words the cards hold; two words typed
 as one; and bonuses for a card whose title, alias or question the text is, or
 whose alias the text holds whole. `AnswerWeights.Tuned` holds the weights.
 
-An answer leads the Command Bar, above the search for the text, when the text
-is one of a card's titles, aliases or questions, when it reads as a question
-and its best card scores clearly, or when one card outscores every other by a
-wide margin. An address never leads with an answer. "Do It" runs the card's
-action and "Read More" opens its guide; Return runs the one Tab is on.
+A card answers the text when the text is one of its titles, aliases or
+questions, when it reads as a question and the card scores clearly, or when
+the card outscores every other by a wide margin; in the last two cases most
+of the words typed must be the card's own. An address is answered by no card.
+
+The answer leads the Command Bar, above the search, only when the text is
+plainly about the browser: it is one of the card's titles, aliases or
+questions, unless it is one ordinary word alone, such as "sleep"; it names
+Ode; or it holds a browser word the card holds. Otherwise the answer shows as
+the first card below the search, so Return still searches and the answer is
+one arrow key away. "Do It" runs the card's action and "Read More" opens its
+guide; Return runs the one Tab is on.
+
+The browser words are in `OdeCore/src/OdeCore/Domain/Answers/vocabulary.json`,
+which `Scripts/generate-answer-vocabulary.py` derives from the cards: words a
+card is about that the cards write as ordinary lowercase words, not product
+names, and that are rare in ordinary English, below a Zipf frequency of 3.5 in
+the wordfreq English list, such as "sidebar", "favicon" and "incognito".
+Common words such as "tab" or "window" are not browser words, since everyday
+searches use them too. Run the script after changing the cards:
+
+```sh
+uv run --no-project --with wordfreq==3.1.1 python Scripts/generate-answer-vocabulary.py
+```
 
 Typing "help" or "ode" and Tab, or "?" and a space, enters Ode Help, which
 lists only answers: the suggested cards before anything is typed, then the

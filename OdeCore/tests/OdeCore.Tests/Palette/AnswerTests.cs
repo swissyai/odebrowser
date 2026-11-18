@@ -11,10 +11,11 @@ namespace OdeCore.Tests;
 /// The written answers the palette shows: every card Ode ships reads, runs a
 /// command Ode has and links a guide; real questions in people's own words
 /// rank their card first at least nine times in ten, which holds for the
-/// fifth of them kept back from tuning too; a question leads the palette with
-/// its answer while an address, a site's name or an everyday search that
-/// shares a few words with an answer searches as before; and the palette's
-/// Ode Help mode lists only answers.
+/// fifth of them kept back from tuning too; a question plainly about the
+/// browser leads the palette with its answer, while another that one answer
+/// answers shows it below the search, and an address, a site's name or an
+/// everyday search that shares a few words with an answer searches as before;
+/// and the palette's Ode Help mode lists only answers.
 public sealed class AnswerTests(ITestOutputHelper output) {
     #region Static Variables
 
@@ -59,21 +60,38 @@ public sealed class AnswerTests(ITestOutputHelper output) {
             $"Only {accuracy:P1} of the golden questions rank their card first; at least {RequiredAccuracy:P0} must.");
     }
 
+    /// Text plainly about the browser leads with its answer: a name or
+    /// question of the answer, one browser word alone, a browser word the
+    /// answer holds, or Ode's name.
     [Theory]
     [InlineData("how do i split view", "split-view-create")]
     [InlineData("undo close tab", "reopen-closed-tab")]
     [InlineData("where are my boosts", "edit-boost")]
-    [InlineData("settings", "open-settings")]
     [InlineData("little arc", "quick-window")]
-    [InlineData("easels", "arc-easels")]
-    [InlineData("how do i do split view?", "split-view-create")]
     [InlineData("tabs on top", "top-tabs")]
     [InlineData("tree style tabs", "tree-tabs")]
     [InlineData("back to playing tab", "back-to-playing-tab")]
     [InlineData("tear off a tab", "drag-tab-out")]
     [InlineData("tear-off tab", "drag-tab-out")]
+    [InlineData("incognito", "private-window")]
+    [InlineData("sidebar with only favicons", "icon-only-sidebar")]
+    [InlineData("ode uses too much ram", "sleeping-tabs")]
     public void AQuestionLeadsWithItsAnswer(string text, string card) =>
         Assert.Equal(card, AnswerCatalog.Shipped.Index.Lead(text)?.Id);
+
+    /// Text one answer answers that is not plainly about the browser, as one
+    /// ordinary word alone or a question in everyday words, matches its
+    /// answer, which the palette shows below the search, but does not lead.
+    [Theory]
+    [InlineData("settings", "open-settings")]
+    [InlineData("easels", "arc-easels")]
+    [InlineData("sleep", "unload-tab")]
+    [InlineData("how do i do split view?", "split-view-create")]
+    [InlineData("how much sleep do i need", "sleeping-tabs")]
+    public void AnAnswerNotPlainlyAboutTheBrowserMatchesWithoutLeading(string text, string card) {
+        Assert.Equal(card, AnswerCatalog.Shipped.Index.Match(text)?.Id);
+        Assert.Null(AnswerCatalog.Shipped.Index.Lead(text));
+    }
 
     [Theory]
     [InlineData("github.com")]

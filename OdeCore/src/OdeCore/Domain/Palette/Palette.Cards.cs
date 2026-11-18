@@ -5,9 +5,11 @@ namespace OdeCore.Domain;
 /// The short answers the palette shows below the search: arithmetic, a
 /// unit conversion, the time somewhere or a date, worked out here, else a definition
 /// the platform looked up in the device's dictionary, else, where the person
-/// turned web answers on, an encyclopedia summary the platform fetched. A
-/// card never leads, so a late one never moves the row Return runs, and a
-/// local card needs no dictionary or web-answer lookup.
+/// turned web answers on, an encyclopedia summary the platform fetched; and
+/// last, a written answer that answers the text without leading it, so Return
+/// still searches and the answer is one row away. A card never leads, so a
+/// late one never moves the row Return runs, and a local card needs no
+/// dictionary or web-answer lookup.
 public sealed partial class Palette {
     #region Actions - Cards
 
@@ -66,10 +68,19 @@ public sealed partial class Palette {
         if (translation is not null) return null;
         if (Preferences.Offers(PaletteSource.AskOde) && Preferences.Offers(PaletteSource.Answers)
             && GenerativeAnswerLookup.IsExplicit(leading.Query.Text) && !leading.Local.AnswersOutright
-            && AnswerCatalog.Shipped.Index.Lead(GenerativeAnswerLookup.Input(leading.Query.Text)) is { } help)
+            && AnswerCatalog.Shipped.Index.Match(GenerativeAnswerLookup.Input(leading.Query.Text)) is { } help)
             return new(AnswerFinder.Row(help, PaletteReason.Answers), PaletteSource.Answers, int.MaxValue, Place: null, MayLead: true);
         return PaletteLeadRule.First(context, leading);
     }
+
+    /// The written answer that answers the text but does not lead it, as for
+    /// "how much sleep do i need", shown below the search: never beside a
+    /// translation or a local answer that answers outright, and never when an
+    /// answer already leads.
+    private PaletteRow? HelpBelow(PaletteQuery query, LocalAnswer local, PaletteCandidate? lead, PaletteTranslationLookup? translation) =>
+        translation is null && lead?.Source != PaletteSource.Answers && Preferences.Offers(PaletteSource.Answers) && !local.AnswersOutright
+        && AnswerCatalog.Shipped.Index.Match(query.Text) is { } card
+            ? AnswerFinder.Row(card, PaletteReason.Answers) : null;
 
     private static PaletteTranslationLookup? TranslationFor(PaletteQuery query, PaletteRow? intent) =>
         intent?.Kind != PaletteRowKind.OpenAddress && !NamesScheme(query.Text) ? TranslationLookup.Of(query.Text) : null;
@@ -84,7 +95,7 @@ public sealed partial class Palette {
             || intent?.Kind == PaletteRowKind.OpenAddress
             || context.Catalog.NamedBy(query.Text) is not null
             || DefinitionTerm(query, intent, lead) is not null
-            || AnswerCatalog.Shipped.Index.Lead(GenerativeAnswerLookup.Input(query.Text)) is not null) return null;
+            || AnswerCatalog.Shipped.Index.Match(GenerativeAnswerLookup.Input(query.Text)) is not null) return null;
         return GenerativeAnswerLookup.Of(query.Text);
     }
 

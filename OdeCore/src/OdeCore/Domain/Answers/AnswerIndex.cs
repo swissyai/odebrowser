@@ -33,12 +33,16 @@ internal sealed record AnswerWeights(IReadOnlyList<double> Fields, double Satura
 /// steps least; words a group of synonyms treats as one; a typo fixed against
 /// the words the answers hold; two words typed as one, as in "splitview";
 /// more for a card that holds every word asked, and most for a card whose
-/// title, name or question the text is. It also decides whether one answer
-/// should lead the palette: when the text names a card exactly, or reads as a
-/// question the best card is about and answers clearly, or names one card far
+/// title, name or question the text is. It also decides which one answer
+/// answers the text: one the text names exactly, or the best card when the
+/// text reads as a question it is about and answers clearly, or names it far
 /// better than any other and is more than the start of one of its phrases;
 /// in both of those last cases only when most of the words typed are the
-/// card's own. Text that looks like an address never leads with one.
+/// card's own. That answer leads the palette only when the text is plainly
+/// about the browser: it names the answer exactly, unless it is one ordinary
+/// word alone, or it names Ode, or it holds a browser word the answer holds.
+/// Otherwise it shows below the search, so Return still searches. Text that
+/// looks like an address is answered by no card.
 internal sealed class AnswerIndex {
     #region Static Variables
 
@@ -64,6 +68,9 @@ internal sealed class AnswerIndex {
     /// a card.
     private const double HeldShare = 0.5;
 
+    /// The browser's own name, as the answers' words read it.
+    private const string ProductName = "ode";
+
     #endregion
 
     #region Variables
@@ -71,6 +78,7 @@ internal sealed class AnswerIndex {
     private readonly AnswerWeights weights;
     private readonly IReadOnlyList<Document> documents;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> synonyms;
+    private readonly IReadOnlySet<string> browserWords;
     private readonly Dictionary<string, double> idf = new(StringComparer.Ordinal);
     private readonly double[] averages = new double[Fields];
 
@@ -88,6 +96,7 @@ internal sealed class AnswerIndex {
         ArgumentNullException.ThrowIfNull(catalog);
         this.weights = weights ?? AnswerWeights.Tuned;
         synonyms = catalog.Synonyms;
+        browserWords = catalog.BrowserWords;
         documents = [.. catalog.Entries.Select(entry => Document.Of(entry, Canonical))];
         Dictionary<string, int> frequency = new(StringComparer.Ordinal);
         foreach (var document in documents) {
@@ -160,22 +169,45 @@ internal sealed class AnswerIndex {
     /// How rare `term` is among the answers, or nothing for a word none holds.
     private double Rarity(string term) => idf.GetValueOrDefault(term);
 
-    /// The card that should lead the palette for `text`, or null.
-    public AnswerCard? Lead(string text) {
+    /// The card that answers `text`, or null; the palette shows it below
+    /// the search unless it leads.
+    public AnswerCard? Match(string text) => Answering(text)?.Card;
+
+    /// The card that should lead the palette for `text`, above the search,
+    /// or null: the card that answers it, when the text is plainly about the
+    /// browser.
+    public AnswerCard? Lead(string text) =>
+        Answering(text) is { } best && PlainlyAboutTheBrowser(best, AnswerText.Of(text)) ? best.Card : null;
+
+    /// The best match when it answers `text`.
+    private AnswerMatch? Answering(string text) {
         ArgumentNullException.ThrowIfNull(text);
         if (LooksLikeAddress(text)) return null;
         var matches = Rank(text);
         if (matches.Count == 0) return null;
         var best = matches[0];
-        if (best.Exact) return best.Card;
+        if (best.Exact) return best;
         var asked = AnswerText.Of(text);
         // Small words alone, as the start of "what is the", ask nothing yet.
         if (!asked.HasContent || best.Held <= HeldShare) return null;
         if (asked.ReadsAsQuestion && best.Score >= QuestionFloor && (best.Coverage > QuestionCoverage || best.Score >= StrongFloor))
-            return best.Card;
+            return best;
         double next = matches.Count > 1 ? matches[1].Score : 0;
         return asked.Words.Count >= 2 && best.Score >= StrongFloor && best.Score >= StrongMargin * next && !OnlyBegins(best.Card, asked)
-            ? best.Card : null;
+            ? best : null;
+    }
+
+    /// Whether `asked`, which `best` answers, is plainly about the browser:
+    /// it names the answer exactly, unless it is one word alone that is no
+    /// browser word, as "sleep" or "restore"; it names Ode; or it holds a
+    /// browser word the answer holds, as "sidebar" or "favicon". Text that
+    /// shares only ordinary words with an answer, as "how much sleep do i
+    /// need", may be an everyday search.
+    private bool PlainlyAboutTheBrowser(AnswerMatch best, AnswerText asked) {
+        if (best.Exact) return asked.Words.Count != 1 || browserWords.Contains(asked.Words[0]);
+        if (asked.Words.Contains(ProductName)) return true;
+        var document = documents.First(document => ReferenceEquals(document.Card, best.Card));
+        return asked.Terms.Any(term => browserWords.Contains(term) && document.Held.Contains(term));
     }
 
     /// Whether `asked` is only the start of one of `card`'s names or

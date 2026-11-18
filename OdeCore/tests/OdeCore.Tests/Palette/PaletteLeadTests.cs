@@ -32,7 +32,7 @@ public sealed partial class BrowserContractsTests {
     /// Each command a person might type, with the kind of row Return runs and
     /// the command it runs, directly or through an answer's "Do it": a command
     /// whose title the text names leads; text that names no title leaves the
-    /// answer about it, or the search when no command does what it asks.
+    /// search, with any answer about it below.
     [Theory]
     [InlineData("new private window", "command", "newPrivateWindow")]
     [InlineData("pin tab", "command", "toggleSelectedTabPinned")]
@@ -41,11 +41,11 @@ public sealed partial class BrowserContractsTests {
     [InlineData("duplicate tab", "command", "duplicateTab")]
     [InlineData("zoom in", "command", "zoomIn")]
     [InlineData("copy url", "answer", "copyPageLink")]
-    [InlineData("split view with github", "answer", "splitWithNextTab")]
+    [InlineData("split view with github", "search", null)]
     [InlineData("go back", "answer", "back")]
     [InlineData("toggle sidebar", "answer", "toggleSidebar")]
-    [InlineData("clear browsing history", "answer", "showHistory")]
-    [InlineData("mute this tab", "answer", null)]
+    [InlineData("clear browsing history", "search", null)]
+    [InlineData("mute this tab", "search", null)]
     [InlineData("bookmark this page", "answer", null)]
     [InlineData("close all other tabs", "search", null)]
     [InlineData("open new tab", "search", null)]

@@ -143,7 +143,8 @@ public sealed partial class Palette {
     }
 
     /// Typed text: the best match, the address or search, the offers Tab
-    /// enters, and every kind ranked, with a completion and suggestions.
+    /// enters, the cards, a written answer that does not lead among them, and
+    /// every kind ranked, with a completion and suggestions.
     private PaletteAnswer Typed(PaletteQuery query, PaletteSuggestions question) {
         var habit = Preferences.LearnsChoices ? context.Memory.Habit(query.Text, context.Now) : null;
         var completion = Completion(question);
@@ -170,6 +171,8 @@ public sealed partial class Palette {
         if (intents.Count > 0) groups.Add(new(PaletteSection.Intent, intents));
         var generative = GenerativeFor(query, intent, lead, local, translation);
         var cards = Cards(local, query, question, intent, lead, translation, generative);
+        bool hasCard = cards.Count > 0;
+        if (HelpBelow(query, local, lead, translation) is { } help) cards = [.. cards, help];
         if (cards.Count > 0) groups.Add(new(PaletteSection.Card, cards));
         var shown = groups.SelectMany(group => group.Rows).Concat(ranked.Select(entry => entry.Row)).ToList();
         groups.AddRange(Preferences.Layout.GroupsByKind ? Sections(ranked) : Blended(ranked));
@@ -177,7 +180,7 @@ public sealed partial class Palette {
         var answer = new PaletteAnswer(groups,
             completion is null ? null : new(question.Text, completion.Text[question.Text.Length..], Accepted(completion)),
             null, offered, PaletteScope.Offered(Preferences, query.Text), matching, null);
-        return WithLookups(answer, query, intent, lead, local, cards.Count > 0, translation, generative);
+        return WithLookups(answer, query, intent, lead, local, hasCard, translation, generative);
     }
 
     private static PaletteAnswer Answered(IReadOnlyList<PaletteGroup> groups) => new(groups, null, null, null, null, [], null);

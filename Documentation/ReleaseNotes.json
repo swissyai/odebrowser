@@ -1319,6 +1319,10 @@
     "answer-browser-vocabulary": {
       "category": "internal",
       "message": "Help answers carry a generated list of browser words, words the answers are about that are rare in ordinary English, which a later change reads to decide when an answer leads."
+    },
+    "command-bar-help-below-search": {
+      "category": "fixed",
+      "message": "An Ode Help answer takes Return in the Command Bar only when what you type is plainly about the browser: it names the answer, names Ode, or uses a browser word such as “sidebar” or “favicon”. Otherwise, as for “how much sleep do i need” or “settings” alone, the answer shows right below the search, so Return still searches."
     }
   }
 }

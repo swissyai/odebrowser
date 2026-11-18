@@ -541,8 +541,12 @@ public sealed partial class BrowserContractsTests {
             Assert.True(after.KeepsQueryPrivate);
             Assert.Null(after.SuggestionAddress);
             Assert.Null(after.WebLookup);
-            var card = CardOf(after);
+            // The clarification is the first card; a written answer about
+            // conversions, which does not lead, may follow it.
+            var cards = after.Groups.Single(group => group.Section == PaletteSection.Card).Rows;
+            var card = cards[0].Card!;
             Assert.Equal(PaletteCardKind.Clarification, card.Kind);
+            Assert.All(cards.Skip(1), row => Assert.Equal(PaletteRowKind.Answer, row.Kind));
             Assert.False(card.Kind.CopiesValue);
             Assert.Null(card.Value);
             Assert.Null(UnitConversion.Of(text));

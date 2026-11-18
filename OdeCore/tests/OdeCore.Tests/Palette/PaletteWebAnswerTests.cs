@@ -82,9 +82,9 @@ public sealed partial class BrowserContractsTests {
             Assert.Null(CardOf(Asked("albert einstein", summary with { ImageArtist = null })).Image);
             Assert.Null(CardOf(Asked("albert einstein", summary with { ImageLicense = "Fair use" })).Image);
 
-            // Another title, a list or a disambiguation page shows nothing.
-            Assert.DoesNotContain(Asked("time in togo now", summary with { Title = "Time in Togo" }).Groups,
-                group => group.Section == PaletteSection.Card);
+            // Another title, a list or a disambiguation page shows no summary.
+            Assert.DoesNotContain(Asked("time in togo now", summary with { Title = "Time in Togo" }).Groups.SelectMany(group => group.Rows),
+                row => row.Card is not null);
             Assert.DoesNotContain(Asked("einstein", summary).Groups, group => group.Section == PaletteSection.Card);
             Assert.DoesNotContain(Asked("albert einstein", summary with { Type = "disambiguation" }).Groups,
                 group => group.Section == PaletteSection.Card);
