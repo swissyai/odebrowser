@@ -58,7 +58,7 @@ struct BrowserGettingStartedTourCue: View {
             }
             return "Saved tabs stay put. Open tabs you leave alone for \(interval) move to Archive."
         }
-        return "No account. No AI unless you turn it on. Your tabs export any time."
+        return "No Ode account. AI stays off until you turn it on. Your tabs export any time."
     }
 
     private var shownShortcut: BrowserShortcut? { tour.heldShortcut ?? tour.expectedShortcut }

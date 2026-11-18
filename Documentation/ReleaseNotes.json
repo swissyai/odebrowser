@@ -1167,6 +1167,10 @@
     "private-windows-no-intelligence": {
       "category": "fixed",
       "message": "Tabs in a private window are never sent to a model: pinning, saving and tidying there leave titles as they are."
+    },
+    "welcome-ode-account-wording": {
+      "category": "improved",
+      "message": "The welcome and the tour's last screen say there is no Ode account and that AI stays off until you turn it on."
     }
   }
 }

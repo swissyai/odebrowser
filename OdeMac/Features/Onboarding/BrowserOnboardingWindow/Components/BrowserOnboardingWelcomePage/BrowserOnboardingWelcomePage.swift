@@ -39,7 +39,7 @@ struct BrowserOnboardingWelcomePage: View {
                 "A Mac browser with one Command Bar for everything and tabs that stay in order."
             )
             .padding(.top, OdeSpacing.medium)
-            Text("No account · No AI unless you turn it on · Free and open source")
+            Text("No Ode account · AI stays off until you turn it on · Free and open source")
                 .font(OdeTypography.sans(13, weight: .medium))
                 .foregroundStyle(OdeBrandTheme.textSecondary)
                 .multilineTextAlignment(.center)
