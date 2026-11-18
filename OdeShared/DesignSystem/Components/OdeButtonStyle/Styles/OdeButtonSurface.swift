@@ -47,7 +47,7 @@ struct OdeButtonSurface: View {
             .padding(.horizontal, OdeButtonMetrics.prominentHorizontalPadding)
             .frame(minHeight: OdeButtonMetrics.prominentHeight)
             .background {
-                Capsule().fill(
+                capsule.fill(
                     (tint ?? OdeBrandPalette.butter)
                         .opacity(
                             configuration.isPressed
@@ -57,7 +57,7 @@ struct OdeButtonSurface: View {
                 )
             }
             .overlay {
-                Capsule().strokeBorder(
+                capsule.strokeBorder(
                     OdeBrandPalette.ink
                         .opacity(OdeButtonMetrics.inkStrokeOpacity),
                     lineWidth: OdeButtonMetrics.strokeWidth
@@ -78,14 +78,14 @@ struct OdeButtonSurface: View {
             .padding(.horizontal, OdeButtonMetrics.standardHorizontalPadding)
             .frame(minHeight: OdeButtonMetrics.standardHeight)
             .background {
-                Capsule().fill(
+                capsule.fill(
                     configuration.isPressed || isHovering
                         ? OdeBrandTheme.surface
                         : OdeBrandTheme.canvas
                 )
             }
             .overlay {
-                Capsule().strokeBorder(
+                capsule.strokeBorder(
                     OdeBrandTheme.line,
                     lineWidth: OdeButtonMetrics.strokeWidth
                 )
@@ -106,10 +106,10 @@ struct OdeButtonSurface: View {
             .padding(.horizontal, OdeButtonMetrics.standardHorizontalPadding)
             .frame(minHeight: OdeButtonMetrics.standardHeight)
             .background {
-                Capsule().fill(tint.opacity(tintedFillOpacity(isEmphasized: false)))
+                capsule.fill(tint.opacity(tintedFillOpacity(isEmphasized: false)))
             }
             .overlay {
-                Capsule().strokeBorder(
+                capsule.strokeBorder(
                     tint.opacity(OdeButtonMetrics.tintEmphasizedStroke),
                     lineWidth: OdeButtonMetrics.strokeWidth
                 )
@@ -164,6 +164,11 @@ struct OdeButtonSurface: View {
             .contentShape(.rect)
             .odeFocusShape(Circle())
     }
+
+    /// The outline of every capsule role, with true half-circle ends. A
+    /// continuous curve at half the height can draw straight edges beside
+    /// the ends, which Core Animation's layer snapshots show.
+    private var capsule: Capsule { Capsule(style: .circular) }
 
     private var resolvedTint: Color { tint ?? OdeBrandTheme.accent }
     private var resolvedTextTint: Color { tint ?? OdeBrandTheme.accentText }
