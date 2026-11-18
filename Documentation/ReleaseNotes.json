@@ -1075,6 +1075,10 @@
     "harness-held-setup": {
       "category": "internal",
       "message": "The test harness can hold setup pages and finish the tour answer step for review captures."
+    },
+    "keychain-page-arc-sign-ins": {
+      "category": "improved",
+      "message": "When Arc sign-ins come over with passwords, the Keychain page says the same key unlocks them."
     }
   }
 }

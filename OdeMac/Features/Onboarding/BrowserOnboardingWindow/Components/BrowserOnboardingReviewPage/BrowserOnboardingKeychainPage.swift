@@ -7,6 +7,9 @@ struct BrowserOnboardingKeychainPage: View {
     let browserTitle: String
     /// Whether the import brings saved passwords, rather than Arc's sign-ins alone.
     let bringsPasswords: Bool
+    /// Whether the same key also opens the Arc sign-ins the import carries
+    /// into new Spaces.
+    var unlocksSignIns = false
     /// Whether macOS refused the key the last time it asked.
     let wasRefused: Bool
     let isImporting: Bool
@@ -28,6 +31,9 @@ struct BrowserOnboardingKeychainPage: View {
                             paragraph(
                                 "\(browserTitle) keeps your saved passwords locked with a key in your Mac's keychain. macOS asks before Ode can read it."
                             )
+                            if unlocksSignIns {
+                                paragraph("The same key also unlocks the \(browserTitle) sign-ins you selected.")
+                            }
                             // Spaces sync Ode's passwords with iCloud by default,
                             // so the page cannot say they stay on this Mac.
                             paragraph(

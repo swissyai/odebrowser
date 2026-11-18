@@ -20,6 +20,7 @@ struct BrowserOnboardingReviewPage: View {
             BrowserOnboardingKeychainPage(
                 browserTitle: setupReview.title,
                 bringsPasswords: setupReview.includedPasswordCount > 0,
+                unlocksSignIns: flow.bringsSignIns && flow.supportsSignInCarry,
                 wasRefused: flow.keychainWasRefused,
                 isImporting: flow.isCommittingImport,
                 back: flow.dismissKeychainExplanation,
