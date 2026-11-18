@@ -128,47 +128,43 @@ internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyLis
     }
 
     /// Which of the words name a site, where `sites` are the names of the
-    /// sites of everything remembered: a word that is one of them, or a last
-    /// word that starts one.
-    public bool[] SiteWords(IReadOnlySet<string> sites) {
-        int letters = Asking == MediaAsking.Stated ? StatedPrefix : BarePrefix;
-        return [.. Words.Select((word, index) => sites.Contains(word) || index == Words.Count - 1 && word.Length >= letters
-            && sites.Any(name => name.StartsWith(word, StringComparison.Ordinal)))];
-    }
+    /// sites the Space's history holds: each word that is one of them.
+    public bool[] SiteWords(IReadOnlySet<string> sites) => [.. Words.Select(sites.Contains)];
 
     /// How well `media` answers this request, where `sited` tells which of
-    /// its words name a site, as `SiteWords` reads them. A word that names a
-    /// site matches only the site's name; every other word matches the
-    /// title, show or artist, album or page title. Media of the other kind,
-    /// where both are known, never answers. A phrase is answered by all the
-    /// rest. A stated request leads with media named by every word whole,
-    /// the last perhaps by its first two letters or more, and nothing else.
-    /// A bare request leads with media one of whose names or whose site is
-    /// named by every word whole, the words covering more than half of that
-    /// name's words that are not small, unless that name holds the verb
-    /// typed, as "Continue Your Spanish" does; media named by every word
-    /// some other way, or by the start of the last word from three letters,
-    /// shows under the search.
+    /// its words name a site, as `SiteWords` reads them. Words that all name
+    /// sites match only the site's name, so a page titled after a site is
+    /// never taken for it; otherwise every word matches the title, show or
+    /// artist, album or page title, and a word that names a site may match
+    /// the site's name instead. Media of the other kind, where both are
+    /// known, never answers. A phrase is answered by all the rest. A stated
+    /// request leads with media named by every word whole, the last perhaps
+    /// by its first two letters or more, and nothing else. A bare request
+    /// leads with media one of whose names, or whose site when every word
+    /// names a site, is named by every word whole, the words covering more
+    /// than half of that name's words that are not small, unless that name
+    /// holds the verb typed, as "Continue Your Spanish" does; media named by
+    /// every word some other way, or by the start of the last word from
+    /// three letters, shows under the search.
     public MediaMatch Match(PlayedMedia media, bool[] sited) {
         if (Kind is { } kind && media.IsVideo is { } video && video != kind) return MediaMatch.None;
         if (Asking == MediaAsking.Phrase) return MediaMatch.Leads;
         var names = MediaNames.Of(media);
-        if (Named(names, sited) is not { } whole) return MediaMatch.None;
+        bool sitesOnly = sited.All(site => site);
+        if (Named(names, sited, sitesOnly) is not { } whole) return MediaMatch.None;
         if (Asking == MediaAsking.Stated) return MediaMatch.Leads;
-        int sites = sited.Count(site => site);
-        IReadOnlyList<MediaField> leading = sites == Words.Count ? names.Sited : sites == 0 ? names.Names : [];
-        return whole && leading.Any(Leads) ? MediaMatch.Leads : MediaMatch.Below;
+        return whole && (sitesOnly ? names.Sited : names.Names).Any(Leads) ? MediaMatch.Leads : MediaMatch.Below;
     }
 
-    /// Whether every word names `names` whole, each among the names its kind
-    /// of word matches; false when the last word only starts one, from the
-    /// letters the request needs; null when a word names none.
-    private bool? Named(MediaNames names, bool[] sited) {
+    /// Whether every word names `names` whole, each among the names it may
+    /// match; false when the last word only starts one, from the letters the
+    /// request needs; null when a word names none.
+    private bool? Named(MediaNames names, bool[] sited, bool sitesOnly) {
         int letters = Asking == MediaAsking.Stated ? StatedPrefix : BarePrefix;
         bool whole = true;
         for (int index = 0; index < Words.Count; index++) {
             string word = Words[index];
-            var fields = sited[index] ? names.Sited : names.Names;
+            var fields = sitesOnly ? names.Sited : sited[index] ? names.Everything : names.Names;
             if (MediaField.AnyHolds(fields, word)) continue;
             if (index < Words.Count - 1 || word.Length < letters || !MediaField.AnyStarts(fields, word)) return null;
             whole = false;
@@ -275,12 +271,14 @@ internal sealed class MediaField(string[] words) {
 /// The names something remembered is matched by, taken apart once per
 /// record: its title, show or artist, album and page title, and its site's
 /// name, the label of its host before the public suffix, as "netflix" for
-/// www.netflix.com. The page title is a name, never the site.
+/// www.netflix.com; an address by number names no site. The page title is a
+/// name, never the site.
 internal sealed class MediaNames {
     #region Static Variables
 
     private static readonly ConditionalWeakTable<PlayedMedia, MediaNames> Made = [];
     private static readonly ConditionalWeakTable<IReadOnlyList<PlayedMedia>, IReadOnlySet<string>> ReadSites = [];
+    private static readonly ConditionalWeakTable<IReadOnlyList<HistoryEntryState>, IReadOnlySet<string>> VisitedSites = [];
 
     #endregion
 
@@ -292,6 +290,9 @@ internal sealed class MediaNames {
     /// The site's name, alone.
     public IReadOnlyList<MediaField> Sited { get; }
 
+    /// The names, then the site's name.
+    public IReadOnlyList<MediaField> Everything { get; }
+
     #endregion
 
     #region Constructors
@@ -299,8 +300,8 @@ internal sealed class MediaNames {
     private MediaNames(PlayedMedia media) {
         Names = [.. new[] { media.Title, media.Artist, media.Album, media.PageTitle }.Where(name => !string.IsNullOrWhiteSpace(name))
             .Select(name => new MediaField(Words(name!)))];
-        var labels = PlaceText.Of("", media.Url).HostLabels;
-        Sited = [new MediaField(labels.Count == 0 ? [] : Words(labels[^1]))];
+        Sited = [new MediaField(SiteName(PlaceText.Of("", media.Url)))];
+        Everything = [.. Names, .. Sited];
     }
 
     #endregion
@@ -310,9 +311,21 @@ internal sealed class MediaNames {
     /// The names of `media`, made once per record.
     public static MediaNames Of(PlayedMedia media) => Made.GetValue(media, made => new(made));
 
-    /// The names of the sites of everything in `played`, made once per list.
-    public static IReadOnlySet<string> Sites(IReadOnlyList<PlayedMedia> played) =>
-        ReadSites.GetValue(played, made => new HashSet<string>(made.SelectMany(media => Of(media).Sited[0].Words), StringComparer.Ordinal));
+    /// The names of the sites of the newest history the history rows read
+    /// and of everything in `played`, each made once per list.
+    public static IReadOnlySet<string> Sites(IReadOnlyList<PlayedMedia> played, IReadOnlyList<HistoryEntryState> history) {
+        var visited = VisitedSites.GetValue(history, made => new HashSet<string>(
+            made.Take(HistoryFinder.Scan).SelectMany(entry => SiteName(PlaceText.Of(entry))), StringComparer.Ordinal));
+        var kept = ReadSites.GetValue(played, made => new HashSet<string>(made.SelectMany(media => Of(media).Sited[0].Words),
+            StringComparer.Ordinal));
+        return kept.IsSubsetOf(visited) ? visited : new HashSet<string>(visited.Concat(kept), StringComparer.Ordinal);
+    }
+
+    /// The words of the name of the site at `text`'s host, or none for an
+    /// address by number.
+    private static string[] SiteName(PlaceText text) =>
+        text.HostLabels.Count == 0 || Uri.CheckHostName(text.Host.Trim('[', ']')) is UriHostNameType.IPv4 or UriHostNameType.IPv6
+            ? [] : Words(text.HostLabels[^1]);
 
     private static string[] Words(string name) => MediaRequest.Said(name).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -359,7 +372,7 @@ internal sealed class MediaFinder : PaletteFinder {
         PaletteSuggestions question, bool narrowed) {
         if (context.Space is not { } space || MediaRequest.Of(query.Text) is not { } request) yield break;
         var played = context.PlayedMedia();
-        bool[] sited = request.Asking == MediaAsking.Phrase ? [] : request.SiteWords(MediaNames.Sites(played));
+        bool[] sited = request.Asking == MediaAsking.Phrase ? [] : request.SiteWords(MediaNames.Sites(played, space.History));
         var found = played.Where(media => media.Fraction <= FinishedFraction)
             .Select(media => (Media: media, Match: request.Match(media, sited)))
             .Where(found => found.Match != MediaMatch.None)

@@ -299,7 +299,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("continue the hardcore podcast", "Continue Hardcore History", true)]
     [InlineData("continue minutes", "Continue The History of Rome in 20 Minutes", false)]
     [InlineData("continue lup", "Continue Lupin", false)]
-    [InlineData("continue lupin netflix", "Continue Lupin", false)]
+    [InlineData("continue lupin netflix", "Continue Lupin", true)]
+    [InlineData("continue wednesday netflix", "Continue Wednesday", false)]
+    [InlineData("continue lupin youtube", null, false)]
     [InlineData("continue spanish", "Continue Your Spanish", false)]
     [InlineData("resume write", "Continue How to Write a Resume", false)]
     [InlineData("resume builder", "Resume Builder", false)]
@@ -347,6 +349,44 @@ public sealed partial class BrowserContractsTests {
         var wednesday = LibraryRows("continue wednesday");
         Assert.Equal(("Continue Wednesday", "streamz.example · 15 of 50 min"), (wednesday[0].Title, wednesday[0].Subtitle));
         Assert.Equal("Continue Wednesday", LibraryRows("continue streamz")[0].Title);
+    }
+
+    /// A word that is the name of a site in the Space's history names that
+    /// site. A request made only of such words matches hosts alone, so a page
+    /// titled after a site it is not on is never taken for it; a word no
+    /// site in history is named by stays an ordinary name, and the row shows
+    /// the host the page is really on.
+    [Fact]
+    public void ARequestMadeOnlyOfSiteNamesMatchesHostsAlone() {
+        using var library = new MediaLibrary([
+            ("http://127.0.0.1:8080/watch/st", "Netflix", "Stranger Things", "Season 5", true, 1800, 960, 1),
+            ("http://127.0.0.1:8080/watch/sh", "Hulu", "Shogun", "Episode 4", true, 3600, 600, 2),
+            ("https://www.youtube.com/watch?v=yt", "Clip - YouTube", "Clip", "Channel", true, 600, 100, 3),
+        ], visited: ["https://www.netflix.com/browse"]);
+        Assert.DoesNotContain(library.Rows("continue netflix"), row => row.ContinuesMedia);
+        Assert.DoesNotContain(library.Rows("continue watching netflix"), row => row.ContinuesMedia);
+        var stranger = library.Rows("continue stranger things");
+        Assert.Equal(("Continue Stranger Things", "127.0.0.1 · 16 of 30 min", true),
+            (stranger[0].Title, stranger[0].Subtitle, stranger[0].ContinuesMedia));
+        Assert.Equal("Continue Clip", library.Rows("continue watching youtube")[0].Title);
+        var hulu = library.Rows("continue hulu");
+        Assert.Equal(("Continue Shogun", "127.0.0.1 · 10 of 60 min"), (hulu[0].Title, hulu[0].Subtitle));
+    }
+
+    /// A site's name among other words may name the site or be part of the
+    /// media's own name, as "Apple News Today" is on a host of its own.
+    [Fact]
+    public void ASiteNameAmongOtherWordsMayBePartOfTheName() {
+        using var library = new MediaLibrary([
+            ("https://tv.apple.com/show/severance", "Apple TV+", "Severance", "Season 2", true, 3000, 1200, 1),
+            ("https://pods.example/ant", "Pods", "Apple News Today", "Apple News", false, 1200, 300, 2),
+        ]);
+        Assert.Equal(("Continue Apple News Today", true), (library.Rows("continue apple news today")[0].Title,
+            library.Rows("continue apple news today")[0].ContinuesMedia));
+        var apple = library.Rows("continue apple");
+        Assert.Equal("Continue Severance", apple[0].Title);
+        Assert.DoesNotContain(apple, row => row.Title == "Continue Apple News Today");
+        Assert.Equal("Continue Apple News Today", library.Rows("continue listening to apple news")[0].Title);
     }
 
     /// Typed letter by letter, an ordinary search that starts with
@@ -412,16 +452,18 @@ public sealed partial class BrowserContractsTests {
     ]);
 
     /// A stored session whose history remembers `played`, each at its page
-    /// and so many hours before now, asked by one window.
+    /// and so many hours before now, after visits to `visited` that played
+    /// nothing, asked by one window.
     private sealed class MediaLibrary : IDisposable {
         private readonly StorageDirectory directory = new();
         private readonly OdeApp app;
         private readonly Guid window;
 
         public MediaLibrary((string Url, string Page, string Title, string Artist, bool Video, double Duration, double Position,
-            double Hours)[] played) {
+            double Hours)[] played, string[]? visited = null) {
             var now = DateTimeOffset.UtcNow;
             (app, var engine, var workspace, var space, var page, window) = StoredBrowsing(directory, new TestClock(now));
+            foreach (string url in visited ?? []) Browse(app, engine, page, url, "Visited");
             foreach (var media in played.Reverse()) {
                 Browse(app, engine, page, media.Url, media.Page);
                 app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), media.Url, media.Title, media.Artist, null,
