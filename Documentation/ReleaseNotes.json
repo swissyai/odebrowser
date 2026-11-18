@@ -1079,6 +1079,10 @@
     "keychain-page-arc-sign-ins": {
       "category": "improved",
       "message": "When Arc sign-ins come over with passwords, the Keychain page says the same key unlocks them."
+    },
+    "getting-started-guide-stays-saved": {
+      "category": "fixed",
+      "message": "Skipping or leaving the first-run tour keeps the Getting Started guide under Saved."
     }
   }
 }

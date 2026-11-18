@@ -92,6 +92,49 @@ final class BrowserGettingStartedTourTests: XCTestCase {
         XCTAssertTrue(tour.isRunning, "The finished tour waits for Browse or Full guide")
     }
 
+    func testEveryWayOutOfTheTourLeavesTheGuideSaved() throws {
+        // Skip tour on the first step, Escape on the last, and moving to
+        // another tab, from a guide setup opened among the open tabs.
+        for exit in 0..<3 {
+            let browser = BrowserStore(seed: .preview)
+            let chrome = BrowserChromeState()
+            let guide = try openGuide(in: browser, placement: .current)
+            let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: chrome)
+            chrome.gettingStartedTour = tour
+            tour.start(guide, automatically: true)
+            switch exit {
+            case 0:
+                tour.finishBrowsing(completed: false)
+            case 1:
+                chrome.presentCommandPalette()
+                tour.copiedCard(.conversion)
+                XCTAssertEqual(tour.step, .save)
+                XCTAssertTrue(tour.handleCancel(try escape()))
+            default:
+                browser.openNewTab()
+                let other = browser.shownTab?.id
+                // As the window does once the guide is no longer shown.
+                tour.dismiss()
+                XCTAssertEqual(browser.shownTab?.id, other, "Saving the guide leaves the person's tab shown")
+            }
+            XCTAssertFalse(tour.isRunning)
+            XCTAssertEqual(browser.spaceModel(guide.spaceID)?.tabs.model(guide.tabID)?.placement, .saved)
+        }
+
+        // A replayed guide already in Saved stays where the person keeps it.
+        let browser = BrowserStore(seed: .preview)
+        let chrome = BrowserChromeState()
+        let guide = try openGuide(in: browser)
+        let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: chrome)
+        chrome.gettingStartedTour = tour
+        let before = browser.sessionSeed
+        tour.replay()
+        XCTAssertTrue(tour.isShowingGuide)
+        tour.dismiss()
+        XCTAssertEqual(browser.spaceModel(guide.spaceID)?.tabs.model(guide.tabID)?.placement, .saved)
+        XCTAssertEqual(browser.sessionSeed, before)
+    }
+
     func testPrivateWindowsCannotStartOrPersistATour() throws {
         let suite = "GettingStartedTourPrivateTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

@@ -132,6 +132,7 @@ final class BrowserGettingStartedTour {
 
     func dismiss(completed: Bool = false) {
         guard isRunning else { return }
+        keepGuideSaved()
         disposition = completed ? .completed : .dismissed
         defaults?.set(disposition?.rawValue, forKey: Self.defaultsKey)
         stopKeyboardObservation()
@@ -151,6 +152,17 @@ final class BrowserGettingStartedTour {
         dismiss(completed: completed)
         browser.dismissNativeTab(
             guide.tabID, matching: BrowserSpaceRuntimeAssignment(spaceID: guide.spaceID, profileID: guide.profileID))
+    }
+
+    /// Setup opens the guide among the open tabs so that saving it can be the
+    /// last step. However the tour ends, the guide stays among the saved tabs,
+    /// where Getting Started has always kept it, rather than being archived.
+    private func keepGuideSaved() {
+        guard let guide, let browser, !browser.isPrivateBrowsing,
+            let space = browser.spaceModel(guide.spaceID), space.profileID == guide.profileID,
+            space.tabs.model(guide.tabID)?.placement == .current
+        else { return }
+        _ = browser.moveSessionTab(guide.tabID, in: guide.spaceID, to: .saved)
     }
 
     func shortcut(for command: ShortcutCommand) -> BrowserShortcut? {
