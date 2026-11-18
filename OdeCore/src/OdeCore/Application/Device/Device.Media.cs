@@ -12,8 +12,9 @@ internal sealed partial class Device {
     /// The longest name of media the history keeps.
     private const int MaximumMediaText = 512;
 
-    /// How many remembered pages a palette reads to offer going back.
-    private const int MediaReadLimit = 20;
+    /// How many remembered pages, newest first, a palette reads to offer
+    /// going back.
+    internal const int MediaReadLimit = 500;
 
     #endregion
 

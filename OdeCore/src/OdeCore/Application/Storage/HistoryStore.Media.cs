@@ -21,6 +21,14 @@ internal sealed record PlayedMedia(string Url, string PageTitle, string? Title, 
 #endregion
 
 internal sealed partial class HistoryStore {
+    #region Variables
+
+    /// The last media read, for the Space and limit it read, with how many
+    /// changing writes it saw. Reads alone touch it, under their gate.
+    private (string Space, int Limit, long Changes, IReadOnlyList<PlayedMedia> Played)? lastPlayed;
+
+    #endregion
+
     #region Actions - Media
 
     /// Keeps what the page at `url` played in `space`, in place of what it kept
@@ -51,19 +59,29 @@ internal sealed partial class HistoryStore {
     /// what was playing asks; the places and their visits stay.
     public void ForgetMedia() => Enqueue(() => Writing("DELETE FROM media").Run());
 
-    /// The media `space` played, last played first, `limit` at most.
+    /// The media `space` played, last played first, `limit` at most. Until a
+    /// write changes the store, the same read answers again without reading
+    /// the file, and a read after one keeps each record it finds unchanged,
+    /// so what the Command Bar worked out from a record is kept with it.
     public IReadOnlyList<PlayedMedia> PlayedMedia(Guid space, int limit) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         string spaceId = Spelling(space);
+        long seen = Interlocked.Read(ref changes);
         return Read<IReadOnlyList<PlayedMedia>>(statement => {
+            if (lastPlayed is { } last && last.Space == spaceId && last.Limit == limit && last.Changes == seen) return last.Played;
+            Dictionary<string, PlayedMedia> kept = new(StringComparer.Ordinal);
+            foreach (var media in lastPlayed?.Played ?? []) kept.TryAdd(media.Url, media);
             List<PlayedMedia> played = [];
             // A place's row is its media only while it holds the same address.
             statement("SELECT m.url, p.title, m.title, m.artist, m.album, m.video, m.duration, m.position, m.played_at FROM media m "
                     + "JOIN place p ON p.id = m.place AND p.url = m.url WHERE p.space = ? ORDER BY m.played_at DESC LIMIT ?")
-                .Bind(1, spaceId).Bind(2, limit).Rows(row => played.Add(new PlayedMedia(row.Text(0), row.Text(1),
-                    row.IsNull(2) ? null : row.Text(2), row.IsNull(3) ? null : row.Text(3), row.IsNull(4) ? null : row.Text(4),
-                    row.IsNull(5) ? null : row.Long(5) != 0, row.Double(6), row.Double(7),
-                    DateTimeOffset.FromUnixTimeMilliseconds(row.Long(8)))));
+                .Bind(1, spaceId).Bind(2, limit).Rows(row => {
+                    var media = new PlayedMedia(row.Text(0), row.Text(1), row.IsNull(2) ? null : row.Text(2),
+                        row.IsNull(3) ? null : row.Text(3), row.IsNull(4) ? null : row.Text(4), row.IsNull(5) ? null : row.Long(5) != 0,
+                        row.Double(6), row.Double(7), DateTimeOffset.FromUnixTimeMilliseconds(row.Long(8)));
+                    played.Add(kept.TryGetValue(media.Url, out var same) && same == media ? same : media);
+                });
+            lastPlayed = (spaceId, limit, seen, played);
             return played;
         });
     }

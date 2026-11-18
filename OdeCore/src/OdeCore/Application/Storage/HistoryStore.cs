@@ -60,6 +60,8 @@ internal sealed partial class HistoryStore : IDisposable {
     private long queued, done;
     /// The newest revision a committed batch announced.
     private long revision;
+    /// How many committed batches changed rows, announced or not.
+    private long changes;
     /// A failed batch stays queued until a new write or explicit flush retries it.
     private StorageException? failedWrite;
     private bool stopping, disposed;
@@ -266,8 +268,8 @@ internal sealed partial class HistoryStore : IDisposable {
         }
     }
 
-    /// Writes `batch` in one transaction and answers whether it changed rows
-    /// that announce; null when the write failed, which then holds the queue,
+    /// Writes `batch` in one transaction, counts it when it changed rows, and
+    /// answers whether it changed rows that announce; null when the write failed, which then holds the queue,
     /// keeps the batch for the retry and is announced.
     private bool? WriteBatch(List<(Action Write, bool Announces)> batch) {
         try {
@@ -275,7 +277,9 @@ internal sealed partial class HistoryStore : IDisposable {
             writer.InTransaction(() => {
                 foreach (var (write, _) in batch) write();
             });
-            return writer.TotalChanges != before && batch.Any(write => write.Announces);
+            if (writer.TotalChanges == before) return false;
+            Interlocked.Increment(ref changes);
+            return batch.Any(write => write.Announces);
         } catch (StorageException error) {
             long unsaved;
             lock (queue) {

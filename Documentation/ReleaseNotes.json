@@ -1423,6 +1423,10 @@
     "remember-what-was-playing-mac-only": {
       "category": "internal",
       "message": "Remember what was playing appears only in the Mac's settings, where Ode saves what pages play."
+    },
+    "command-bar-media-reads-500": {
+      "category": "internal",
+      "message": "To find what a request names, the Command Bar reads the newest 500 things played, and reads history again only after it changes."
     }
   }
 }
