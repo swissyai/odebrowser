@@ -80,6 +80,10 @@ public sealed partial class BrowserContractsTests {
     [InlineData("how many cups is 16 oz", "2 US cups", "16 US fluid ounces =", "2")]
     [InlineData("how many mph is 100 km/h", "62.14 miles per hour", "100 kilometers per hour =", "62.14")]
     [InlineData("what is 350 f in celsius", "176.7 degrees Celsius", "350 degrees Fahrenheit =", "176.7")]
+    [InlineData("1/2 cup in tbsp", "8 US tablespoons", "0.5 US cups =", "8")]
+    [InlineData("how many tablespoons in 1/4 cup", "4 US tablespoons", "0.25 US cups =", "4")]
+    [InlineData("3/4 cup to oz", "6 US fluid ounces", "0.75 US cups =", "6")]
+    [InlineData("how many ounces in a half gallon", "64 US fluid ounces", "0.5 US gallons =", "64")]
     [InlineData("10 inches to cm", "25.4 centimeters", "10 inches =", "25.4")]
     [InlineData("60 mph in km/h", "96.56 kilometers per hour", "60 miles per hour =", "96.56")]
     [InlineData("1.5 gb to mb", "1500 megabytes", "1.5 gigabytes =", "1500")]
@@ -116,6 +120,10 @@ public sealed partial class BrowserContractsTests {
     [InlineData("-40,5 c to f", -40.5)]
     [InlineData("how many miles in 1,000 km", 1000)]
     [InlineData("how many miles are in 1 000 km?", 1000)]
+    [InlineData("1 1/2 cups to ml", 1.5)]
+    [InlineData("1/3 cup in tbsp", 1.0 / 3)]
+    [InlineData("-3/4 c to f", -0.75)]
+    [InlineData("half a cup in tbsp", 0.5)]
     public void AnAmountReadsThousandsGroupsAndADecimalComma(string typed, double amount) {
         var conversion = UnitConversion.Of(typed);
         Assert.NotNull(conversion);
@@ -127,6 +135,8 @@ public sealed partial class BrowserContractsTests {
     [InlineData("1 00 km in m")]
     [InlineData("1,000,5 km in m")]
     [InlineData("1.000,5 km in m")]
+    [InlineData("1/0 cup in tbsp")]
+    [InlineData("1/2/3 cup in tbsp")]
     public void AnAmountWhoseGroupsDoNotReadAsksNoConversion(string typed) => Assert.Null(UnitConversion.Of(typed));
 
     [Theory]

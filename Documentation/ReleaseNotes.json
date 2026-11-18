@@ -1055,6 +1055,10 @@
     "command-bar-conversion-questions": {
       "category": "improved",
       "message": "The Command Bar answers more ways of asking a conversion, such as “how many teaspoons make a tablespoon”, “how many cups is 16 oz” and “what is 350 f in celsius”."
+    },
+    "command-bar-conversion-fractions": {
+      "category": "improved",
+      "message": "Command Bar conversions read fractions and halves, so “1/2 cup in tbsp” and “half a cup in tbsp” show 8 tablespoons."
     }
   }
 }

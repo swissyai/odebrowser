@@ -31,10 +31,13 @@ internal sealed partial class UnitConversion {
     /// The longest text read as a conversion.
     private const int MaximumLength = 80;
 
-    /// An amount the conversion grammars read, then any space: digits with
-    /// any run of space, comma or point groups, which `ReadAmount` reads; a
-    /// unit never starts with a digit, so a group never takes the start of one.
-    private const string AmountSyntax = @"(?:(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*)";
+    /// An amount the conversion grammars read, then a space where a word
+    /// follows: a fraction, as "1/2" or "1 1/2", digits with any run of
+    /// space, comma or point groups, which `ReadAmount` reads, or a half, as
+    /// "half a" or "a half". Fractions come first, so "1/2 cup" never reads
+    /// as one of a unit called "/2 cup"; a unit never starts with a digit,
+    /// so a group never takes the start of one.
+    private const string AmountSyntax = @"(?:(?<amount>[-+]?(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[ .,]\d+)*))\s*|(?<half>(?:an?\s+)?half(?:\s+an?)?)\s+)";
 
     /// The characters a unit name is typed in.
     private const string UnitSyntax = @"[a-z°""'/²0-9 ]+?";
@@ -420,7 +423,8 @@ internal sealed partial class UnitConversion {
             return null;
         var (from, to) = (Beside(named, asked), Beside(asked, named));
         // An offset temperature is not a unit ratio; require its actual amount.
-        if (direct && !match.Groups["amount"].Success && (from.Offset != 0 || to.Offset != 0)) return null;
+        if (direct && !match.Groups["amount"].Success && !match.Groups["half"].Success && (from.Offset != 0 || to.Offset != 0))
+            return null;
         return (amount, from, to);
     }
 
@@ -432,8 +436,26 @@ internal sealed partial class UnitConversion {
         unit.ChoiceAlternative is { } name && Find(name) is { } alternative && alternative.Kind == other.Kind && alternative != other
             ? alternative : unit;
 
-    /// The amount in either conversion grammar; an article means one.
-    private static double? ReadAmount(Match match) => match.Groups["amount"].Success ? ReadAmount(match.Groups["amount"].Value) : 1;
+    /// The amount in any conversion grammar; "half" is a half, and an
+    /// article, "one" or no amount means one.
+    private static double? ReadAmount(Match match) =>
+        match.Groups["amount"].Success ? ReadQuantity(match.Groups["amount"].Value) : match.Groups["half"].Success ? 0.5 : 1;
+
+    /// `written` as an amount: a fraction, as "3/4" or "1 1/2", whose
+    /// denominator is not zero, else what `ReadAmount` reads.
+    private static double? ReadQuantity(string written) {
+        var fraction = Fraction().Match(written);
+        if (!fraction.Success) return ReadAmount(written);
+        if (!double.TryParse(fraction.Groups["numerator"].Value, CultureInfo.InvariantCulture, out double numerator)
+            || !double.TryParse(fraction.Groups["denominator"].Value, CultureInfo.InvariantCulture, out double denominator)
+            || denominator == 0) return null;
+        double whole = fraction.Groups["whole"].Success ? double.Parse(fraction.Groups["whole"].Value, CultureInfo.InvariantCulture) : 0;
+        double value = (whole + numerator / denominator) * (fraction.Groups["sign"].Value == "-" ? -1 : 1);
+        return double.IsFinite(value) ? value : null;
+    }
+
+    [GeneratedRegex(@"^(?<sign>[-+]?)(?:(?<whole>\d+)\s+)?(?<numerator>\d+)/(?<denominator>\d+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex Fraction();
 
     /// `written` as a number, or null when its separators do not read.
     /// Digits may be grouped in threes by a space or a comma, as "1,000" and
@@ -489,7 +511,7 @@ internal sealed partial class UnitConversion {
     }
 
     /// A request that names the measurement first: "5 km in miles", "convert
-    /// 2 cups to ml", "what is 350 f in c" or "cup to oz", where no amount
+    /// 1/2 cup to ml", "what is 350 f in c" or "cup to oz", where no amount
     /// means one.
     [GeneratedRegex(@"^(?:what\s+is\s+|what['’]s\s+)?(?:convert\s+)?" + AmountSyntax + @"?(?<from>" + UnitSyntax + @")\s+(?:in|to|into|as)\s+(?<to>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
