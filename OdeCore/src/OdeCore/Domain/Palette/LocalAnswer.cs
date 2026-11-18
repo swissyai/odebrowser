@@ -36,9 +36,9 @@ internal sealed record LocalAnswer(Calculation? Calculation, UnitConversion? Con
     }
 
     /// The arithmetic `text`, already trimmed, asks for while the person
-    /// offers the calculator, or null.
+    /// offers the calculator, written or asked, or null.
     public static Calculation? Arithmetic(PaletteContext context, string text) =>
-        context.Preferences.Offers(PaletteSource.Calculator) ? Calculation.Of(text) : null;
+        context.Preferences.Offers(PaletteSource.Calculator) ? Calculation.Asked(text) : null;
 
     #endregion
 }

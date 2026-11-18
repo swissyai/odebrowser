@@ -14,7 +14,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("27 * 14", "378")]
     [InlineData("  20 % Of 80  ", "16")]
     [InlineData("20% off 80", "64")]
-    public void ArithmeticKeepsSearchAsReturnAndOffersOneLocalCopyAction(string typed, string value) {
+    [InlineData("what is 20% of 80", "16", "20% of 80")]
+    [InlineData("what's 15 percent of 200?", "30", "15 percent of 200")]
+    public void ArithmeticKeepsSearchAsReturnAndOffersOneLocalCopyAction(string typed, string value, string? expression = null) {
         var (session, space) = PaletteSession([]);
         using var device = new TestDevice(session);
         var window = device.Open(space);
@@ -31,7 +33,7 @@ public sealed partial class BrowserContractsTests {
 
         Assert.Equal(PaletteRowKind.Search, answer.Groups[0].Rows[0].Kind);
         var card = CardOf(answer);
-        Assert.Equal((value, $"{typed.Trim()} =", value), (card.Title, card.Subtitle, card.Value));
+        Assert.Equal((value, $"{expression ?? typed.Trim()} =", value), (card.Title, card.Subtitle, card.Value));
         Assert.True(card.Kind.CopiesValue);
         Assert.Null(answer.SuggestionAddress);
         Assert.Null(answer.WebLookup);
@@ -169,7 +171,7 @@ public sealed partial class BrowserContractsTests {
     [InlineData("time machine")]
     [InlineData("time in narnia")]
     [InlineData("20% off 80 shoes")]
-    [InlineData("what is 20% of 80")]
+    [InlineData("what is 20% of 80 shoes")]
     [InlineData("20% offer 80")]
     [InlineData("https://example.org/?q=20%25+of+80")]
     [InlineData("example.com 20% of 80")]

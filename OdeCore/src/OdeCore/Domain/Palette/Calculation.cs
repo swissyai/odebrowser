@@ -8,8 +8,9 @@ namespace OdeCore.Domain;
 /// Arithmetic a person typed into the palette and its answer: numbers with
 /// `+ − × ÷ ^ %`, parentheses, scientific notation and a leading minus,
 /// with at least one operator, or a whole percentage phrase such as
-/// `20% of 80` or `20% off 80`. A bare number or arbitrary prose is never a
-/// calculation. Powers bind before signs and associate to the right.
+/// `20% of 80`, `20 percent of 80` or `20% off 80`. A bare number or
+/// arbitrary prose is never a calculation; a typed question may open with
+/// "what is". Powers bind before signs and associate to the right.
 public sealed partial class Calculation {
     #region Static Variables
 
@@ -69,6 +70,17 @@ public sealed partial class Calculation {
         }
     }
 
+    /// The calculation `typed` asks for, as it is written or asked as a
+    /// question, as "what is 20% of 80?", whose expression is what follows
+    /// the question's opening.
+    internal static Calculation? Asked(string typed) {
+        ArgumentNullException.ThrowIfNull(typed);
+        return Question().Match(typed.Trim()) is { Success: true } question ? Of(question.Groups["expression"].Value) : Of(typed);
+    }
+
+    [GeneratedRegex(@"^(?:what\s+is|what['’]s)\s+(?<expression>.+?)\s*\??$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Question();
+
     /// Authorize a rate/base-only interpretation using the same grammar that checks its roles.
     /// This selects no quantities: the model must still quote them and core must ground them.
     internal static PaletteCalculationOperation? PercentageOperation(string source) {
@@ -97,13 +109,17 @@ public sealed partial class Calculation {
     [GeneratedRegex(@"(?:%|\bpercent(?:age)?\b)\s+(?<operation>of|off)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PercentageRequest();
 
+    [GeneratedRegex(@"%|\bpercent\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PercentSign();
+
     /// Only two numeric literals and one percentage operation, not an
     /// expression embedded in prose. "Off" subtracts the percentage of the
     /// amount from that amount; neither phrase changes binary remainder.
+    /// The rate is marked by a percent sign or the word "percent".
     private double? Percentage() {
-        int percent = text.IndexOf('%', StringComparison.Ordinal);
-        if (percent < 0) return null;
-        position = percent + 1;
+        var percent = PercentSign().Match(text);
+        if (!percent.Success) return null;
+        position = percent.Index + percent.Length;
         bool discount = TakeWord("off");
         if (!discount && !TakeWord("of")) {
             position = 0;
@@ -113,7 +129,7 @@ public sealed partial class Calculation {
         position = 0;
         double rate = SignedNumber();
         SkipSpace();
-        if (position != percent) throw new FormatException();
+        if (position != percent.Index) throw new FormatException();
         position = amountStart;
         double amount = SignedNumber();
         percentageDiscount = discount;
