@@ -43,7 +43,8 @@ internal sealed partial class Device {
     /// for the Space it shows, picked `row` after typing `text`.
     internal void RecordPaletteChoice(Guid windowId, Guid? spaceId, string text, PaletteRow row, DateTimeOffset now) {
         // Translation text and service output stay transient, including when
-        // the person copies the answer or chooses its neighboring search.
+        // the person copies the answer or chooses its neighboring search, and
+        // so does going back to what played, which history alone remembers.
         if (IsTransientPaletteChoice(row, text) || PersistentSpace(windowId, spaceId) is not { } owner) return;
         var (space, memoryId, preferences) = owner;
         if (GenerativeAnswerLookup.KeepsPrivate(text, preferences.Palette)) return;
@@ -57,7 +58,7 @@ internal sealed partial class Device {
     }
 
     private static bool IsTransientPaletteChoice(PaletteRow row, string text) =>
-        row.Card?.Kind == PaletteCardKind.Translation || row.Card?.Kind == PaletteCardKind.GenerativeAnswer
+        row.ContinuesMedia || row.Card?.Kind == PaletteCardKind.Translation || row.Card?.Kind == PaletteCardKind.GenerativeAnswer
             || TranslationLookup.IsExplicit(text) || TranslationLookup.Of(text) is not null || GenerativeAnswerLookup.IsExplicit(text);
 
     /// Forgets the picks that led to `row` in `spaceId`, or in the Space

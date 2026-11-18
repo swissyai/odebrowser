@@ -3,8 +3,14 @@ namespace OdeCore.Contracts;
 #region Models
 
 /// One address of a Space's history as this device keeps it: its title, its
-/// first and latest visit and how many visits it counts.
-public sealed record HistoryPlace(string Url, string Title, DateTimeOffset FirstVisitedAt, DateTimeOffset LastVisitedAt, int VisitCount);
+/// first and latest visit, how many visits it counts and, when history
+/// remembers what its page played, where that stood.
+public sealed record HistoryPlace(string Url, string Title, DateTimeOffset FirstVisitedAt, DateTimeOffset LastVisitedAt, int VisitCount,
+    PlayedProgress? Played = null);
+
+/// Where what a page played stood when it last played: `Position` seconds
+/// into its `Duration`.
+public sealed record PlayedProgress(double Position, double Duration);
 
 /// A Space's history newest first, as far as one answer goes: `Places`, and
 /// whether older places follow, `HasMore`, which a request for those before

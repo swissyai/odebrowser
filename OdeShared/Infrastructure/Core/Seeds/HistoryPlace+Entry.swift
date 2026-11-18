@@ -5,6 +5,6 @@ extension HistoryPlace {
     init(_ entry: HistoryEntryState) {
         self.init(
             url: entry.url, title: entry.title, firstVisitedAt: entry.firstVisitedAt,
-            lastVisitedAt: entry.lastVisitedAt, visitCount: entry.visitCount)
+            lastVisitedAt: entry.lastVisitedAt, visitCount: entry.visitCount, played: nil)
     }
 }

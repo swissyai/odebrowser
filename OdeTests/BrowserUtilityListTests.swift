@@ -614,7 +614,8 @@ final class BrowserUtilityListTests: XCTestCase {
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? calendar.timeZone
         func place(_ url: String, hoursAgo: Double) -> HistoryPlace {
             let visited = now.addingTimeInterval(-hoursAgo * 3_600)
-            return HistoryPlace(url: url, title: "Page", firstVisitedAt: visited, lastVisitedAt: visited, visitCount: 1)
+            return HistoryPlace(
+                url: url, title: "Page", firstVisitedAt: visited, lastVisitedAt: visited, visitCount: 1, played: nil)
         }
         let places = [
             place("https://Docs.Example.com/a", hoursAgo: 30),

@@ -43,7 +43,10 @@ internal sealed partial class Device {
             ?? session.AppPreferences ?? AppPreferences.Default;
         var memory = MemoryOf(space is null ? spaceId : session.RecordsOwner(space).Id);
         bool isPrivate = authority.Kind.IsPrivate || authority.Kind.IsPractice;
-        Func<IReadOnlyList<PlayedMedia>>? played = space is null || isPrivate ? null : () => PlayedMedia(space, MediaReadLimit);
+        // What played shows only where the window's own workspace keeps the
+        // history, as its history rows do: never in a private or Blank Window.
+        bool keepsHistory = Persistent() is (var persistent, _) && persistent == window.WorkspaceId;
+        Func<IReadOnlyList<PlayedMedia>>? played = space is null || isPrivate || !keepsHistory ? null : () => PlayedMedia(space, MediaReadLimit);
         return new(space is null ? null : session.Searched(space), shown, isPrivate,
             allowsInternalPages, preferences, SearchCatalog, memory, others, now, zone: null, system, played);
     }

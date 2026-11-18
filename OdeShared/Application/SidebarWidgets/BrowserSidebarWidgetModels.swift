@@ -121,6 +121,9 @@ struct BrowserMediaSessionSnapshot: Equatable, Identifiable, Sendable {
     var location: String? = nil
     /// Whether a video plays, where the page says.
     var isVideo: Bool? = nil
+    /// Whether the person started or controlled what plays, where the engine
+    /// says.
+    var isEngaged: Bool? = nil
 
     /// The tab's name, or, with none, what the session calls itself.
     var ownerDisplayTitle: String {

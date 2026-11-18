@@ -3,15 +3,18 @@ import XCTest
 
 @testable import Ode
 
-/// What pages play reaches history only after half a minute of playing, at
-/// most every half minute while it plays, when it pauses and when its
-/// session ends, and never for a tab whose history keeps nothing.
+/// What pages play reaches history only after half a minute of the person's
+/// own playing of one piece of media at least a minute long: with sound, or
+/// started or controlled on the page, while the engine sees media play. It
+/// saves then, at most every half minute while it plays, when it pauses,
+/// moves on or ends, writes at most every five seconds, and never for a tab
+/// whose history keeps nothing.
 @MainActor
 final class BrowserMediaPlaybackMemoryTests: XCTestCase {
     private let workspaceID = UUID()
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func testAPagePlayedHalfAMinuteIsRememberedFromTheMediaSessionStore() throws {
+    func testMediaWithSoundIsRememberedFromTheMediaSessionStore() throws {
         let store = BrowserMediaSessionStore()
         let endpoint = PlaybackMemoryEndpoint()
         let owner = Self.owner()
@@ -25,6 +28,7 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
         let session = try XCTUnwrap(store.session(of: owner))
         XCTAssertEqual(session.location, "https://video.example/watch/1")
         XCTAssertEqual(session.isVideo, true)
+        XCTAssertEqual(session.isAudible, true)
         memory.observe(store.sessions, at: start)
         memory.observe(nil, at: start.addingTimeInterval(20))
         XCTAssertTrue(remembered.isEmpty, "Twenty seconds is not enough")
@@ -34,6 +38,7 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
         XCTAssertEqual(remembered.count, 1)
         XCTAssertEqual(played.workspaceID, workspaceID)
         XCTAssertEqual(played.spaceID, owner.spaceID)
+        XCTAssertEqual(played.tabID, owner.tabID)
         XCTAssertEqual(played.url, "https://video.example/watch/1")
         XCTAssertEqual(played.title, "Lupin")
         XCTAssertEqual(played.isVideo, true)
@@ -59,33 +64,144 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
         XCTAssertEqual(remembered.count, 4)
     }
 
-    func testShortPlaysUntrackedWindowsAndPagesWithoutALengthAreNotRemembered() {
+    func testMutedMediaCountsOnlyOnceThePersonStartedOrControlledIt() throws {
         var remembered: [RememberMediaPlayback] = []
         let memory = BrowserMediaPlaybackMemory(
             workspace: { _ in self.workspaceID }, remember: { remembered.append($0) })
-        let short = Self.snapshot(owner: Self.owner(), playing: true, position: true)
-        memory.observe([short], at: start)
+
+        // A muted autoplaying preview nobody touched counts nothing.
+        let preview = Self.snapshot(owner: Self.owner(), playing: true, audible: false, engaged: false)
+        memory.observe([preview], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(120))
+        memory.observe([], at: start.addingTimeInterval(121))
+        XCTAssertTrue(remembered.isEmpty, "A muted video nobody touched is a preview")
+
+        // The same video, once the person clicked to play it, counts.
+        let clicked = Self.snapshot(owner: Self.owner(), playing: true, audible: false, engaged: true)
+        memory.observe([clicked], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(31))
+        XCTAssertEqual(remembered.count, 1)
+        XCTAssertEqual(try XCTUnwrap(remembered.first).tabID, clicked.owner.tabID)
+    }
+
+    func testShortMediaPausedTimeUntrackedTabsAndPagesWithoutMediaAreNotRemembered() {
+        var remembered: [RememberMediaPlayback] = []
+        let memory = BrowserMediaPlaybackMemory(
+            workspace: { _ in self.workspaceID }, remember: { remembered.append($0) })
+
+        let closedEarly = Self.snapshot(owner: Self.owner(), playing: true)
+        memory.observe([closedEarly], at: start)
         memory.observe([], at: start.addingTimeInterval(25))
         XCTAssertTrue(remembered.isEmpty, "Closed before half a minute of playing")
 
-        let unknownLength = Self.snapshot(owner: Self.owner(), playing: true, position: false)
+        let clip = Self.snapshot(owner: Self.owner(), playing: true, duration: 45)
+        memory.observe([clip], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(40))
+        memory.observe([], at: start.addingTimeInterval(41))
+        XCTAssertTrue(remembered.isEmpty, "A clip shorter than a minute")
+
+        let unknownLength = Self.snapshot(owner: Self.owner(), playing: true, duration: nil)
         memory.observe([unknownLength], at: start)
         memory.observe(nil, at: start.addingTimeInterval(40))
+        memory.observe([], at: start.addingTimeInterval(41))
         XCTAssertTrue(remembered.isEmpty, "A page that gives no length has nothing to go back to")
 
+        let paused = Self.snapshot(owner: Self.owner(), playing: false)
+        memory.observe([paused], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(120))
+        memory.observe([], at: start.addingTimeInterval(121))
+        XCTAssertTrue(remembered.isEmpty, "Paused time does not count")
+
         let privateMemory = BrowserMediaPlaybackMemory(workspace: { _ in nil }, remember: { remembered.append($0) })
-        let privateSession = Self.snapshot(owner: Self.owner(), playing: true, position: true)
+        let privateSession = Self.snapshot(owner: Self.owner(), playing: true)
         privateMemory.observe([privateSession], at: start)
         privateMemory.observe(nil, at: start.addingTimeInterval(40))
         privateMemory.observe([], at: start.addingTimeInterval(41))
         XCTAssertTrue(remembered.isEmpty, "A tab whose history keeps nothing is never remembered")
 
-        // Paused time does not count toward the half minute.
-        let paused = Self.snapshot(owner: Self.owner(), playing: false, position: true)
-        memory.observe([paused], at: start)
+        // A page that says it plays while its engine sees no media counts
+        // nothing, however long it says so.
+        let saying = Self.snapshot(owner: Self.owner(), playing: true)
+        memory.enginePlays = { $0 == saying.owner ? false : nil }
+        memory.observe([saying], at: start)
         memory.observe(nil, at: start.addingTimeInterval(120))
         memory.observe([], at: start.addingTimeInterval(121))
-        XCTAssertTrue(remembered.isEmpty)
+        XCTAssertTrue(remembered.isEmpty, "A page with no media of its own is never remembered")
+    }
+
+    func testEachPieceOfMediaNeedsItsOwnHalfMinute() throws {
+        var remembered: [RememberMediaPlayback] = []
+        let memory = BrowserMediaPlaybackMemory(
+            workspace: { _ in self.workspaceID }, remember: { remembered.append($0) })
+        let owner = Self.owner()
+        let first = Self.snapshot(owner: owner, playing: true, title: "First", location: "https://video.example/1")
+        memory.observe([first], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(35))
+        XCTAssertEqual(remembered.map(\.title), ["First"])
+
+        // The page moves on to the next video in place, which counts from
+        // nothing; the first is saved as it stood.
+        let second = Self.snapshot(owner: owner, playing: true, title: "Second", location: "https://video.example/2")
+        memory.observe([second], at: start.addingTimeInterval(40))
+        memory.observe(nil, at: start.addingTimeInterval(60))
+        memory.observe(nil, at: start.addingTimeInterval(65))
+        XCTAssertEqual(remembered.map(\.title), ["First", "First"], "Twenty-five seconds of the second is not enough")
+        memory.observe(nil, at: start.addingTimeInterval(71))
+        XCTAssertEqual(remembered.map(\.title), ["First", "First", "Second"])
+        XCTAssertEqual(remembered.last?.url, "https://video.example/2")
+
+        // A title that only arrives is the same video becoming named.
+        let unnamed = Self.snapshot(owner: Self.owner(), playing: true, title: nil)
+        let named = Self.snapshot(owner: unnamed.owner, playing: true, title: "Named")
+        memory.observe([unnamed], at: start.addingTimeInterval(100))
+        remembered = []
+        memory.observe([named], at: start.addingTimeInterval(110))
+        memory.observe(nil, at: start.addingTimeInterval(131))
+        XCTAssertEqual(remembered.map(\.title), ["Named"])
+    }
+
+    func testAPageThatTogglesItsStateWritesAtMostEveryFiveSeconds() throws {
+        var remembered: [RememberMediaPlayback] = []
+        let memory = BrowserMediaPlaybackMemory(
+            workspace: { _ in self.workspaceID }, remember: { remembered.append($0) })
+        let owner = Self.owner()
+        memory.observe([Self.snapshot(owner: owner, playing: true)], at: start)
+        memory.observe(nil, at: start.addingTimeInterval(31))
+        XCTAssertEqual(remembered.count, 1)
+
+        // Ten toggles in four seconds write nothing more until five seconds
+        // have passed, then the latest state, which is paused.
+        for step in 0..<10 {
+            let at = start.addingTimeInterval(31.2 + Double(step) * 0.4)
+            memory.observe([Self.snapshot(owner: owner, playing: step % 2 == 0, elapsed: 100 + Double(step))], at: at)
+        }
+        XCTAssertEqual(remembered.count, 1)
+        memory.observe(nil, at: start.addingTimeInterval(36.1))
+        XCTAssertEqual(remembered.count, 2)
+        XCTAssertEqual(try XCTUnwrap(remembered.last).position, 109, accuracy: 0.5)
+        memory.observe(nil, at: start.addingTimeInterval(45))
+        XCTAssertEqual(remembered.count, 2)
+    }
+
+    func testTheAppRemembersOnlyThePersistentSessionsOwnTabs() throws {
+        let application = try BrowserMacApplication()
+        let browser = application.browser
+        let space = try XCTUnwrap(browser.shownSpace)
+        let tabID = try XCTUnwrap(browser.openNewTab(url: URL(string: "https://video.example/watch/1")!, in: space.id))
+        let owner = BrowserTabRuntimeAssignment(tabID: tabID, spaceID: space.id, profileID: space.profileID)
+        XCTAssertEqual(application.playbackMemory.workspace(of: owner), browser.family.workspaceID)
+
+        let privateBrowser = application.privateBrowser
+        let privateTabID = try XCTUnwrap(privateBrowser.openNewTab(url: URL(string: "https://video.example/watch/2")!))
+        let privateSpace = try XCTUnwrap(privateBrowser.shownSpace)
+        let privateOwner = BrowserTabRuntimeAssignment(
+            tabID: privateTabID, spaceID: privateSpace.id, profileID: privateSpace.profileID)
+        XCTAssertNil(application.playbackMemory.workspace(of: privateOwner), "A private window's tab")
+
+        // A tab the persistent Space does not hold, as a Blank Window's,
+        // which shares the Space's identity.
+        let borrowed = BrowserTabRuntimeAssignment(tabID: UUID(), spaceID: space.id, profileID: space.profileID)
+        XCTAssertNil(application.playbackMemory.workspace(of: borrowed), "A tab the Space does not hold")
     }
 
     // MARK: - Fixtures
@@ -101,26 +217,27 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
             documentIdentifier: "document", sequence: sequence, location: "https://video.example/watch/1",
             isInvalidated: false, hasActiveSession: true, title: "Lupin", artist: "Part 3", album: nil,
             artworkData: nil,
-            playbackState: playing ? .playing : .paused, isAudible: false, isMuted: true,
+            playbackState: playing ? .playing : .paused, isAudible: playing, isMuted: false,
             availableActions: [.play, .pause],
             position: BrowserMediaSessionPosition(
                 elapsed: elapsed, duration: 2_880, rate: playing ? 1 : 0, reportedAt: date),
-            isVideo: true)
+            isVideo: true, isEngaged: false)
     }
 
-    private static func snapshot(owner: BrowserTabRuntimeAssignment, playing: Bool, position: Bool)
-        -> BrowserMediaSessionSnapshot
-    {
+    private static func snapshot(
+        owner: BrowserTabRuntimeAssignment, playing: Bool, audible: Bool = true, engaged: Bool = false,
+        duration: TimeInterval? = 600, elapsed: TimeInterval = 10, title: String? = "Episode",
+        location: String = "https://audio.example/episode"
+    ) -> BrowserMediaSessionSnapshot {
         BrowserMediaSessionSnapshot(
             id: BrowserMediaSessionID(tabID: owner.tabID, documentIdentifier: "document"), owner: owner,
             ownerTitle: "Page",
-            title: "Episode", artist: nil, album: nil, artworkData: nil, playbackState: playing ? .playing : .paused,
-            isAudible: false, isMuted: true, availableActions: [], orderingOrdinal: 1,
-            position: position
-                ? BrowserMediaSessionPosition(
-                    elapsed: 10, duration: 600, rate: playing ? 1 : 0, reportedAt: .distantPast)
-                : nil,
-            location: "https://audio.example/episode", isVideo: false)
+            title: title, artist: nil, album: nil, artworkData: nil, playbackState: playing ? .playing : .paused,
+            isAudible: playing && audible, isMuted: !audible, availableActions: [], orderingOrdinal: 1,
+            position: duration.map {
+                BrowserMediaSessionPosition(elapsed: elapsed, duration: $0, rate: 0, reportedAt: .distantPast)
+            },
+            location: location, isVideo: false, isEngaged: engaged)
     }
 }
 

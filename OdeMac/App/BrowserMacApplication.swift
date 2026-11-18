@@ -193,11 +193,13 @@ final class BrowserMacApplication {
         // boundary as Ode's browser-session and sync owners.
         let tabStateArchive = BrowserTabStateArchive.forLaunch(launchEnvironment)
         let mediaSessions = BrowserMediaSessionStore()
-        // History remembers what the persistent session's pages played, which
-        // the Command Bar offers to continue; a private window's, nothing.
+        // History remembers what the persistent session's tabs played, which
+        // the Command Bar offers to continue; a private or Blank Window's tabs,
+        // which the persistent session's Spaces do not hold, nothing.
         let playbackMemory = BrowserMediaPlaybackMemory(
             workspace: { [weak browser, weak privateBrowser] owner in
-                guard let browser, browser.spaceModel(owner.spaceID) != nil,
+                guard let browser, let space = browser.spaceModel(owner.spaceID),
+                    space.tabs.models.contains(where: { $0.id == owner.tabID }),
                     privateBrowser?.spaceModel(owner.spaceID) == nil
                 else { return nil }
                 return browser.family.workspaceID
@@ -336,7 +338,13 @@ final class BrowserMacApplication {
         self.gettingStartedMoves = gettingStartedMoves
         self.pages = pages
         self.privatePages = privatePages
-        pagePoolRegistry = BrowserPagePoolRegistry(primary: pages, spaceAccess: spaceAccess)
+        let pagePoolRegistry = BrowserPagePoolRegistry(primary: pages, spaceAccess: spaceAccess)
+        self.pagePoolRegistry = pagePoolRegistry
+        // What a page plays counts only while its engine sees it play media.
+        playbackMemory.enginePlays = { [weak pagePoolRegistry] owner in
+            pagePoolRegistry?.livePools.lazy.compactMap { $0.residentPage(matching: owner) }.first
+                .map { $0.enginePage.mediaActivity.contains(.playing) }
+        }
         quitPreparation = BrowserQuitPreparation(core: core) {
             browser.family.activeSpaceDeletions.union(privateBrowser.family.activeSpaceDeletions)
         }

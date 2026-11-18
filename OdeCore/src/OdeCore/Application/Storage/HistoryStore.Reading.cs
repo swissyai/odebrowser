@@ -33,9 +33,8 @@ internal sealed partial class HistoryStore {
         long until = before?.ToUnixTimeMilliseconds() ?? long.MaxValue;
         return Read(statement => {
             List<HistoryPlace> places = [];
-            statement("SELECT url, title, first_visit, last_visit, visit_count FROM place WHERE space = ?1 "
-                    + "AND (last_visit < ?2 OR (last_visit = ?2 AND url < ?4)) "
-                    + "ORDER BY last_visit DESC, url DESC LIMIT ?3")
+            statement($"SELECT {Listed} WHERE p.space = ?1 AND (p.last_visit < ?2 OR (p.last_visit = ?2 AND p.url < ?4)) "
+                    + "ORDER BY p.last_visit DESC, p.url DESC LIMIT ?3")
                 .Bind(1, spaceId).Bind(2, until).Bind(3, limit + 1).Bind(4, beforeUrl ?? "").Rows(row => places.Add(Place(row)));
             bool more = places.Count > limit;
             return new HistoryPlaces(more ? places[..limit] : places, more);
@@ -54,17 +53,17 @@ internal sealed partial class HistoryStore {
             if (pattern == "%%") return [];
             return Read<IReadOnlyList<HistoryPlace>>(statement => {
                 List<HistoryPlace> places = [];
-                statement("SELECT url, title, first_visit, last_visit, visit_count FROM place WHERE space = ?1 "
-                        + "AND (title LIKE ?2 ESCAPE '\\' OR url LIKE ?2 ESCAPE '\\') ORDER BY last_visit DESC, id DESC LIMIT ?3")
+                statement($"SELECT {Listed} WHERE p.space = ?1 "
+                        + "AND (p.title LIKE ?2 ESCAPE '\\' OR p.url LIKE ?2 ESCAPE '\\') ORDER BY p.last_visit DESC, p.id DESC LIMIT ?3")
                     .Bind(1, spaceId).Bind(2, pattern).Bind(3, limit).Rows(row => places.Add(Place(row)));
                 return places;
             });
         }
         return Read<IReadOnlyList<HistoryPlace>>(statement => {
             List<HistoryPlace> places = [];
-            statement("SELECT p.url, p.title, p.first_visit, p.last_visit, p.visit_count FROM page_search s "
-                    + "JOIN place p ON p.id = s.rowid WHERE page_search MATCH ? AND p.space = ? "
-                    + $"ORDER BY bm25(page_search, {Weights}) LIMIT ?")
+            statement("SELECT p.url, p.title, p.first_visit, p.last_visit, p.visit_count, m.position, m.duration FROM page_search s "
+                    + "JOIN place p ON p.id = s.rowid LEFT JOIN media m ON m.place = p.id AND m.url = p.url "
+                    + $"WHERE page_search MATCH ? AND p.space = ? ORDER BY bm25(page_search, {Weights}) LIMIT ?")
                 .Bind(1, match).Bind(2, spaceId).Bind(3, limit).Rows(row => places.Add(Place(row)));
             return places;
         });
@@ -105,8 +104,14 @@ internal sealed partial class HistoryStore {
                 .First(row => row.Long(0), 0L)));
     }
 
+    /// A listed place's columns, with where what its page played stood, from
+    /// `place p` and the media its address keeps.
+    private const string Listed = "p.url, p.title, p.first_visit, p.last_visit, p.visit_count, m.position, m.duration "
+        + "FROM place p LEFT JOIN media m ON m.place = p.id AND m.url = p.url";
+
     private static HistoryPlace Place(SqliteStatement row) =>
-        new(row.Text(0), row.Text(1), Time(row.Long(2)), Time(row.Long(3)), Count(row.Long(4)));
+        new(row.Text(0), row.Text(1), Time(row.Long(2)), Time(row.Long(3)), Count(row.Long(4)),
+            row.IsNull(5) || row.IsNull(6) ? null : new PlayedProgress(row.Double(5), row.Double(6)));
 
     private static DateTimeOffset Time(long milliseconds) => DateTimeOffset.FromUnixTimeMilliseconds(milliseconds);
 

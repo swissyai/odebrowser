@@ -3499,6 +3499,7 @@ struct HistoryPlace: Equatable, Sendable {
     let firstVisitedAt: Date
     let lastVisitedAt: Date
     let visitCount: Int
+    let played: PlayedProgress?
 }
 
 struct HistoryPlaces: Equatable, Sendable {
@@ -5564,6 +5565,11 @@ struct PlaceImportTab: Intent, SetupFlowIntent, Equatable, Sendable {
     let placement: TabPlacement
 }
 
+struct PlayedProgress: Equatable, Sendable {
+    let position: Double
+    let duration: Double
+}
+
 struct PopupBlocked: Equatable, Sendable {
     let pageID: UUID
     let pageURL: String
@@ -5859,6 +5865,7 @@ struct ReloadPage: PageRequest, Equatable, Sendable {
 struct RememberMediaPlayback: Intent, PaletteIntent, Equatable, Sendable {
     let workspaceID: UUID
     let spaceID: UUID
+    let tabID: UUID
     let url: String
     let title: String?
     let artist: String?

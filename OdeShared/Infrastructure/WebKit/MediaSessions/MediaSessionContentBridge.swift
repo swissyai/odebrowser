@@ -43,6 +43,9 @@ enum BrowserMediaSessionContentBridge {
           let didObservePlayback = false;
           const qualifiedElements = new Map();
           const interacted = new WeakSet();
+          // Media the person started or controlled since it loaded, with a
+          // click, tap or key on it or its player.
+          const engaged = new WeakSet();
           const observedElements = new WeakSet();
           const observedRoots = new WeakSet();
           let pageActive = true;
@@ -354,6 +357,7 @@ enum BrowserMediaSessionContentBridge {
                 position: position(players),
                 kind: players.length === 0 ? null
                   : ((players.find(element => !element.paused) ?? players[0]) instanceof HTMLVideoElement ? "video" : "audio"),
+                engaged: players.some(element => !element.paused && engaged.has(element)),
                 ...extra
               });
             } catch (_) {}
@@ -450,6 +454,7 @@ enum BrowserMediaSessionContentBridge {
             if (event.type === "emptied") {
               sounded.delete(media);
               previews.delete(media);
+              engaged.delete(media);
             }
             claim(media, event.type);
             if (knownElements.size < 32 || knownElements.has(media)) knownElements.add(media);
@@ -495,7 +500,11 @@ enum BrowserMediaSessionContentBridge {
               let container = media;
               for (let depth = 0; container && depth < 4; depth++, container = parentOf(container)) {
                 if (container === document.body || container === document.documentElement) break;
-                if (event.composedPath().includes(container)) { interacted.add(media); break; }
+                if (event.composedPath().includes(container)) {
+                  interacted.add(media);
+                  engaged.add(media);
+                  break;
+                }
               }
             }
             schedule();

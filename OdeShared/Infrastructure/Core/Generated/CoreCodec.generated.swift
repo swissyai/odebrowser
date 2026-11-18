@@ -7,7 +7,7 @@ import Foundation
 enum CoreCodec {
     /// SHA-256 of the canonical contract schema. The core refuses any other.
     static let fingerprint: [UInt8] = [
-        0xc7, 0xaa, 0x2f, 0x34, 0x40, 0x8e, 0xb2, 0x56, 0x29, 0x39, 0x04, 0x24, 0xa3, 0x58, 0x7c, 0xa7, 0xa1, 0x6e, 0x6d, 0x33, 0x36, 0x7e, 0xbe, 0x11, 0x90, 0x27, 0x19, 0xe9, 0xfa, 0xb7, 0x49, 0x30
+        0x22, 0x72, 0x43, 0xb4, 0x6d, 0xb7, 0x97, 0xa9, 0x68, 0xb6, 0x51, 0x48, 0x5e, 0xd1, 0xb1, 0x30, 0x98, 0x47, 0x7a, 0x21, 0x08, 0x77, 0x4e, 0x97, 0xe6, 0x73, 0x31, 0x30, 0x51, 0x7e, 0x16, 0x08
     ]
     /// SHA-256 of the engine contract alone, which an engine binding registers with.
     static let engineFingerprint: [UInt8] = [
@@ -11689,7 +11689,14 @@ extension HistoryPlace {
         let firstVisitedAt = try reader.readDate()
         let lastVisitedAt = try reader.readDate()
         let visitCount = try reader.readInt()
-        self.init(url: url, title: title, firstVisitedAt: firstVisitedAt, lastVisitedAt: lastVisitedAt, visitCount: visitCount)
+        let played: PlayedProgress?
+        if try reader.readPresence() {
+            let playedValue = try PlayedProgress(from: &reader)
+            played = playedValue
+        } else {
+            played = nil
+        }
+        self.init(url: url, title: title, firstVisitedAt: firstVisitedAt, lastVisitedAt: lastVisitedAt, visitCount: visitCount, played: played)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -11698,6 +11705,12 @@ extension HistoryPlace {
         writer.writeDate(firstVisitedAt)
         writer.writeDate(lastVisitedAt)
         writer.writeInt(visitCount)
+        if let present0 = played {
+            writer.writePresence(true)
+            present0.encode(into: &writer)
+        } else {
+            writer.writePresence(false)
+        }
     }
 }
 
@@ -19468,6 +19481,19 @@ extension PlaceImportTab {
     }
 }
 
+extension PlayedProgress {
+    init(from reader: inout WireReader) throws(WireError) {
+        let position = try reader.readDouble()
+        let duration = try reader.readDouble()
+        self.init(position: position, duration: duration)
+    }
+
+    func encode(into writer: inout WireWriter) {
+        writer.writeDouble(position)
+        writer.writeDouble(duration)
+    }
+}
+
 extension PopupBlocked {
     init(from reader: inout WireReader) throws(WireError) {
         let pageID = try reader.readUUID()
@@ -20466,6 +20492,7 @@ extension RememberMediaPlayback {
     init(from reader: inout WireReader) throws(WireError) {
         let workspaceID = try reader.readUUID()
         let spaceID = try reader.readUUID()
+        let tabID = try reader.readUUID()
         let url = try reader.readString()
         let title: String?
         if try reader.readPresence() {
@@ -20498,12 +20525,13 @@ extension RememberMediaPlayback {
         let duration = try reader.readDouble()
         let position = try reader.readDouble()
         let playedAt = try reader.readDate()
-        self.init(workspaceID: workspaceID, spaceID: spaceID, url: url, title: title, artist: artist, album: album, isVideo: isVideo, duration: duration, position: position, playedAt: playedAt)
+        self.init(workspaceID: workspaceID, spaceID: spaceID, tabID: tabID, url: url, title: title, artist: artist, album: album, isVideo: isVideo, duration: duration, position: position, playedAt: playedAt)
     }
 
     func encode(into writer: inout WireWriter) {
         writer.writeUUID(workspaceID)
         writer.writeUUID(spaceID)
+        writer.writeUUID(tabID)
         writer.writeString(url)
         if let present0 = title {
             writer.writePresence(true)

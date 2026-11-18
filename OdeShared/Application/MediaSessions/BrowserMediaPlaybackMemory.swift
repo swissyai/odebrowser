@@ -1,40 +1,103 @@
 import Foundation
 
-/// Tells the core what each page played once it has played for long enough
-/// to be worth going back to, so history remembers it with the page's place
-/// and the Command Bar can offer to continue it. It counts only time spent
-/// playing, saves when that reaches `minimumPlayingTime`, again at most every
-/// `saveInterval` while it plays, when it pauses and when its session ends,
-/// as when the tab closes. It never asks a page to seek or play.
+/// Tells the core what each page played once the person has played it long
+/// enough to be worth going back to, so history remembers it with the page's
+/// place and the Command Bar can offer to continue it.
+///
+/// Time counts only while the media plays and either has sound or was
+/// started or controlled by the person on the page since it loaded, and only
+/// while the engine itself sees the page play media, so a page that merely
+/// says it plays counts nothing. The time belongs to one piece of media: a
+/// new address, title or length starts it again. Media shorter than
+/// `minimumLength` is never remembered.
+///
+/// It saves when the counted time reaches `minimumPlayingTime`, again at
+/// most every `saveInterval` while it plays, when it pauses, when the session
+/// moves on to other media and when the session ends, as when the tab
+/// closes. It writes at most once every `writeInterval`, for every page
+/// together; what waits is written, latest state first by when it played,
+/// once that time is up. It never asks a page to seek or play.
 @MainActor
 final class BrowserMediaPlaybackMemory {
     // MARK: - Types
 
+    /// What tells one piece of media a session plays from the next: its
+    /// address, title and length in whole seconds, each once the page gives
+    /// it. A value appearing is learning it; a different one is other media.
+    private struct Piece: Equatable {
+        var location: String?
+        var title: String?
+        var seconds: Int?
+
+        init(_ snapshot: BrowserMediaSessionSnapshot) {
+            location = snapshot.location
+            title = snapshot.title
+            seconds = snapshot.position.map { Int($0.duration.rounded()) }
+        }
+
+        /// Whether `next` names other media than this one.
+        func differs(from next: Piece) -> Bool {
+            func differ<Value: Equatable>(_ known: Value?, _ given: Value?) -> Bool {
+                guard let known, let given else { return false }
+                return known != given
+            }
+            return differ(location, next.location) || differ(title, next.title) || differ(seconds, next.seconds)
+        }
+
+        /// This piece with what `next` gives that it did not know.
+        func learning(_ next: Piece) -> Piece {
+            var learned = self
+            learned.location = next.location ?? location
+            learned.title = next.title ?? title
+            learned.seconds = next.seconds ?? seconds
+            return learned
+        }
+    }
+
+    /// One piece of one session, as what waits to be written is kept by.
+    private struct WaitingKey: Hashable {
+        let session: BrowserMediaSessionID
+        let generation: Int
+    }
+
     private struct Followed {
+        var piece: Piece
+        var generation: Int
         var latest: BrowserMediaSessionSnapshot
-        /// How long the session has played, up to `playingSince`.
-        var played: TimeInterval = 0
-        /// When it last started playing, while it plays.
-        var playingSince: Date?
+        /// How long the piece has counted, up to `countingSince`.
+        var counted: TimeInterval = 0
+        /// When it last started counting, while it counts.
+        var countingSince: Date?
         var lastSaved: Date?
     }
 
     // MARK: - Static Variables
 
-    /// How long a page plays before history remembers what it played.
+    /// How long media counts before history remembers what played.
     static let minimumPlayingTime: TimeInterval = 30
-    /// The least time between two saves of one playing page.
+    /// The shortest media history remembers.
+    static let minimumLength: TimeInterval = 60
+    /// The least time between two saves of one playing piece.
     static let saveInterval: TimeInterval = 30
+    /// The least time between two writes, for every page together.
+    static let writeInterval: TimeInterval = 5
 
     // MARK: - Variables
 
     private var followed: [BrowserMediaSessionID: Followed] = [:]
-    /// The persistent workspace a session's tab belongs to, or nil for one
-    /// whose history keeps nothing, as a private window's.
+    private var waiting: [WaitingKey: RememberMediaPlayback] = [:]
+    private var lastWrite: Date?
+    private var generations = 0
+    /// The persistent workspace a session's tab belongs to, or nil for a tab
+    /// whose history keeps nothing, as a private or Blank Window's.
     private let workspace: (BrowserTabRuntimeAssignment) -> UUID?
     private let remember: (RememberMediaPlayback) -> Void
+    /// Whether the engine itself sees the page of a session's tab play media;
+    /// nil where it cannot say, which leaves the page's word standing.
+    var enginePlays: (BrowserTabRuntimeAssignment) -> Bool? = { _ in nil }
     private var following: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
+    private var writing: Task<Void, Never>?
 
     // MARK: - Initializers
 
@@ -47,7 +110,7 @@ final class BrowserMediaPlaybackMemory {
     }
 
     /// Follows `store`'s sessions, and checks every few seconds while one
-    /// plays, until `stop`.
+    /// counts, until `stop`.
     func start(following store: BrowserMediaSessionStore) {
         guard following == nil else { return }
         following = Task { [weak self] in
@@ -66,66 +129,130 @@ final class BrowserMediaPlaybackMemory {
     func stop() {
         following?.cancel()
         ticking?.cancel()
+        writing?.cancel()
         following = nil
         ticking = nil
+        writing = nil
+    }
+
+    /// The persistent workspace that keeps what `owner`'s tab plays, or nil
+    /// for one whose history keeps nothing.
+    func workspace(of owner: BrowserTabRuntimeAssignment) -> UUID? {
+        workspace(owner)
     }
 
     // MARK: - Actions - Following
 
     /// Takes in what the store publishes at `date`, or only the time when
-    /// `sessions` is nil, and saves what is due.
+    /// `sessions` is nil, and saves and writes what is due.
     func observe(_ sessions: [BrowserMediaSessionSnapshot]?, at date: Date) {
         if let sessions {
             let current = Set(sessions.map(\.id))
             for (id, ended) in followed where !current.contains(id) {
                 var ended = ended
                 settle(&ended, at: date)
-                if ended.played >= Self.minimumPlayingTime { save(ended, at: date) }
+                save(ended, at: date)
                 followed[id] = nil
             }
-            for snapshot in sessions {
-                var entry = followed[snapshot.id] ?? Followed(latest: snapshot)
-                let wasPlaying = entry.playingSince != nil
-                settle(&entry, at: date)
-                entry.latest = snapshot
-                entry.playingSince = snapshot.playbackState == .playing ? date : nil
-                if wasPlaying, entry.playingSince == nil, entry.played >= Self.minimumPlayingTime {
-                    save(entry, at: date)
-                    entry.lastSaved = date
-                }
-                followed[snapshot.id] = entry
-            }
+            for snapshot in sessions { follow(snapshot, at: date) }
         }
-        for (id, entry) in followed where entry.playingSince != nil {
+        for (id, entry) in followed where entry.countingSince != nil {
             var entry = entry
             settle(&entry, at: date)
-            entry.playingSince = date
-            if entry.played >= Self.minimumPlayingTime,
-                entry.lastSaved.map({ date.timeIntervalSince($0) >= Self.saveInterval }) ?? true
-            {
+            entry.countingSince = counts(entry.latest) ? date : nil
+            if entry.latest.playbackState == .playing,
+                entry.lastSaved.map({ date.timeIntervalSince($0) >= Self.saveInterval }) ?? true,
                 save(entry, at: date)
+            {
                 entry.lastSaved = date
             }
             followed[id] = entry
         }
+        write(at: date)
     }
 
-    /// Counts the time `entry` has played since it last started, up to `date`.
+    /// Takes in one session's report: other media starts counting again
+    /// after what played before is saved as it stood, and a pause saves.
+    private func follow(_ snapshot: BrowserMediaSessionSnapshot, at date: Date) {
+        let piece = Piece(snapshot)
+        var entry: Followed
+        if var known = followed[snapshot.id] {
+            settle(&known, at: date)
+            if known.piece.differs(from: piece) {
+                save(known, at: date)
+                entry = started(piece, snapshot)
+            } else {
+                let paused = known.latest.playbackState == .playing && snapshot.playbackState != .playing
+                known.piece = known.piece.learning(piece)
+                known.latest = snapshot
+                if paused, save(known, at: date) { known.lastSaved = date }
+                entry = known
+            }
+        } else {
+            entry = started(piece, snapshot)
+        }
+        entry.countingSince = counts(snapshot) ? date : nil
+        followed[snapshot.id] = entry
+    }
+
+    private func started(_ piece: Piece, _ snapshot: BrowserMediaSessionSnapshot) -> Followed {
+        generations += 1
+        return Followed(piece: piece, generation: generations, latest: snapshot)
+    }
+
+    /// Whether time counts for what `snapshot` reports: playing, with sound
+    /// or started or controlled by the person, while the engine sees media.
+    private func counts(_ snapshot: BrowserMediaSessionSnapshot) -> Bool {
+        snapshot.playbackState == .playing && (snapshot.isAudible || snapshot.isEngaged == true)
+            && enginePlays(snapshot.owner) != false
+    }
+
+    /// Counts the time `entry` has counted since it last started, up to `date`.
     private func settle(_ entry: inout Followed, at date: Date) {
-        guard let since = entry.playingSince else { return }
-        entry.played += max(0, date.timeIntervalSince(since))
-        entry.playingSince = date
+        guard let since = entry.countingSince else { return }
+        entry.counted += max(0, date.timeIntervalSince(since))
+        entry.countingSince = date
     }
 
-    private func save(_ entry: Followed, at date: Date) {
+    /// Keeps `entry`'s latest state to write, when it counted long enough
+    /// and is long enough itself; false when it is not one to keep.
+    @discardableResult
+    private func save(_ entry: Followed, at date: Date) -> Bool {
         let snapshot = entry.latest
-        guard let location = snapshot.location, let position = snapshot.position, position.duration > 0,
+        guard entry.counted >= Self.minimumPlayingTime, let location = snapshot.location,
+            let position = snapshot.position, position.duration >= Self.minimumLength,
             let workspaceID = workspace(snapshot.owner)
-        else { return }
-        remember(
-            RememberMediaPlayback(
-                workspaceID: workspaceID, spaceID: snapshot.owner.spaceID, url: location, title: snapshot.title,
-                artist: snapshot.artist, album: snapshot.album, isVideo: snapshot.isVideo, duration: position.duration,
-                position: position.elapsed(at: date), playedAt: date))
+        else { return false }
+        waiting[WaitingKey(session: snapshot.id, generation: entry.generation)] = RememberMediaPlayback(
+            workspaceID: workspaceID, spaceID: snapshot.owner.spaceID, tabID: snapshot.owner.tabID, url: location,
+            title: snapshot.title, artist: snapshot.artist, album: snapshot.album, isVideo: snapshot.isVideo,
+            duration: position.duration, position: position.elapsed(at: date), playedAt: date)
+        return true
+    }
+
+    // MARK: - Actions - Writing
+
+    /// Writes what has waited longest, when `writeInterval` has passed since
+    /// the last write; else, once following, writes it when that time is up.
+    private func write(at date: Date) {
+        guard let next = waiting.min(by: { $0.value.playedAt < $1.value.playedAt }) else { return }
+        if let lastWrite, date.timeIntervalSince(lastWrite) < Self.writeInterval {
+            writeLater(after: Self.writeInterval - date.timeIntervalSince(lastWrite))
+            return
+        }
+        waiting[next.key] = nil
+        remember(next.value)
+        lastWrite = date
+        if !waiting.isEmpty { writeLater(after: Self.writeInterval) }
+    }
+
+    private func writeLater(after delay: TimeInterval) {
+        guard writing == nil, following != nil else { return }
+        writing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled else { return }
+            writing = nil
+            write(at: .now)
+        }
     }
 }

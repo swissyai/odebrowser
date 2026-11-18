@@ -1439,6 +1439,10 @@
     "command-bar-media-kind-states": {
       "category": "internal",
       "message": "In the Command Bar, naming a kind of media states a request to go back, as “resume my podcast hardcore” does, and a request that names neither a kind nor what was being done leads only when it names most of a show’s name."
+    },
+    "remember-what-was-playing-rules": {
+      "category": "fixed",
+      "message": "Ode remembers what was playing only when it plays with sound or you started it, for 30 seconds of video or audio a minute or longer, never in a Blank Window, and offers a page still open as its tab."
     }
   }
 }

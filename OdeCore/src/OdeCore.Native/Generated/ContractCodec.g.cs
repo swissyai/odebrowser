@@ -14,7 +14,7 @@ namespace OdeCore.Native;
 public static class ContractCodec {
     /// <summary>SHA-256 of the canonical contract schema.</summary>
     public static ReadOnlySpan<byte> Fingerprint => [
-        0xc7, 0xaa, 0x2f, 0x34, 0x40, 0x8e, 0xb2, 0x56, 0x29, 0x39, 0x04, 0x24, 0xa3, 0x58, 0x7c, 0xa7, 0xa1, 0x6e, 0x6d, 0x33, 0x36, 0x7e, 0xbe, 0x11, 0x90, 0x27, 0x19, 0xe9, 0xfa, 0xb7, 0x49, 0x30
+        0x22, 0x72, 0x43, 0xb4, 0x6d, 0xb7, 0x97, 0xa9, 0x68, 0xb6, 0x51, 0x48, 0x5e, 0xd1, 0xb1, 0x30, 0x98, 0x47, 0x7a, 0x21, 0x08, 0x77, 0x4e, 0x97, 0xe6, 0x73, 0x31, 0x30, 0x51, 0x7e, 0x16, 0x08
     ];
 
     /// <summary>SHA-256 of the engine contract alone, which an engine binding registers with.</summary>
@@ -10987,7 +10987,8 @@ public static class ContractCodec {
             reader.ReadString(),
             reader.ReadDate(),
             reader.ReadDate(),
-            reader.ReadInt32());
+            reader.ReadInt32(),
+            reader.ReadPresence() ? (PlayedProgress?)ReadPlayedProgress(reader) : null);
     }
 
     public static void WriteHistoryPlace(WireWriter writer, HistoryPlace value) {
@@ -10998,6 +10999,12 @@ public static class ContractCodec {
         writer.WriteDate(value.FirstVisitedAt);
         writer.WriteDate(value.LastVisitedAt);
         writer.WriteInt32(value.VisitCount);
+        if (value.Played is { } presentPlayed) {
+            writer.WritePresence(true);
+            WritePlayedProgress(writer, presentPlayed);
+        } else {
+            writer.WritePresence(false);
+        }
     }
 
     public static HistoryPlaces ReadHistoryPlaces(WireReader reader) {
@@ -16045,6 +16052,20 @@ public static class ContractCodec {
         WriteTabPlacement(writer, value.Placement);
     }
 
+    public static PlayedProgress ReadPlayedProgress(WireReader reader) {
+        ArgumentNullException.ThrowIfNull(reader);
+        return new PlayedProgress(
+            reader.ReadDouble(),
+            reader.ReadDouble());
+    }
+
+    public static void WritePlayedProgress(WireWriter writer, PlayedProgress value) {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(value);
+        writer.WriteDouble(value.Position);
+        writer.WriteDouble(value.Duration);
+    }
+
     public static PrepareImportRead ReadPrepareImportRead(WireReader reader) {
         ArgumentNullException.ThrowIfNull(reader);
         return new PrepareImportRead();
@@ -16646,6 +16667,7 @@ public static class ContractCodec {
         return new RememberMediaPlayback(
             reader.ReadGuid(),
             reader.ReadGuid(),
+            reader.ReadGuid(),
             reader.ReadString(),
             reader.ReadPresence() ? (string?)reader.ReadString() : null,
             reader.ReadPresence() ? (string?)reader.ReadString() : null,
@@ -16661,6 +16683,7 @@ public static class ContractCodec {
         ArgumentNullException.ThrowIfNull(value);
         writer.WriteGuid(value.WorkspaceId);
         writer.WriteGuid(value.SpaceId);
+        writer.WriteGuid(value.TabId);
         writer.WriteString(value.Url);
         if (value.Title is { } presentTitle) {
             writer.WritePresence(true);

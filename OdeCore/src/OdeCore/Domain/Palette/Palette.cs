@@ -219,7 +219,10 @@ public sealed partial class Palette {
         if (context.Space is { } space)
             foreach (var tab in space.Tabs)
                 if (PlaceText.Of(tab).Place is { } place) claimed.Add(place);
-        found.RemoveAll(entry => entry.Source == PaletteSource.History && entry.Place is { } place && claimed.Contains(place));
+        // A row going back to what a tab plays switches to that tab, so the
+        // tab claiming its place keeps it.
+        found.RemoveAll(entry => entry.Source == PaletteSource.History && entry.Place is { } place && claimed.Contains(place)
+            && !(entry.Row.ContinuesMedia && entry.Row.TabId is not null));
         WithoutMediaForAddress(found, intent);
         List<PaletteCandidate> ranked = [];
         var places = new HashSet<string>(StringComparer.Ordinal);
@@ -255,10 +258,10 @@ public sealed partial class Palette {
         return below;
     }
 
-    /// Which of two rows at one place stays: an open tab, then a kept tab,
-    /// then anything else.
+    /// Which of two rows at one place stays: a row going back to what played,
+    /// then an open tab, then a kept tab, then anything else.
     private static int Tier(PaletteCandidate entry) =>
-        entry.Row.TabId is null ? 2 : entry.Source == PaletteSource.OpenTabs ? 0 : 1;
+        entry.Row.ContinuesMedia ? -1 : entry.Row.TabId is null ? 2 : entry.Source == PaletteSource.OpenTabs ? 0 : 1;
 
     /// The search providers the text names or starts to name while it is one
     /// word, with or without the provider notation's sign, closest first and

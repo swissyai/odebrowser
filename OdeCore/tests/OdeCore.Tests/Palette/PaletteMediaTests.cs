@@ -70,15 +70,17 @@ public sealed partial class BrowserContractsTests {
         using var disposal = app;
         Browse(app, engine, page, "https://video.example/watch/1", "Video Site");
         string url = app.Workspace(workspace).Current.Space(space)!.History[0].Url;
-        app.Send(new RememberMediaPlayback(workspace, space, url, "Lupin", null, null, IsVideo: true, 2880, 600, Morning));
-        app.Send(new RememberMediaPlayback(workspace, Guid.NewGuid(), url, "Elsewhere", null, null, IsVideo: true, 2880, 600, Morning));
+        var tab = TabOf(app, workspace, space);
+        app.Send(new RememberMediaPlayback(workspace, space, tab, url, "Lupin", null, null, IsVideo: true, 2880, 600, Morning));
+        app.Send(new RememberMediaPlayback(workspace, Guid.NewGuid(), tab, url, "Elsewhere", null, null, IsVideo: true, 2880, 600, Morning));
         app.History!.Flush();
         Assert.Equal("Lupin", Assert.Single(app.History.PlayedMedia(space, 10)).Title);
 
         // A private window's Spaces are not the persistent session's.
         var privateWorkspace = TestWorkspaces.Open(app, SavedSession().Document["session"]!.DeepClone(), WorkspaceKind.Private);
         var privateSpace = app.Workspace(privateWorkspace).Current.Spaces[0].Id;
-        app.Send(new RememberMediaPlayback(privateWorkspace, privateSpace, url, "Private", null, null, IsVideo: true, 2880, 600, Morning.AddHours(1)));
+        app.Send(new RememberMediaPlayback(privateWorkspace, privateSpace, TabOf(app, privateWorkspace, privateSpace), url, "Private", null,
+            null, IsVideo: true, 2880, 600, Morning.AddHours(1)));
         app.History.Flush();
         Assert.Equal("Lupin", Assert.Single(app.History.PlayedMedia(space, 10)).Title);
         Assert.Empty(app.History.PlayedMedia(privateSpace, 10));
@@ -86,12 +88,12 @@ public sealed partial class BrowserContractsTests {
         var preferences = app.Workspace(workspace).Current.AppPreferences ?? AppPreferences.Default;
         Assert.True(preferences.RemembersMedia);
         app.Send(new SetAppPreferences(workspace, preferences with { RemembersMedia = false }));
-        app.Send(new RememberMediaPlayback(workspace, space, url, "After", null, null, IsVideo: true, 2880, 700, Morning.AddHours(2)));
+        app.Send(new RememberMediaPlayback(workspace, space, tab, url, "After", null, null, IsVideo: true, 2880, 700, Morning.AddHours(2)));
         app.History.Flush();
         Assert.Empty(app.History.PlayedMedia(space, 10));
 
         app.Send(new SetAppPreferences(workspace, preferences with { RemembersMedia = true }));
-        app.Send(new RememberMediaPlayback(workspace, space, url, "Again", null, null, IsVideo: true, 2880, 700, Morning.AddHours(3)));
+        app.Send(new RememberMediaPlayback(workspace, space, tab, url, "Again", null, null, IsVideo: true, 2880, 700, Morning.AddHours(3)));
         app.History.Flush();
         Assert.Equal("Again", Assert.Single(app.History.PlayedMedia(space, 10)).Title);
     }
@@ -422,8 +424,8 @@ public sealed partial class BrowserContractsTests {
             (app, var engine, var workspace, var space, var page, window) = StoredBrowsing(directory, new TestClock(now));
             foreach (var media in played.Reverse()) {
                 Browse(app, engine, page, media.Url, media.Page);
-                app.Send(new RememberMediaPlayback(workspace, space, media.Url, media.Title, media.Artist, null, media.Video, media.Duration,
-                    media.Position, now.AddHours(-media.Hours)));
+                app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), media.Url, media.Title, media.Artist, null,
+                    media.Video, media.Duration, media.Position, now.AddHours(-media.Hours)));
             }
             app.History!.Flush();
         }
@@ -454,13 +456,196 @@ public sealed partial class BrowserContractsTests {
         foreach (var media in played) {
             Browse(app, engine, page, media.Url, media.Page);
             if (remembered)
-                app.Send(new RememberMediaPlayback(workspace, space, media.Url, media.Title, media.Artist, null, media.Video, media.Duration,
-                    media.Position, media.At));
+                app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), media.Url, media.Title, media.Artist, null,
+                    media.Video, media.Duration, media.Position, media.At));
         }
         app.History!.Flush();
         var answer = app.Query(Asking(window, text));
         return [.. answer.Groups.SelectMany(group => group.Rows)];
     }
+
+    #endregion
+
+    #region Actions - Where what played is kept
+
+    [Fact]
+    public void WhatPlayedIsKeptOnlyWhereAVisitOfTheTabsPageWouldBeRecorded() {
+        using var directory = new StorageDirectory();
+        var (app, engine, workspace, space, page, _) = StoredBrowsing(directory);
+        using var disposal = app;
+        Browse(app, engine, page, "https://video.example/watch/1", "Video Site");
+        string url = app.Workspace(workspace).Current.Space(space)!.History[0].Url;
+        var tab = TabOf(app, workspace, space);
+        string[] Kept() {
+            app.History!.Flush();
+            return [.. app.History.PlayedMedia(space, 10).Select(media => media.Title ?? "")];
+        }
+
+        // A tab the Space does not hold, as a Blank Window's, keeps nothing,
+        // and neither does the Blank Window's own workspace.
+        var source = app.Workspace(workspace).Current.Spaces.Single(candidate => candidate.Id == space);
+        var blank = TestWorkspaces.Opened(app.Send(new BorrowSpace(workspace, space, source.ProfileId)));
+        app.Send(new RememberMediaPlayback(workspace, space, Guid.NewGuid(), url, "Blank", null, null, true, 2880, 600, Morning));
+        app.Send(new RememberMediaPlayback(blank, space, tab, url, "Borrowed", null, null, true, 2880, 600, Morning));
+        Assert.Empty(Kept());
+
+        app.Send(new RememberMediaPlayback(workspace, space, tab, url, "Lupin", null, null, true, 2880, 600, Morning));
+        Assert.Equal(["Lupin"], Kept());
+
+        // A locked Space records no visit and keeps nothing that played.
+        app.Send(new SetSpaceAccess(workspace, space, SpaceAccessPolicy.DeviceOwnerAuthentication));
+        app.Send(new RememberMediaPlayback(workspace, space, tab, url, "Locked", null, null, true, 2880, 900, Morning.AddHours(1)));
+        Assert.Equal(["Lupin"], Kept());
+    }
+
+    [Fact]
+    public void ABlankWindowsCommandBarOffersNothingThatPlayed() {
+        using var directory = new StorageDirectory();
+        var (app, engine, workspace, space, page, window) = StoredBrowsing(directory, new TestClock(DateTimeOffset.UtcNow));
+        using var disposal = app;
+        Browse(app, engine, page, "https://video.example/watch/1", "Video Site");
+        string url = app.Workspace(workspace).Current.Space(space)!.History[0].Url;
+        app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), url, "Lupin", null, null, true, 2880, 600,
+            DateTimeOffset.UtcNow));
+        app.History!.Flush();
+        Assert.Contains(app.Query(Asking(window, "continue watching")).Groups.SelectMany(group => group.Rows), row => row.ContinuesMedia);
+
+        var source = app.Workspace(workspace).Current.Spaces.Single(candidate => candidate.Id == space);
+        var blank = TestWorkspaces.Opened(app.Send(new BorrowSpace(workspace, space, source.ProfileId)));
+        var blankWindow = Guid.NewGuid();
+        app.Send(new OpenWindow(blankWindow, blank, Saved: false, null, null, [], RestoresTabs: true));
+        Assert.DoesNotContain(app.Query(Asking(blankWindow, "continue watching")).Groups.SelectMany(group => group.Rows),
+            row => row.ContinuesMedia);
+    }
+
+    [Fact]
+    public void ARowForAPageOpenInAnotherTabSwitchesToThatTab() {
+        using var directory = new StorageDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var (app, engine, workspace, space, page, window) = StoredBrowsing(directory, new TestClock(now));
+        using var disposal = app;
+        const string Address = "https://video.example/watch/open";
+        var playing = Guid.NewGuid();
+        app.Send(new OpenTab(workspace, window, space, playing, new TabContent(Address, null, "Night Train"), TabPlacement.Current, null,
+            Shows: false));
+        Browse(app, engine, page, Address, "Night Train");
+        var shown = TabOf(app, workspace, space);
+        app.Send(new ShowTab(window, space, shown));
+        app.Send(new RememberMediaPlayback(workspace, space, playing, Address, "Night Train", null, null, true, 1800, 1380, now));
+        app.History!.Flush();
+
+        var lead = app.Query(Asking(window, "continue watching")).Groups.SelectMany(group => group.Rows).First();
+        Assert.Equal((PaletteRowKind.Tab, playing, true, "Continue Night Train"), (lead.Kind, lead.TabId, lead.ContinuesMedia, lead.Title));
+    }
+
+    [Fact]
+    public void PickingWhatPlayedIsNeverLearned() {
+        using var directory = new StorageDirectory();
+        var now = DateTimeOffset.UtcNow;
+        var (app, engine, workspace, space, page, window) = StoredBrowsing(directory, new TestClock(now));
+        using var disposal = app;
+        Browse(app, engine, page, "https://video.example/watch/lupin", "Video");
+        app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), "https://video.example/watch/lupin", "Lupin",
+            null, null, true, 2880, 600, now));
+        app.History!.Flush();
+
+        var played = app.Query(Asking(window, "continue lupin")).Groups.SelectMany(group => group.Rows).First(row => row.ContinuesMedia);
+        app.Send(new RecordPaletteChoice(window, "continue lupin", played));
+        Assert.Empty(app.Device.MemoryOf(space).Choices);
+
+        // The same page picked as history is learned, as any pick is.
+        var visited = app.Query(Asking(window, "video")).Groups.SelectMany(group => group.Rows).First(row => row.Kind == PaletteRowKind.History);
+        app.Send(new RecordPaletteChoice(window, "video", visited));
+        Assert.NotEmpty(app.Device.MemoryOf(space).Choices);
+    }
+
+    [Fact]
+    public void RemovingATimeRangeRemovesWhatPlayedInItWhileThePageStays() {
+        using var directory = new StorageDirectory();
+        var space = Guid.NewGuid();
+        using var store = OpenHistory(directory);
+        const string Inside = "https://video.example/inside", Outside = "https://video.example/outside";
+        foreach (string url in (string[])[Inside, Outside]) {
+            store.Visit(space, Entry(url, "Page", Morning), Morning);
+            store.Visit(space, Entry(url, "Page", Morning), Morning.AddHours(3));
+        }
+        store.RememberMedia(space, Inside, "Inside", null, null, isVideo: true, 600, 60, Morning.AddHours(1));
+        store.RememberMedia(space, Outside, "Outside", null, null, isVideo: true, 600, 60, Morning.AddHours(2));
+
+        store.RemoveVisits(space, Morning.AddMinutes(50), Morning.AddMinutes(70));
+        store.Flush();
+        Assert.Equal(["Outside"], store.PlayedMedia(space, 10).Select(media => media.Title));
+        Assert.Equal(2, store.Places(space, before: null, limit: 10).Places.Count);
+    }
+
+    [Fact]
+    public void DeletingASpaceRemovesWhatItPlayed() {
+        using var directory = new StorageDirectory();
+        var fixture = SavedSession();
+        WriteStoredFile(directory.File, fixture.Document["session"]!.AsObject(), journal: null);
+        using var app = new OdeApp(new AppConfiguration(directory.Path, DevicePlatform.Desktop), new TestClock(DateTimeOffset.UtcNow),
+            new TestIds());
+        var binding = new RecordingEngine();
+        var engine = app.RegisterEngine(new EngineRegistration(EngineKind.WebKit, EngineCapability.Required, IsDefault: true), binding.Run);
+        var workspace = TestWorkspaces.OpenStored(app).Workspace;
+        var window = Guid.NewGuid();
+        app.Send(new OpenWindow(window, workspace, Saved: false, null, null, [], RestoresTabs: true));
+        var second = Guid.NewGuid();
+        app.Send(new CreateSpace(workspace, window, second));
+        const string Address = "https://video.example/watch/second";
+        app.History!.Visit(second, Entry(Address, "Second", Morning), Morning);
+        app.History.RememberMedia(second, Address, "Second", null, null, isVideo: true, 600, 60, Morning);
+        app.History.Flush();
+        Assert.Single(app.History.PlayedMedia(second, 10));
+
+        var operation = Guid.NewGuid();
+        app.Send(new BeginDeletingSpace(workspace, window, second, operation));
+        app.Send(new DeleteProfileData(Guid.NewGuid(), app.Workspace(workspace).Current.Space(second)!.ProfileId, Ephemeral: false));
+        app.Report(engine, new DataErased(binding.Commands.OfType<EraseProfileData>().Last().ErasureId, Erased: true));
+        app.Drain();
+        app.Send(new FinishDeletingSpace(workspace, window, second, operation));
+        app.History.Flush();
+        Assert.Empty(app.History.PlayedMedia(second, 10));
+        Assert.NotNull(app.Workspace(workspace).Current.Space(fixture.Space));
+    }
+
+    [Fact]
+    public void ASaveOnItsWayWhenTheSwitchTurnsOffIsNotKept() {
+        using var directory = new StorageDirectory();
+        var (app, engine, workspace, space, page, _) = StoredBrowsing(directory);
+        using var disposal = app;
+        Browse(app, engine, page, "https://video.example/watch/1", "Video Site");
+        string url = app.Workspace(workspace).Current.Space(space)!.History[0].Url;
+        var preferences = app.Workspace(workspace).Current.AppPreferences ?? AppPreferences.Default;
+
+        // The save is queued for the history file and the switch turns off
+        // before it is written: what it wrote is forgotten after it.
+        app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), url, "Lupin", null, null, true, 2880, 600, Morning));
+        app.Send(new SetAppPreferences(workspace, preferences with { RemembersMedia = false }));
+        app.History!.Flush();
+        Assert.Empty(app.History.PlayedMedia(space, 10));
+    }
+
+    [Fact]
+    public void TheHistoryListShowsWhereWhatAPagePlayedStood() {
+        using var directory = new StorageDirectory();
+        var (app, engine, workspace, space, page, _) = StoredBrowsing(directory);
+        using var disposal = app;
+        Browse(app, engine, page, "https://video.example/watch/1", "Video Site");
+        Browse(app, engine, page, "https://news.example/today", "Today");
+        app.Send(new RememberMediaPlayback(workspace, space, TabOf(app, workspace, space), "https://video.example/watch/1", "Lupin", null,
+            null, true, 2880, 1380, DateTimeOffset.UtcNow));
+        app.History!.Flush();
+
+        var places = app.Query(new HistoryList(workspace, space, "", Before: null, 10)).Places;
+        Assert.Equal(new PlayedProgress(1380, 2880), places.Single(place => place.Url == "https://video.example/watch/1").Played);
+        Assert.Null(places.Single(place => place.Url == "https://news.example/today").Played);
+        Assert.Equal(new PlayedProgress(1380, 2880),
+            Assert.Single(app.Query(new HistoryList(workspace, space, "video", Before: null, 10)).Places).Played);
+    }
+
+    /// The first tab `space` holds in `workspace`.
+    private static Guid TabOf(OdeApp app, Guid workspace, Guid space) => app.Workspace(workspace).Current.Space(space)!.Tabs[0].Id;
 
     #endregion
 }
