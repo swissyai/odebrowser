@@ -1051,6 +1051,10 @@
     "command-bar-unit-in-a-unit": {
       "category": "fixed",
       "message": "Typing “tbsp in a cup” or “tablespoons per cup” in the Command Bar shows 16 tablespoons instead of the reverse conversion."
+    },
+    "command-bar-conversion-questions": {
+      "category": "improved",
+      "message": "The Command Bar answers more ways of asking a conversion, such as “how many teaspoons make a tablespoon”, “how many cups is 16 oz” and “what is 350 f in celsius”."
     }
   }
 }

@@ -489,14 +489,17 @@ internal sealed partial class UnitConversion {
     }
 
     /// A request that names the measurement first: "5 km in miles", "convert
-    /// 2 cups to ml" or "cup to oz", where no amount means one.
-    [GeneratedRegex(@"^(?:convert\s+)?" + AmountSyntax + @"?(?<from>" + UnitSyntax + @")\s+(?:in|to|into|as)\s+(?<to>" + UnitSyntax + @")\s*\??$",
+    /// 2 cups to ml", "what is 350 f in c" or "cup to oz", where no amount
+    /// means one.
+    [GeneratedRegex(@"^(?:what\s+is\s+|what['’]s\s+)?(?:convert\s+)?" + AmountSyntax + @"?(?<from>" + UnitSyntax + @")\s+(?:in|to|into|as)\s+(?<to>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
     private static partial Regex Asking();
 
     /// A question that names the unit it asks for first: "how many ounces in
-    /// pound", "how many ounces in a pound" or "how many cups are in 2 gallons".
-    [GeneratedRegex(@"^how many\s+(?<to>" + UnitSyntax + @")\s+(?:are\s+|is\s+)?in\s+(?:" + AmountSyntax + @"|an?\s+|one\s+)?(?<from>" + UnitSyntax + @")\s*\??$",
+    /// pound", "how many ounces in a pound", "how many cups are in 2 gallons",
+    /// "how many ounces to a pound", "how many teaspoons make a tablespoon" or
+    /// "how many cups is 16 oz".
+    [GeneratedRegex(@"^how many\s+(?<to>" + UnitSyntax + @")\s+(?:(?:are\s+|is\s+)?in\s+(?:" + AmountSyntax + @"|an?\s+|one\s+)?|to\s+(?:an?|one)\s+|makes?\s+(?:up\s+)?(?:an?|one)\s+|(?:is|are)\s+(?:" + AmountSyntax + @"|an?\s+|one\s+))(?<from>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
     private static partial Regex HowMany();
 
