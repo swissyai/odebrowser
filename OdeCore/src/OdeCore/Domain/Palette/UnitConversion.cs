@@ -21,10 +21,16 @@ internal sealed partial class UnitConversion {
     /// `ChoiceQualifier` tells this reading apart where both are offered. A unit
     /// whose names are `Everyday` words, as "tons of tabs" uses them, names a
     /// unit in prose only after a number. `Assumption` says what an answer in
-    /// a unit of no single length, as a year, takes it to be.
+    /// a unit of no single length, as a year, takes it to be. `DefinedBy`
+    /// names the standard that defines a measure only it uses, as US
+    /// customary does the US cup and a stick of butter; a unit every system
+    /// shares, as the milliliter or the pound, names none.
     private sealed record Unit(string Kind, string[] Names, double Scale, double Offset, string One, string Many,
         int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null, bool Everyday = false,
-        string? Assumption = null, Reading? Setting = null);
+        string? Assumption = null, Reading? Setting = null, Standard? DefinedBy = null);
+
+    /// The standards that define measures only they use.
+    private enum Standard { US, Imperial, Metric }
 
     /// The names of a unit that read by the measurement system setting, as
     /// "cup" does and "US cup" does not, and the unit each system other than
@@ -78,12 +84,12 @@ internal sealed partial class UnitConversion {
         new("mass", ["t", "tonne", "tonnes", "metric ton", "metric tons"], 1000, 0, "tonne", "tonnes"),
         // A ton is the US short ton, as Apple's Calculator and CLDR define it; the card names it.
         new("mass", ["ton", "tons", "short ton", "short tons", "us ton", "us tons"], 907.18474, 0, "US ton", "US tons", Everyday: true,
-            Setting: Reads(["ton", "tons"], uk: "uk ton", metric: "tonne")),
-        new("mass", ["uk ton", "uk tons"], 1016.0469088, 0, "UK ton", "UK tons"),
-        new("mass", ["long ton", "long tons"], 1016.0469088, 0, "long ton", "long tons"),
+            Setting: Reads(["ton", "tons"], uk: "uk ton", metric: "tonne"), DefinedBy: Standard.US),
+        new("mass", ["uk ton", "uk tons"], 1016.0469088, 0, "UK ton", "UK tons", DefinedBy: Standard.Imperial),
+        new("mass", ["long ton", "long tons"], 1016.0469088, 0, "long ton", "long tons", DefinedBy: Standard.Imperial),
         // The weight a US stick of butter reads as beside a weight: 4 ounces.
         new("mass", ["stick of butter by weight", "sticks of butter by weight"], 0.1133980925, 0, "stick of butter", "sticks of butter",
-            Everyday: true),
+            Everyday: true, DefinedBy: Standard.US),
         new("mass", ["oz", "ounce", "ounces"], 0.028349523125, 0, "ounce", "ounces",
             ChoiceAlternative: "fl oz", ChoiceQualifier: "weight"),
         new("mass", ["lb", "lbs", "pound", "pounds"], 0.45359237, 0, "pound", "pounds", ChoiceOrder: 1),
@@ -93,34 +99,41 @@ internal sealed partial class UnitConversion {
         new("volume", ["l", "liter", "liters", "litre", "litres"], 1, 0, "liter", "liters", ChoiceOrder: 4),
         // These existing volume factors are US customary, not Imperial or metric cooking measures.
         new("volume", ["tsp", "teaspoon", "teaspoons", "us tsp", "us teaspoon", "us teaspoons"], 0.00492892159375, 0, "US teaspoon", "US teaspoons",
-            Setting: Reads(["tsp", "teaspoon", "teaspoons"], uk: "metric teaspoon", metric: "metric teaspoon")),
+            Setting: Reads(["tsp", "teaspoon", "teaspoons"], uk: "metric teaspoon", metric: "metric teaspoon"), DefinedBy: Standard.US),
         new("volume", ["tbsp", "tablespoon", "tablespoons", "us tbsp", "us tablespoon", "us tablespoons"], 0.01478676478125, 0, "US tablespoon", "US tablespoons",
-            Setting: Reads(["tbsp", "tablespoon", "tablespoons"], uk: "metric tablespoon", metric: "metric tablespoon")),
+            Setting: Reads(["tbsp", "tablespoon", "tablespoons"], uk: "metric tablespoon", metric: "metric tablespoon"), DefinedBy: Standard.US),
         new("volume", ["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces", "us fl oz", "us fl. oz", "us fl. oz.", "us floz", "us fluid ounce", "us fluid ounces"], 0.0295735295625, 0, "US fluid ounce", "US fluid ounces",
-            Setting: Reads(["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces"], uk: "imperial fl oz", metric: "imperial fl oz")),
+            Setting: Reads(["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces"], uk: "imperial fl oz", metric: "imperial fl oz"),
+            DefinedBy: Standard.US),
         new("volume", ["cup", "cups", "us cup", "us cups"], 0.2365882365, 0, "US cup", "US cups", ChoiceOrder: 1,
-            Setting: Reads(["cup", "cups"], uk: "metric cup", metric: "metric cup")),
+            Setting: Reads(["cup", "cups"], uk: "metric cup", metric: "metric cup"), DefinedBy: Standard.US),
         // The 240 mL cup of US nutrition labels (21 CFR 101.9), only when named.
-        new("volume", ["us legal cup", "us legal cups", "legal cup", "legal cups"], 0.24, 0, "US legal cup", "US legal cups"),
+        new("volume", ["us legal cup", "us legal cups", "legal cup", "legal cups"], 0.24, 0, "US legal cup", "US legal cups",
+            DefinedBy: Standard.US),
         // A US stick of butter names its ingredient, so it reads as half a US cup beside a
         // volume and as 4 ounces beside a weight; the bare word "stick" is no unit.
         new("volume", ["stick of butter", "sticks of butter", "stick butter", "sticks butter"], 0.11829411825, 0, "stick of butter",
-            "sticks of butter", ChoiceAlternative: "stick of butter by weight", Everyday: true),
+            "sticks of butter", ChoiceAlternative: "stick of butter by weight", Everyday: true, DefinedBy: Standard.US),
         new("volume", ["pt", "pint", "pints", "us pt", "us pint", "us pints"], 0.473176473, 0, "US pint", "US pints", ChoiceOrder: 2,
-            Setting: Reads(["pt", "pint", "pints"], uk: "imperial pint", metric: "imperial pint")),
+            Setting: Reads(["pt", "pint", "pints"], uk: "imperial pint", metric: "imperial pint"), DefinedBy: Standard.US),
         new("volume", ["qt", "quart", "quarts", "us qt", "us quart", "us quarts"], 0.946352946, 0, "US quart", "US quarts",
-            Setting: Reads(["qt", "quart", "quarts"], uk: "imperial quart", metric: "imperial quart")),
+            Setting: Reads(["qt", "quart", "quarts"], uk: "imperial quart", metric: "imperial quart"), DefinedBy: Standard.US),
         new("volume", ["gal", "gallon", "gallons", "us gal", "us gallon", "us gallons"], 3.785411784, 0, "US gallon", "US gallons", ChoiceOrder: 3,
-            Setting: Reads(["gal", "gallon", "gallons"], uk: "imperial gallon", metric: "imperial gallon")),
+            Setting: Reads(["gal", "gallon", "gallons"], uk: "imperial gallon", metric: "imperial gallon"), DefinedBy: Standard.US),
         // The kitchen measures UK and metric settings read cups, spoons, pints and gallons as.
-        new("volume", ["metric cup", "metric cups"], 0.25, 0, "metric cup", "metric cups"),
-        new("volume", ["metric tablespoon", "metric tablespoons", "metric tbsp"], 0.015, 0, "metric tablespoon", "metric tablespoons"),
-        new("volume", ["metric teaspoon", "metric teaspoons", "metric tsp"], 0.005, 0, "metric teaspoon", "metric teaspoons"),
+        new("volume", ["metric cup", "metric cups"], 0.25, 0, "metric cup", "metric cups", DefinedBy: Standard.Metric),
+        new("volume", ["metric tablespoon", "metric tablespoons", "metric tbsp"], 0.015, 0, "metric tablespoon", "metric tablespoons",
+            DefinedBy: Standard.Metric),
+        new("volume", ["metric teaspoon", "metric teaspoons", "metric tsp"], 0.005, 0, "metric teaspoon", "metric teaspoons",
+            DefinedBy: Standard.Metric),
         new("volume", ["imperial fl oz", "imperial fluid ounce", "imperial fluid ounces", "uk fl oz", "uk fluid ounce", "uk fluid ounces"],
-            0.0284130625, 0, "imperial fluid ounce", "imperial fluid ounces"),
-        new("volume", ["imperial pint", "imperial pints", "uk pint", "uk pints"], 0.56826125, 0, "imperial pint", "imperial pints"),
-        new("volume", ["imperial quart", "imperial quarts", "uk quart", "uk quarts"], 1.1365225, 0, "imperial quart", "imperial quarts"),
-        new("volume", ["imperial gallon", "imperial gallons", "uk gallon", "uk gallons"], 4.54609, 0, "imperial gallon", "imperial gallons"),
+            0.0284130625, 0, "imperial fluid ounce", "imperial fluid ounces", DefinedBy: Standard.Imperial),
+        new("volume", ["imperial pint", "imperial pints", "uk pint", "uk pints"], 0.56826125, 0, "imperial pint", "imperial pints",
+            DefinedBy: Standard.Imperial),
+        new("volume", ["imperial quart", "imperial quarts", "uk quart", "uk quarts"], 1.1365225, 0, "imperial quart", "imperial quarts",
+            DefinedBy: Standard.Imperial),
+        new("volume", ["imperial gallon", "imperial gallons", "uk gallon", "uk gallons"], 4.54609, 0, "imperial gallon", "imperial gallons",
+            DefinedBy: Standard.Imperial),
         new("temperature", ["c", "°c", "celsius", "centigrade", "degrees celsius", "degrees c"], 1, 273.15, "degree Celsius",
             "degrees Celsius", ChoiceOrder: 1),
         new("temperature", ["f", "°f", "fahrenheit", "degrees fahrenheit", "degrees f"], 5.0 / 9, 459.67 * 5 / 9, "degree Fahrenheit",

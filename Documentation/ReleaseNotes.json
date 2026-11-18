@@ -1311,6 +1311,10 @@
     "command-bar-unit-choices-by-family": {
       "category": "improved",
       "message": "When a Command Bar unit is still being typed, units close in size to the rest of the question come first, so “how many ounces in a t” lists the teaspoon and tablespoon before tons."
+    },
+    "command-bar-us-measures-lead-mixed-readings": {
+      "category": "improved",
+      "message": "On a Mac set to UK or metric measurements, a Command Bar conversion that would set two standards against each other, such as tablespoons in a US stick of butter or ounces in a cup, leads with the US reading and shows the setting's reading next."
     }
   }
 }

@@ -10,7 +10,11 @@ namespace OdeCore.Tests;
 /// a ton as the UK ton; metric reads cups and spoons as metric, a ton as the
 /// tonne, and pints, quarts, gallons and fluid ounces as imperial. Explicit
 /// names read as written. Every card names the system it used, and a word the
-/// setting reads otherwise than US customary shows the US reading next.
+/// setting reads otherwise than US customary shows the US reading next. When
+/// the setting's reading would set measures of two standards against each
+/// other, as a US stick of butter in metric tablespoons or a metric cup in
+/// imperial fluid ounces, and the US reading would not, the US reading leads
+/// and the setting's comes next.
 public sealed partial class BrowserContractsTests {
     #region Actions - Measurement systems
 
@@ -28,7 +32,6 @@ public sealed partial class BrowserContractsTests {
     [InlineData("us", "1 ton in kg", "907.2 kilograms", "1 US ton =", null, null)]
     [InlineData("uk", "1 ton in kg", "1016 kilograms", "1 UK ton =", "907.2 kilograms", "1 US ton =")]
     [InlineData("metric", "1 ton in kg", "1000 kilograms", "1 tonne =", "907.2 kilograms", "1 US ton =")]
-    [InlineData("uk", "how many ounces in a cup", "8.799 imperial fluid ounces", "1 metric cup =", "8 US fluid ounces", "1 US cup =")]
     [InlineData("uk", "how many pounds in a ton", "2240 pounds", "1 UK ton =", "2000 pounds", "1 US ton =")]
     [InlineData("metric", "how many pounds in a ton", "2205 pounds", "1 tonne =", "2000 pounds", "1 US ton =")]
     public void AWordTheSettingReadsNamesItsSystemAndOffersTheUSReadingNext(string system, string text, string title, string subtitle,
@@ -39,6 +42,22 @@ public sealed partial class BrowserContractsTests {
         if (otherTitle is null) Assert.Single(rows);
         else Assert.Equal((otherTitle, otherSubtitle), (rows[1].Card!.Title, rows[1].Card!.Subtitle));
         Assert.All(rows, row => Assert.True(row.Card!.Kind.CopiesValue));
+    }
+
+    [Theory]
+    [InlineData("uk", "how many tablespoons in a stick of butter", "8 US tablespoons", "1 stick of butter =", "7.886 metric tablespoons")]
+    [InlineData("metric", "how many tablespoons in a stick of butter", "8 US tablespoons", "1 stick of butter =", "7.886 metric tablespoons")]
+    [InlineData("uk", "how many tablespoons in a US cup", "16 US tablespoons", "1 US cup =", "15.77 metric tablespoons")]
+    [InlineData("uk", "how many ounces in a cup", "8 US fluid ounces", "1 US cup =", "8.799 imperial fluid ounces")]
+    [InlineData("metric", "how many ounces in a cup", "8 US fluid ounces", "1 US cup =", "8.799 imperial fluid ounces")]
+    [InlineData("uk", "how many cups in a gallon", "16 US cups", "1 US gallon =", "18.18 metric cups")]
+    public void AReadingThatWouldMixStandardsLeadsWithTheUSReading(string system, string text, string title, string subtitle,
+        string settingTitle) {
+        var rows = MeasuredRows(system, text);
+
+        Assert.Equal((title, subtitle), (rows[0].Card!.Title, rows[0].Card!.Subtitle));
+        Assert.Equal(settingTitle, rows[1].Card!.Title);
+        Assert.Equal(2, rows.Count);
     }
 
     [Theory]
@@ -58,7 +77,10 @@ public sealed partial class BrowserContractsTests {
     [Fact]
     public void ChoicesForAHalfTypedWordReadInTheSetting() {
         var rows = MeasuredRows("uk", "how many ml in a c");
+        var butter = MeasuredRows("uk", "how many tablespoons in a st");
+
         Assert.Equal(("250 milliliters", "1 metric cup ="), (rows[0].Card!.Title, rows[0].Card!.Subtitle));
+        Assert.Equal(("8 US tablespoons", "1 stick of butter ="), (butter[0].Card!.Title, butter[0].Card!.Subtitle));
     }
 
     [Fact]

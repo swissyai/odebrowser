@@ -46,8 +46,8 @@ internal sealed partial class UnitConversion {
         string prefix = question.Groups["from"].Value.Trim();
         bool namedTo = Generic(to, question.Groups["to"].Value);
         return Completions(prefix, to, prefix.Length >= 2, (unit, generic) => Paired(unit, to) is { } pair
-            ? new UnitConversion(amount, ReadIn(pair.A, generic || pair.A != unit, system), ReadIn(pair.B, namedTo || pair.B != to, system),
-                pair.B.ChoiceQualifier)
+            && ReadIn(pair, generic || pair.A != unit, namedTo || pair.B != to, system) is var (from, into)
+            ? new UnitConversion(amount, from, into, pair.B.ChoiceQualifier)
             : null);
     }
 
@@ -59,7 +59,8 @@ internal sealed partial class UnitConversion {
         if (Find(target) is { } named && Paired(from, named) is not null) return [];
         bool namedFrom = Generic(from, request.Groups["from"].Value);
         return Completions(target, from, leads: true, (unit, generic) => Paired(from, unit) is { } pair
-            ? new UnitConversion(given, ReadIn(pair.A, namedFrom || pair.A != from, system), ReadIn(pair.B, generic || pair.B != unit, system))
+            && ReadIn(pair, namedFrom || pair.A != from, generic || pair.B != unit, system) is var (source, into)
+            ? new UnitConversion(given, source, into)
             : null);
     }
 
