@@ -70,17 +70,6 @@ public sealed partial class Calculation {
         }
     }
 
-    /// The calculation `typed` asks for, as it is written or asked as a
-    /// question, as "what is 20% of 80?", whose expression is what follows
-    /// the question's opening.
-    internal static Calculation? Asked(string typed) {
-        ArgumentNullException.ThrowIfNull(typed);
-        return Question().Match(typed.Trim()) is { Success: true } question ? Of(question.Groups["expression"].Value) : Of(typed);
-    }
-
-    [GeneratedRegex(@"^(?:what\s+is|what['’]s)\s+(?<expression>.+?)\s*\??$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex Question();
-
     /// Authorize a rate/base-only interpretation using the same grammar that checks its roles.
     /// This selects no quantities: the model must still quote them and core must ground them.
     internal static PaletteCalculationOperation? PercentageOperation(string source) {

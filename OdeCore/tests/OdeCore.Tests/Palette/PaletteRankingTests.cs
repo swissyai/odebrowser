@@ -439,6 +439,11 @@ public sealed partial class BrowserContractsTests {
     [InlineData("80 plus 20 percent", null)]
     [InlineData("20 percent", null)]
     [InlineData("20percent of 80", null)]
+    // Spelled operations are read from typed text only, never from an expression a model writes.
+    [InlineData("5 squared", null)]
+    [InlineData("square root of 81", null)]
+    [InlineData("7 times 8", null)]
+    [InlineData("1,000 * 3", null)]
     [InlineData("20%", null)]
     [InlineData("200-10%", null)]
     [InlineData("80+20%3", "82")]

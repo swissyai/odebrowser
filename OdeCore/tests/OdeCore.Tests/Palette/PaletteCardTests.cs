@@ -16,6 +16,14 @@ public sealed partial class BrowserContractsTests {
     [InlineData("20% off 80", "64")]
     [InlineData("what is 20% of 80", "16", "20% of 80")]
     [InlineData("what's 15 percent of 200?", "30", "15 percent of 200")]
+    [InlineData("1,000 * 3", "3000")]
+    [InlineData("square root of 81", "9")]
+    [InlineData("sqrt(144)", "12")]
+    [InlineData("cube root of 27", "3")]
+    [InlineData("5 squared", "25")]
+    [InlineData("7 times 8", "56")]
+    [InlineData("2 power 10", "1024")]
+    [InlineData("2 to the power of 8", "256")]
     public void ArithmeticKeepsSearchAsReturnAndOffersOneLocalCopyAction(string typed, string value, string? expression = null) {
         var (session, space) = PaletteSession([]);
         using var device = new TestDevice(session);
@@ -190,6 +198,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("5 ft 10 in to kg")]
     [InlineData("5 lb 3 in to kg")]
     [InlineData("-5 cm in feet and inches")]
+    [InlineData("the 2 times table")]
+    [InlineData("square root symbol")]
+    [InlineData("1,5 * 2")]
     [InlineData("what is a pound worth in ounces")]
     [InlineData("5 km")]
     [InlineData("iphone 15 to 16")]

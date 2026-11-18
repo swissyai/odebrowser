@@ -1079,6 +1079,10 @@
     "command-bar-compound-measures": {
       "category": "improved",
       "message": "Command Bar conversions read and answer two units together, such as “5'10 in cm” and “178 cm in feet and inches”."
+    },
+    "command-bar-spelled-arithmetic": {
+      "category": "improved",
+      "message": "The Command Bar calculator reads thousands separators and spelled operations, such as “1,000 * 3”, “square root of 81”, “5 squared” and “7 times 8”."
     }
   }
 }
