@@ -14,9 +14,9 @@ import Foundation
 /// It saves when the counted time reaches `minimumPlayingTime`, again at
 /// most every `saveInterval` while it plays, when it pauses, when the session
 /// moves on to other media and when the session ends, as when the tab
-/// closes. It writes at most once every `writeInterval`, for every page
-/// together; what waits is written, latest state first by when it played,
-/// once that time is up. It never asks a page to seek or play.
+/// closes. Each page writes at most once every `writeInterval`; the latest
+/// state that waited is written once its time is up, so a page that toggles
+/// playing writes no more often. It never asks a page to seek or play.
 @MainActor
 final class BrowserMediaPlaybackMemory {
     // MARK: - Types
@@ -79,14 +79,15 @@ final class BrowserMediaPlaybackMemory {
     static let minimumLength: TimeInterval = 60
     /// The least time between two saves of one playing piece.
     static let saveInterval: TimeInterval = 30
-    /// The least time between two writes, for every page together.
+    /// The least time between two writes of one page.
     static let writeInterval: TimeInterval = 5
 
     // MARK: - Variables
 
     private var followed: [BrowserMediaSessionID: Followed] = [:]
     private var waiting: [WaitingKey: RememberMediaPlayback] = [:]
-    private var lastWrite: Date?
+    /// When each page last wrote, while that was less than `writeInterval` ago.
+    private var lastWrites: [BrowserMediaSessionID: Date] = [:]
     private var generations = 0
     /// The persistent workspace a session's tab belongs to, or nil for a tab
     /// whose history keeps nothing, as a private or Blank Window's.
@@ -232,18 +233,23 @@ final class BrowserMediaPlaybackMemory {
 
     // MARK: - Actions - Writing
 
-    /// Writes what has waited longest, when `writeInterval` has passed since
-    /// the last write; else, once following, writes it when that time is up.
+    /// Writes what waits for each page whose last write was `writeInterval`
+    /// or more ago, oldest first; once following, writes the rest when their
+    /// time is up.
     private func write(at date: Date) {
-        guard let next = waiting.min(by: { $0.value.playedAt < $1.value.playedAt }) else { return }
-        if let lastWrite, date.timeIntervalSince(lastWrite) < Self.writeInterval {
-            writeLater(after: Self.writeInterval - date.timeIntervalSince(lastWrite))
-            return
+        lastWrites = lastWrites.filter { date.timeIntervalSince($0.value) < Self.writeInterval }
+        var soonest: TimeInterval?
+        for (key, save) in waiting.sorted(by: { $0.value.playedAt < $1.value.playedAt }) {
+            if let last = lastWrites[key.session] {
+                let wait = Self.writeInterval - date.timeIntervalSince(last)
+                soonest = min(soonest ?? wait, wait)
+                continue
+            }
+            waiting[key] = nil
+            remember(save)
+            lastWrites[key.session] = date
         }
-        waiting[next.key] = nil
-        remember(next.value)
-        lastWrite = date
-        if !waiting.isEmpty { writeLater(after: Self.writeInterval) }
+        if let soonest { writeLater(after: soonest) }
     }
 
     private func writeLater(after delay: TimeInterval) {

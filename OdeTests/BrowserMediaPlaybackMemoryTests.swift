@@ -183,6 +183,24 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
         XCTAssertEqual(remembered.count, 2)
     }
 
+    func testPagesClosingTogetherAreEachWrittenAtOnce() {
+        var remembered: [RememberMediaPlayback] = []
+        let memory = BrowserMediaPlaybackMemory(
+            workspace: { _ in self.workspaceID }, remember: { remembered.append($0) })
+        let pages = (0..<3).map { _ in Self.snapshot(owner: Self.owner(), playing: true) }
+        memory.observe(pages, at: start)
+        memory.observe(nil, at: start.addingTimeInterval(31))
+        XCTAssertEqual(remembered.count, 3, "Each page writes in its own time")
+
+        // Their tabs close a moment later: each page's last write was under
+        // five seconds ago, so each waits its own five seconds, then all go.
+        memory.observe([], at: start.addingTimeInterval(33))
+        XCTAssertEqual(remembered.count, 3)
+        memory.observe(nil, at: start.addingTimeInterval(36.5))
+        XCTAssertEqual(remembered.count, 6)
+        XCTAssertEqual(Set(remembered.suffix(3).map(\.tabID)), Set(pages.map(\.owner.tabID)))
+    }
+
     func testTheAppRemembersOnlyThePersistentSessionsOwnTabs() throws {
         let application = try BrowserMacApplication()
         let browser = application.browser

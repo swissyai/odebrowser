@@ -1463,6 +1463,10 @@
     "history-shows-where-you-stopped": {
       "category": "new",
       "message": "History shows how far into a page's video or audio you were, for what Ode remembers."
+    },
+    "remember-what-was-playing-each-tab-saved": {
+      "category": "fixed",
+      "message": "When several tabs that were playing close at once, Ode keeps where each one stopped."
     }
   }
 }
