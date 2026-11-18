@@ -11,6 +11,8 @@ struct BrowserCommandPaletteRowTrailing: View {
     let row: PaletteRow
     var isSelected = false
     var namesKind = false
+    /// Whether the selected row says what Shift-Return does, room allowing.
+    var showsShiftReturnHint = true
 
     @Environment(\.browserInteractionCapabilities) private var capabilities
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -50,7 +52,9 @@ struct BrowserCommandPaletteRowTrailing: View {
                     .font(BrowserCommandPaletteMetrics.rowDetailFont.weight(.medium))
                     .foregroundStyle(.primary)
                     .transition(.blurReplace)
-            } else if isSelected, showsKeyboardHints, let hint = model.shiftReturnOpening(for: row)?.hint {
+            } else if isSelected, showsKeyboardHints, showsShiftReturnHint,
+                let hint = model.shiftReturnOpening(for: row)?.hint
+            {
                 shiftReturnHint(hint)
             } else if showsKeyboardHints, let command = row.command,
                 let chord = model.commands?.shortcut(for: command)

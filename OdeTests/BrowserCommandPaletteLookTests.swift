@@ -79,13 +79,18 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
 
     func testARowThatGoesBackToWhatPlayedSaysHowFarInItStandsAfterItsTitle() {
         let played = row(
-            .history, title: "Continue Lupin", subtitle: "Netflix · 23 of 48 min",
+            .history, title: "Continue Lupin", subtitle: "netflix.com · 23 of 48 min",
             address: "https://www.netflix.com/watch/1", continuesMedia: true)
-        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: played), "Netflix · 23 of 48 min")
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: played), "netflix.com · 23 of 48 min")
 
         let open = row(
-            .tab, title: "Continue watching", subtitle: "Netflix · yesterday", tabID: UUID(), continuesMedia: true)
-        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: open), "Netflix · yesterday")
+            .tab, title: "Continue watching", subtitle: "netflix.com · yesterday", tabID: UUID(), continuesMedia: true)
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: open), "netflix.com · yesterday")
+
+        // Short of room, the row keeps how far in it stands, or when it played.
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.shortDetail(for: played), "23 of 48 min")
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.shortDetail(for: open), "yesterday")
+        XCTAssertNil(BrowserCommandPaletteRowLabel.shortDetail(for: row(.history, title: "Page", subtitle: "a · b")))
     }
 
     func testATabTitleSetsInBoldThePartsTheCoreMatched() async throws {

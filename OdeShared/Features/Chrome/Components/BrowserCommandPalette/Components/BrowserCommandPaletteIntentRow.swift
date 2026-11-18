@@ -14,15 +14,8 @@ struct BrowserCommandPaletteIntentRow: View {
         Button {
             model.activate(item.row)
         } label: {
-            HStack(spacing: BrowserCommandPaletteMetrics.rowSpacing) {
-                BrowserCommandPaletteRowIcon(model: model, row: item.row)
-
-                BrowserCommandPaletteRowLabel(model: model, row: item.row, showsDetail: !isFeedbackAction)
-
-                Spacer(minLength: BrowserCommandPaletteMetrics.rowSpacing)
-
-                BrowserCommandPaletteRowTrailing(model: model, row: item.row, isSelected: isSelected)
-            }
+            BrowserCommandPaletteRowContent(
+                model: model, row: item.row, isSelected: isSelected, showsDetail: !isFeedbackAction)
         }
         .buttonStyle(
             BrowserCommandPaletteRowButtonStyle(

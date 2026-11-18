@@ -34,17 +34,8 @@ struct BrowserCommandPaletteResultRow: View {
         Button {
             model.activate(item.row)
         } label: {
-            HStack(spacing: BrowserCommandPaletteMetrics.rowSpacing) {
-                BrowserCommandPaletteRowIcon(model: model, row: item.row)
-
-                BrowserCommandPaletteRowLabel(model: model, row: item.row)
-                    .layoutPriority(1)
-
-                Spacer(minLength: BrowserCommandPaletteMetrics.rowSpacing)
-
-                BrowserCommandPaletteRowTrailing(
-                    model: model, row: item.row, isSelected: isSelected, namesKind: namesKind)
-            }
+            BrowserCommandPaletteRowContent(
+                model: model, row: item.row, isSelected: isSelected, namesKind: namesKind, prioritizesLabel: true)
         }
         .buttonStyle(
             BrowserCommandPaletteRowButtonStyle(
@@ -55,6 +46,48 @@ struct BrowserCommandPaletteResultRow: View {
         .accessibilityHint(item.row.reason.map { Text($0.text) } ?? Text(verbatim: ""))
         .accessibilityIdentifier("command-palette-result-\(item.index)")
         .browserCommandPaletteHoverSelection(model: model, index: item.index)
+    }
+}
+
+/// A row's icon, line and end, as the leading row and the listed rows show
+/// them. A row going back to what played keeps how far in it stands: short
+/// of room, it gives up the Shift-Return hint first, then the site, and its
+/// title shortens instead.
+struct BrowserCommandPaletteRowContent: View {
+    let model: BrowserCommandPaletteModel
+    let row: PaletteRow
+    let isSelected: Bool
+    var namesKind = false
+    var showsDetail = true
+    /// Whether the line keeps its room ahead of the row's end.
+    var prioritizesLabel = false
+
+    var body: some View {
+        if showsDetail, let short = BrowserCommandPaletteRowLabel.shortDetail(for: row) {
+            let detail = BrowserCommandPaletteRowLabel.detail(for: row)
+            ViewThatFits(in: .horizontal) {
+                line(keptDetail: detail, showsShiftReturnHint: true)
+                line(keptDetail: detail, showsShiftReturnHint: false)
+                line(keptDetail: short, showsShiftReturnHint: false)
+            }
+        } else {
+            line(keptDetail: nil, showsShiftReturnHint: true)
+        }
+    }
+
+    private func line(keptDetail: String?, showsShiftReturnHint: Bool) -> some View {
+        HStack(spacing: BrowserCommandPaletteMetrics.rowSpacing) {
+            BrowserCommandPaletteRowIcon(model: model, row: row)
+
+            BrowserCommandPaletteRowLabel(model: model, row: row, showsDetail: showsDetail, keptDetail: keptDetail)
+                .layoutPriority(prioritizesLabel ? 1 : 0)
+
+            Spacer(minLength: BrowserCommandPaletteMetrics.rowSpacing)
+
+            BrowserCommandPaletteRowTrailing(
+                model: model, row: row, isSelected: isSelected, namesKind: namesKind,
+                showsShiftReturnHint: showsShiftReturnHint)
+        }
     }
 }
 

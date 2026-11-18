@@ -1455,6 +1455,10 @@
     "harness-media-checks": {
       "category": "internal",
       "message": "The test harness reports Command Bar row details, opens a Blank Window for its commands and sets Remember what was playing."
+    },
+    "command-bar-media-rows-keep-position": {
+      "category": "improved",
+      "message": "In a narrow window, a Command Bar row that goes back to what was playing keeps how far in you were."
     }
   }
 }

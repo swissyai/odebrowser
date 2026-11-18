@@ -6,37 +6,61 @@ import SwiftUI
 /// the person asked to see why results appear, the reason the palette ranked
 /// it there. A suggestion's title sets what it adds to the typed text in bold,
 /// and a tab's or page's title the parts that match it. The title keeps its
-/// room and the rest truncates first.
+/// room and the rest truncates first, except `keptDetail`, which stays whole
+/// while the title shortens.
 struct BrowserCommandPaletteRowLabel: View {
     let model: BrowserCommandPaletteModel
     let row: PaletteRow
     var showsDetail = true
+    /// What follows the title in place of the row's own detail, kept whole.
+    var keptDetail: String? = nil
 
     var body: some View {
         let reason = showsDetail && model.preferences.showsReasons ? row.reason : nil
-        let detail = showsDetail ? Self.detail(for: row) : ""
-        // A title too long for the line keeps it alone, rather than leave a
-        // dash with nothing after it.
-        ViewThatFits(in: .horizontal) {
+        if let keptDetail {
             HStack(spacing: OdeSpacing.extraSmall) {
-                title
-                if !detail.isEmpty || reason != nil {
-                    HStack(spacing: OdeSpacing.extraSmall) {
-                        if !detail.isEmpty {
-                            Text(verbatim: "— \(detail)")
-                        }
-                        if let reason {
-                            if !detail.isEmpty { Text(verbatim: "·") }
-                            Text(reason.text)
-                        }
-                    }
-                    .font(BrowserCommandPaletteMetrics.rowDetailFont)
-                    .foregroundStyle(.paletteDetail)
-                }
+                title.layoutPriority(-1)
+                details(keptDetail, reason: reason).fixedSize(horizontal: true, vertical: false)
             }
-            title
+            .lineLimit(1)
+        } else {
+            let detail = showsDetail ? Self.detail(for: row) : ""
+            // A title too long for the line keeps it alone, rather than leave a
+            // dash with nothing after it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: OdeSpacing.extraSmall) {
+                    title
+                    if !detail.isEmpty || reason != nil {
+                        details(detail, reason: reason)
+                    }
+                }
+                title
+            }
+            .lineLimit(1)
         }
-        .lineLimit(1)
+    }
+
+    /// The dash and `detail`, then `reason` when there is one.
+    private func details(_ detail: String, reason: PaletteReason?) -> some View {
+        HStack(spacing: OdeSpacing.extraSmall) {
+            if !detail.isEmpty {
+                Text(verbatim: "— \(detail)")
+            }
+            if let reason {
+                if !detail.isEmpty { Text(verbatim: "·") }
+                Text(reason.text)
+            }
+        }
+        .font(BrowserCommandPaletteMetrics.rowDetailFont)
+        .foregroundStyle(.paletteDetail)
+    }
+
+    /// What a row going back to what played keeps when its whole detail does
+    /// not fit: how far in it stands, or when it last played, without the
+    /// site; nil for any other row.
+    static func shortDetail(for row: PaletteRow) -> String? {
+        guard row.continuesMedia, let separator = row.subtitle.range(of: " · ") else { return nil }
+        return String(row.subtitle[separator.upperBound...])
     }
 
     @ViewBuilder
