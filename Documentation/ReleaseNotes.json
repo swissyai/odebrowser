@@ -1187,6 +1187,10 @@
     "content-filter-offline": {
       "category": "internal",
       "message": "Core builds can use a content filter that is already present without going online."
+    },
+    "harness-quiet-sendable": {
+      "category": "internal",
+      "message": "The quiet favicon fetch compiles under strict concurrency."
     }
   }
 }

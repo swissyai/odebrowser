@@ -39,7 +39,10 @@ actor BrowserFaviconFallbackLoader {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         fetch: @escaping @Sendable (URL) async -> Data? = { await BrowserFaviconFallbackLoader.download($0) }
     ) -> @Sendable (URL) async -> Data? {
-        BrowserHarnessNetwork.allows(.faviconFallback, environment: environment) ? fetch : { _ in nil }
+        guard BrowserHarnessNetwork.allows(.faviconFallback, environment: environment) else {
+            return { @Sendable _ in nil }
+        }
+        return fetch
     }
 
     func data(for pageURL: URL, profileID: UUID) async -> Data? {
