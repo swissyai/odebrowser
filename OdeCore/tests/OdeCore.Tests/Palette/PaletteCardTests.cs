@@ -216,7 +216,7 @@ public sealed partial class BrowserContractsTests {
     [InlineData("second in a row")]
     [InlineData("miles per gallon")]
     [InlineData("cups per day of water")]
-    [InlineData("how many days to christmas")]
+    [InlineData("how many steps to the moon")]
     [InlineData("tons of tabs")]
     [InlineData("a ton of work")]
     [InlineData("months of the year")]

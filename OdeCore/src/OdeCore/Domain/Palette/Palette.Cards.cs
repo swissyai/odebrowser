@@ -3,7 +3,7 @@ using OdeCore.Contracts;
 namespace OdeCore.Domain;
 
 /// The short answers the palette shows below the search: arithmetic, a
-/// unit conversion or the time somewhere, worked out here, else a definition
+/// unit conversion, the time somewhere or a date, worked out here, else a definition
 /// the platform looked up in the device's dictionary, else, where the person
 /// turned web answers on, an encyclopedia summary the platform fetched. A
 /// card never leads, so a late one never moves the row Return runs, and a
@@ -12,7 +12,7 @@ public sealed partial class Palette {
     #region Actions - Cards
 
     /// The card rows for typed text: what `local` works out, arithmetic,
-    /// exact or predictive unit conversions, or a time, first, then the
+    /// exact or predictive unit conversions, a date, or a time, first, then the
     /// definition brought for the word the palette asked about, while nothing
     /// local leads.
     private IReadOnlyList<PaletteRow> Cards(LocalAnswer local, PaletteQuery query, PaletteSuggestions question, PaletteRow? intent,
@@ -29,6 +29,8 @@ public sealed partial class Palette {
             var enriched = generative is null ? null : GenerativeAnswerLookup.Card(generative, question.Generative, Preferences, query.Text);
             return [Row(enriched ?? UnitConversion.IngredientClarification(query.Text))];
         }
+        if (local.Calendar is { } calendar)
+            return [Row(PaletteInterpretation.Card(PaletteCardKind.Calculation, calendar.Title, calendar.Subtitle, calendar.Value))];
         if (local.Choices.Count > 0) return [.. local.Choices.Select(ConversionRow)];
         if (local.Clock is { } clock)
             return [Row(new(PaletteCardKind.Time, clock.Place, clock.Difference, Body: null, Value: null, Address: null, Term: null,

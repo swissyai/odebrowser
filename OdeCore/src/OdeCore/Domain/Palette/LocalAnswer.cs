@@ -5,11 +5,12 @@ namespace OdeCore.Domain;
 /// What typed text asks the palette to work out itself, read once for each
 /// query: arithmetic while the person offers the calculator, else, while
 /// they offer conversions, an exact unit conversion, or the conversions a
-/// partial one may be heading for and the time somewhere. The cards show
-/// the first that answers, an outright answer keeps a written answer from
-/// leading, and arithmetic is never sent away for suggestions.
+/// partial one may be heading for, the time somewhere and a question about
+/// dates. The cards show the first that answers, an outright answer keeps a
+/// written answer from leading, and arithmetic is never sent away for
+/// suggestions.
 internal sealed record LocalAnswer(Calculation? Calculation, UnitConversion? Conversion, IReadOnlyList<UnitConversion> Choices,
-    ZoneClock? Clock, bool NeedsIngredient = false) {
+    ZoneClock? Clock, bool NeedsIngredient = false, CalendarAnswer? Calendar = null) {
     #region Static Variables
 
     private static readonly LocalAnswer None = new(null, null, [], null);
@@ -20,7 +21,8 @@ internal sealed record LocalAnswer(Calculation? Calculation, UnitConversion? Con
 
     /// A local card handles the text, including a required clarification;
     /// conversion choices only offer a guess. No model should answer it again.
-    public bool AnswersOutright => Calculation is not null || Conversion is not null || Clock is not null || NeedsIngredient;
+    public bool AnswersOutright => Calculation is not null || Conversion is not null || Clock is not null || NeedsIngredient
+        || Calendar is not null;
 
     #endregion
 
@@ -32,6 +34,7 @@ internal sealed record LocalAnswer(Calculation? Calculation, UnitConversion? Con
         if (!context.Preferences.Offers(PaletteSource.Conversions)) return None;
         if (UnitConversion.Of(text) is { } conversion) return new(null, conversion, [], null);
         if (UnitConversion.NeedsIngredient(text)) return new(null, null, [], null, NeedsIngredient: true);
+        if (CalendarAnswer.Of(text, context.Now, context.Zone) is { } calendar) return new(null, null, [], null, Calendar: calendar);
         return new(null, null, UnitConversion.Choices(text), ZoneClock.Of(text, context.Now, context.Zone));
     }
 

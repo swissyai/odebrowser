@@ -1087,6 +1087,10 @@
     "command-bar-percentages-like-calculators": {
       "category": "improved",
       "message": "The Command Bar calculator answers percentages the way calculators do, such as “80 + 15%”, “15% tip on 80” with its total, “20 is what percent of 80” and “percentage change from 80 to 100”."
+    },
+    "command-bar-date-questions": {
+      "category": "new",
+      "message": "The Command Bar answers date questions on your Mac, such as “days until Christmas”, “days between January 1 and March 1”, “what day is July 4 2027” and “30 days from today”."
     }
   }
 }
