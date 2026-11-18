@@ -1091,6 +1091,10 @@
     "command-bar-date-questions": {
       "category": "new",
       "message": "The Command Bar answers date questions on your Mac, such as “days until Christmas”, “days between January 1 and March 1”, “what day is July 4 2027” and “30 days from today”."
+    },
+    "command-bar-fewer-early-answers": {
+      "category": "fixed",
+      "message": "While you type a date or a percentage question, the Command Bar no longer shows an answer for a month alone or a share with no whole, such as “20 is what percent”."
     }
   }
 }

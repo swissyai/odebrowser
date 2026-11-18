@@ -56,7 +56,10 @@ public sealed partial class Calculation {
 
     private static Calculation? Share(string text, string shown) {
         var match = ShareOf().Match(text);
-        if (!match.Success || Amount(match.Groups["part"].Value) is not { } part) return null;
+        // Without a whole, only a fraction or decimal is a share, as "1/8 is what %";
+        // "20 is what percent" is still being typed.
+        if (!match.Success || !match.Groups["whole"].Success && !match.Groups["part"].Value.Any(character => character is '/' or '.')
+            || Amount(match.Groups["part"].Value) is not { } part) return null;
         double? whole = match.Groups["whole"].Success ? Amount(match.Groups["whole"].Value) : 1;
         return whole is { } of && of != 0 ? Result(shown, part / of * 100, percentage: true) : null;
     }

@@ -50,6 +50,8 @@ public sealed partial class BrowserContractsTests {
     [InlineData("days of our lives")]
     [InlineData("100 days of code")]
     [InlineData("when is the next full moon")]
+    [InlineData("what day is july")]
+    [InlineData("days between january 1 2026 and mar")]
     public void TextThatNamesNoDateItReadsHasNoDateAnswer(string typed) =>
         Assert.Null(CalendarAnswer.Of(typed, CalendarNow, TimeZoneInfo.Utc));
 

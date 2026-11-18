@@ -9,8 +9,10 @@ namespace OdeCore.Domain;
 /// is, the date some days from another, and how many days a month has. A
 /// date is written with its month's name, as "December 25" or "25 Dec 2026",
 /// in ISO form, as "2026-12-25", as today, tomorrow or yesterday, or as a
-/// holiday. A numeric date such as "03/04" reads differently by region and is
-/// never guessed. Without a year, a date is its next one from today.
+/// holiday; a month alone, as "december", is its first day only in "days
+/// until december". A numeric date such as "03/04" reads differently by
+/// region and is never guessed. Without a year, a date is its next one from
+/// today.
 internal sealed partial class CalendarAnswer {
     #region Types
 
@@ -86,7 +88,7 @@ internal sealed partial class CalendarAnswer {
     /// "how many days until christmas", "days till dec 25", "weeks until 2027-01-01".
     private static CalendarAnswer? Until(string text, DateOnly today) {
         var match = UntilDate().Match(text);
-        if (!match.Success || Date(match.Groups["date"].Value, today) is not { } named) return null;
+        if (!match.Success || Date(match.Groups["date"].Value, today, month: true) is not { } named) return null;
         int days = named.Date.DayNumber - today.DayNumber;
         string about = $"{named.Holiday}{(named.Holiday is null ? "" : ", ")}{Long(named.Date)}";
         if (match.Groups["unit"].Value == "weeks")
@@ -155,9 +157,10 @@ internal sealed partial class CalendarAnswer {
     #region Actions - Dates
 
     /// The date `text` names, its next one from `today` when it names no
-    /// year, or in `year` when one is given for it; null for anything else,
-    /// a numeric date such as 03/04 included.
-    private static Named? Date(string text, DateOnly today, int? year = null) {
+    /// year, or in `year` when one is given for it; a month alone only when
+    /// `month` allows it; null for anything else, a numeric date such as 03/04
+    /// included.
+    private static Named? Date(string text, DateOnly today, int? year = null, bool month = false) {
         string trimmed = text.Trim();
         if (trimmed.StartsWith("the ", StringComparison.Ordinal)) trimmed = trimmed[4..];
         if (Relative(trimmed, today) is { } relative) return new(relative, null);
@@ -166,7 +169,7 @@ internal sealed partial class CalendarAnswer {
             int? given = match.Groups["year"].Success ? int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture) : year;
             return Within(given, today, inYear => named.In(inYear)) is { } date ? new(date, named.Name) : null;
         }
-        return Written(trimmed, today, year) is { } written ? new(written, null) : null;
+        return Written(trimmed, today, year, month) is { } written ? new(written, null) : null;
     }
 
     private static DateOnly? Relative(string text, DateOnly today) => text switch {
@@ -177,13 +180,14 @@ internal sealed partial class CalendarAnswer {
     };
 
     /// "december 25", "25 dec 2026", "dec. 25th", "december", "2026-12-25".
-    private static DateOnly? Written(string text, DateOnly today, int? year) {
+    private static DateOnly? Written(string text, DateOnly today, int? year, bool monthAlone) {
         if (Iso().Match(text) is { Success: true } iso)
             return Day(int.Parse(iso.Groups["year"].Value, CultureInfo.InvariantCulture),
                 int.Parse(iso.Groups["month"].Value, CultureInfo.InvariantCulture), int.Parse(iso.Groups["day"].Value, CultureInfo.InvariantCulture));
         var match = MonthFirst().Match(text);
         if (!match.Success) match = DayFirst().Match(text);
-        if (!match.Success || MonthOf(match.Groups["month"].Value) is not { } month) return null;
+        if (!match.Success || MonthOf(match.Groups["month"].Value) is not { } month || !monthAlone && !match.Groups["day"].Success)
+            return null;
         int day = match.Groups["day"].Success ? int.Parse(match.Groups["day"].Value, CultureInfo.InvariantCulture) : 1;
         if (day is < 1 or > 31) return null;
         int? given = match.Groups["year"].Success ? int.Parse(match.Groups["year"].Value, CultureInfo.InvariantCulture) : year;
