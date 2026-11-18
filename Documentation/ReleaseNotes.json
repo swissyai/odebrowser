@@ -1175,6 +1175,10 @@
     "docs-export-widevine": {
       "category": "internal",
       "message": "The README and engine notes describe export syncing and Widevine as the build has them."
+    },
+    "tests-symbol-path-line": {
+      "category": "internal",
+      "message": "A test keeps within the repository's line length."
     }
   }
 }

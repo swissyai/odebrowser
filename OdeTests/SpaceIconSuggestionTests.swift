@@ -157,8 +157,8 @@ final class SpaceIconSuggestionTests: XCTestCase {
     /// The system lists every symbol whose use is limited to one Apple
     /// product, app or feature; the picker suggests none of them.
     func testTheSystemsRestrictedSymbolsAreNeverSuggested() throws {
-        let url = URL(
-            fileURLWithPath: "/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/symbol_restrictions.strings")
+        let url = URL(fileURLWithPath: "/System/Library/CoreServices/CoreGlyphs.bundle")
+            .appending(path: "Contents/Resources/symbol_restrictions.strings")
         let data = try XCTUnwrap(try? Data(contentsOf: url), "This Mac has no symbol restriction list")
         let restrictions = try XCTUnwrap(
             try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
