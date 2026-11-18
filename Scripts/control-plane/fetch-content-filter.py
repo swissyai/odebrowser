@@ -12,6 +12,12 @@ The core's builds run this, so a checkout without Rust builds the core:
 
 When the crate's sources no longer match the lock, or ODE_CONTENT_FILTER_FROM_SOURCE
 is 1, the library is compiled from source instead, which needs Rust.
+
+The cache is OdeCore/artifacts/content-filter unless ODE_CONTENT_FILTER_CACHE
+names another folder, such as one another checkout already filled. With
+ODE_CONTENT_FILTER_OFFLINE set to 1 nothing is downloaded: a cache that holds
+the verified library is used as it is, and one that does not stops the build
+with what it needs.
 """
 import argparse
 import fcntl
@@ -67,8 +73,19 @@ def published_library(runtime: str, cache: Path, repository: str) -> Path:
     folder = cache / lock["key"][:16]
     library = folder / content_filter.member(runtime)
     if not all(verified(folder / name, digest) for name, digest in lock["files"].items()):
+        if os.environ.get("ODE_CONTENT_FILTER_OFFLINE") == "1":
+            raise SystemExit(offline_needs(lock, folder, repository))
         unpack(lock, folder, repository)
     return library
+
+
+def offline_needs(lock: dict, folder: Path, repository: str) -> str:
+    """What an offline build lacks, and the ways to supply it."""
+    url = DOWNLOADS.format(repository=repository, tag=content_filter.release_tag(lock["key"]), asset=lock["archive"])
+    return (f"The content filter is not in {folder}, and ODE_CONTENT_FILTER_OFFLINE is 1, so it is not downloaded.\n"
+            f"Unpack {lock['archive']} (sha256 {lock['sha256']}, published at {url}) there, set "
+            "ODE_CONTENT_FILTER_CACHE to a folder that already holds it, or set ODE_CONTENT_FILTER_FROM_SOURCE=1 "
+            "to compile it with Rust, whose crates must then be available offline too.")
 
 
 def source_library(runtime: str) -> Path:
@@ -98,7 +115,8 @@ def mac_test_library(static_library: Path, folder: Path) -> Path:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", required=True, choices=[*content_filter.TARGETS, "host"])
-    parser.add_argument("--cache", type=Path, default=content_filter.REPOSITORY / "OdeCore/artifacts/content-filter")
+    parser.add_argument("--cache", type=Path, default=Path(os.environ.get(
+        "ODE_CONTENT_FILTER_CACHE", content_filter.REPOSITORY / "OdeCore/artifacts/content-filter")))
     parser.add_argument("--repository", default=os.environ.get("ODE_CONTENT_FILTER_REPOSITORY", "pauljoda/Crest"))
     args = parser.parse_args()
 

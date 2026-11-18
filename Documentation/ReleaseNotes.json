@@ -1183,6 +1183,10 @@
     "harness-launches-quiet": {
       "category": "internal",
       "message": "Test-harness launches start no network activity of their own."
+    },
+    "content-filter-offline": {
+      "category": "internal",
+      "message": "Core builds can use a content filter that is already present without going online."
     }
   }
 }
