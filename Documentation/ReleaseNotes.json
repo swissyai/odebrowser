@@ -1075,6 +1075,10 @@
     "command-bar-years-and-months": {
       "category": "improved",
       "message": "The Command Bar converts years, months and fortnights, such as “how many weeks in a year”, and says it takes a year as 365 days."
+    },
+    "command-bar-compound-measures": {
+      "category": "improved",
+      "message": "Command Bar conversions read and answer two units together, such as “5'10 in cm” and “178 cm in feet and inches”."
     }
   }
 }

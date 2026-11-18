@@ -28,6 +28,14 @@ internal sealed partial class UnitConversion {
 
     private sealed record SourceUnit(Unit Unit, int Start, int Length);
 
+    /// What a typed request asks: an amount of one unit in another, how the
+    /// amount was given when that was in two units, and the pair of units the
+    /// answer is given in, as "feet and inches", when it asks for two.
+    private sealed record Request(double Amount, Unit From, Unit To, string? Asked = null, Pair? Into = null);
+
+    /// Two units people give and ask for together, the larger first, as feet and inches.
+    private sealed record Pair(Unit Major, Unit Minor);
+
     #endregion
 
     #region Static Variables
@@ -126,6 +134,11 @@ internal sealed partial class UnitConversion {
         + string.Join("|", Units.SelectMany(unit => unit.Names).OrderByDescending(name => name.Length).Select(Regex.Escape))
         + @")(?![\p{L}\p{N}])(?!['’][\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// The pairs of units people give and ask for together, as "5 ft 10 in"
+    /// or "in feet and inches". After `Units`, which they name.
+    private static readonly Pair[] Pairs = [Paired("foot", "inch"), Paired("pound", "ounce"), Paired("stone", "pound"),
+        Paired("hour", "minute"), Paired("minute", "second"), Paired("year", "month"), Paired("week", "day")];
+
     #endregion
 
     #region Variables
@@ -137,14 +150,14 @@ internal sealed partial class UnitConversion {
     public double Value { get; }
 
     /// The answer as the card shows and copies it: about four significant
-    /// digits, without trailing zeros.
-    public string Answer => Format(Value);
+    /// digits, without trailing zeros, or both units of a pair it was asked in.
+    public string Answer => into is { } pair ? Split(pair) : Format(Value);
 
-    /// What was asked, written out, such as "5 kilometers".
-    public string Asked => $"{Format(Amount)} {Named(from, Amount)}";
+    /// What was asked, written out, such as "5 kilometers" or "5 feet 10 inches".
+    public string Asked => asked ?? $"{Format(Amount)} {Named(from, Amount)}";
 
-    /// The answer with its unit, such as "3.107 miles".
-    public string Answered => $"{Answer} {Named(to, Value)}{(qualifier is null ? "" : $" ({qualifier})")}";
+    /// The answer with its unit, such as "3.107 miles" or "5 feet 10.08 inches".
+    public string Answered => into is not null ? Answer : $"{Answer} {Named(to, Value)}{(qualifier is null ? "" : $" ({qualifier})")}";
 
     /// What was asked as the card shows it, with the length the answer takes
     /// a unit of no single length to be, such as "1 year = · A year is 365 days".
@@ -153,16 +166,20 @@ internal sealed partial class UnitConversion {
     private readonly Unit from;
     private readonly Unit to;
     private readonly string? qualifier;
+    private readonly string? asked;
+    private readonly Pair? into;
 
     #endregion
 
     #region Constructors
 
-    private UnitConversion(double amount, Unit from, Unit to, string? qualifier = null) {
+    private UnitConversion(double amount, Unit from, Unit to, string? qualifier = null, string? asked = null, Pair? into = null) {
         Amount = amount;
         this.from = from;
         this.to = to;
         this.qualifier = qualifier;
+        this.asked = asked;
+        this.into = into;
         double baseValue = amount * from.Scale + from.Offset;
         Value = (baseValue - to.Offset) / to.Scale;
     }
@@ -175,8 +192,8 @@ internal sealed partial class UnitConversion {
     /// units of the same kind, or the same unit twice. A bare unit ratio uses one.
     public static UnitConversion? Of(string typed) {
         if (ReadRequest(typed) is not { } request || request.From.Kind != request.To.Kind) return null;
-        var conversion = new UnitConversion(request.Amount, request.From, request.To);
-        return double.IsFinite(conversion.Value) ? conversion : null;
+        var conversion = new UnitConversion(request.Amount, request.From, request.To, asked: request.Asked, into: request.Into);
+        return double.IsFinite(conversion.Value) && (request.Into is null || conversion.Value >= 0) ? conversion : null;
     }
 
     /// Mass and volume require an ingredient's density, never an assumed water
@@ -444,23 +461,23 @@ internal sealed partial class UnitConversion {
     /// a question, which names the unit it asks for first, as "how many tbsp
     /// in a cup" or "tbsp in a cup", else a request, which names the
     /// measurement first, as "1 cup in tbsp".
-    private static (double Amount, Unit From, Unit To)? ReadRequest(string typed) {
+    private static Request? ReadRequest(string typed) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
         if (text.Length is 0 or > MaximumLength) return null;
         return Read(HowMany().Match(text), direct: false) ?? Read(Contained().Match(text), direct: false)
-            ?? Read(Asking().Match(text), direct: true);
+            ?? Read(Asking().Match(text), direct: true) ?? ReadCompound(text);
     }
 
-    private static (double Amount, Unit From, Unit To)? Read(Match match, bool direct) {
-        if (!match.Success || ReadAmount(match) is not { } amount) return null;
-        if (Find(match.Groups["from"].Value) is not { } named || Find(match.Groups["to"].Value) is not { } asked || named == asked)
-            return null;
+    private static Request? Read(Match match, bool direct) {
+        if (!match.Success || ReadAmount(match) is not { } amount || Find(match.Groups["from"].Value) is not { } named) return null;
+        var into = Find(match.Groups["to"].Value) is null ? Into(match.Groups["to"].Value) : null;
+        if ((into?.Major ?? Find(match.Groups["to"].Value)) is not { } asked || named == asked) return null;
         var (from, to) = (Beside(named, asked), Beside(asked, named));
         // An offset temperature is not a unit ratio; require its actual amount.
         if (direct && !match.Groups["amount"].Success && !match.Groups["half"].Success && (from.Offset != 0 || to.Offset != 0))
             return null;
-        return (amount, from, to);
+        return new(amount, from, to, Into: into);
     }
 
     /// `unit` as it reads beside `other`: a weight ounce converted to or from
