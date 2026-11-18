@@ -1047,6 +1047,10 @@
     "command-bar-fluid-ounces-in-volumes": {
       "category": "fixed",
       "message": "The Command Bar answers “how many ounces in a cup” with 8 US fluid ounces instead of asking whether you mean weight."
+    },
+    "command-bar-unit-in-a-unit": {
+      "category": "fixed",
+      "message": "Typing “tbsp in a cup” or “tablespoons per cup” in the Command Bar shows 16 tablespoons instead of the reverse conversion."
     }
   }
 }

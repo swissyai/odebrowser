@@ -6,9 +6,10 @@ using OdeCore.Contracts;
 namespace OdeCore.Domain;
 
 /// A measurement a person typed and asked for in another unit of the same
-/// kind, such as "5 km in miles", "72 f to c", "convert 2 cups to ml" or
-/// "how many ounces in a pound", and its answer, worked out on the device: length, mass, volume,
-/// temperature, speed, area, data and duration.
+/// kind, such as "5 km in miles", "72 f to c", "convert 2 cups to ml",
+/// "how many ounces in a pound" or "tbsp in a cup", and its answer, worked
+/// out on the device: length, mass, volume, temperature, speed, area, data
+/// and duration.
 internal sealed partial class UnitConversion {
     #region Types
 
@@ -29,6 +30,14 @@ internal sealed partial class UnitConversion {
 
     /// The longest text read as a conversion.
     private const int MaximumLength = 80;
+
+    /// An amount the conversion grammars read, then any space: digits with
+    /// any run of space, comma or point groups, which `ReadAmount` reads; a
+    /// unit never starts with a digit, so a group never takes the start of one.
+    private const string AmountSyntax = @"(?:(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*)";
+
+    /// The characters a unit name is typed in.
+    private const string UnitSyntax = @"[a-z°""'/²0-9 ]+?";
 
     private static readonly Unit[] Units = [
         new("length", ["mm", "millimeter", "millimeters", "millimetre", "millimetres"], 0.001, 0, "millimeter", "millimeters"),
@@ -393,13 +402,19 @@ internal sealed partial class UnitConversion {
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Regional();
 
+    /// What `typed` asks for in the first grammar that names two known units:
+    /// a question, which names the unit it asks for first, as "how many tbsp
+    /// in a cup" or "tbsp in a cup", else a request, which names the
+    /// measurement first, as "1 cup in tbsp".
     private static (double Amount, Unit From, Unit To)? ReadRequest(string typed) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
         if (text.Length is 0 or > MaximumLength) return null;
-        var match = HowMany().Match(text);
-        bool direct = !match.Success;
-        if (direct) match = Asking().Match(text);
+        return Read(HowMany().Match(text), direct: false) ?? Read(Contained().Match(text), direct: false)
+            ?? Read(Asking().Match(text), direct: true);
+    }
+
+    private static (double Amount, Unit From, Unit To)? Read(Match match, bool direct) {
         if (!match.Success || ReadAmount(match) is not { } amount) return null;
         if (Find(match.Groups["from"].Value) is not { } named || Find(match.Groups["to"].Value) is not { } asked || named == asked)
             return null;
@@ -473,17 +488,24 @@ internal sealed partial class UnitConversion {
         return rounded == 0 ? "0" : rounded.ToString("0.######", CultureInfo.InvariantCulture);
     }
 
-    /// The amount is digits with any run of space, comma or point groups,
-    /// which `ReadAmount` reads; a unit never starts with a digit, so a group
-    /// never takes the start of one.
-    [GeneratedRegex(@"^(?:convert\s+)?(?:(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*)?(?<from>[a-z°""'/²0-9 ]+?)\s+(?:in|to|into|as)\s+(?<to>[a-z°""'/²0-9 ]+?)\s*\??$",
+    /// A request that names the measurement first: "5 km in miles", "convert
+    /// 2 cups to ml" or "cup to oz", where no amount means one.
+    [GeneratedRegex(@"^(?:convert\s+)?" + AmountSyntax + @"?(?<from>" + UnitSyntax + @")\s+(?:in|to|into|as)\s+(?<to>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
     private static partial Regex Asking();
 
-    /// "how many ounces in pound", "how many ounces in a pound" or "how many cups are in 2 gallons".
-    [GeneratedRegex(@"^how many\s+(?<to>[a-z°""'/²0-9 ]+?)\s+(?:are\s+|is\s+)?in\s+(?:(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*|an?\s+|one\s+)?(?<from>[a-z°""'/²0-9 ]+?)\s*\??$",
+    /// A question that names the unit it asks for first: "how many ounces in
+    /// pound", "how many ounces in a pound" or "how many cups are in 2 gallons".
+    [GeneratedRegex(@"^how many\s+(?<to>" + UnitSyntax + @")\s+(?:are\s+|is\s+)?in\s+(?:" + AmountSyntax + @"|an?\s+|one\s+)?(?<from>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
     private static partial Regex HowMany();
+
+    /// The same question without "how many": "tbsp in a cup", "ounces in 2
+    /// cups" or "tablespoons per cup". An article, an amount or "per" before
+    /// the second unit marks it, so "cup in oz" stays a request for one cup.
+    [GeneratedRegex(@"^(?<to>" + UnitSyntax + @")\s+(?:(?:are\s+|is\s+)?in\s+(?:" + AmountSyntax + @"|an?\s+|one\s+)|per\s+(?:an?\s+|one\s+)?)(?<from>" + UnitSyntax + @")\s*\??$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex Contained();
 
     #endregion
 }
