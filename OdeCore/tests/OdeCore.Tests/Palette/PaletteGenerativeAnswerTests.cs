@@ -592,6 +592,7 @@ public sealed partial class BrowserContractsTests {
     [InlineData("tons of tabs", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("a ton of work", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("what is the best month to visit japan", PaletteGenerativeRoute.Nonnumeric)]
+    [InlineData("how do I soften a stick of butter", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("ask ode 2 tons of steel in kg", PaletteGenerativeRoute.Conversion)]
     [InlineData("rewrite: convert nine yards to feet", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("ask ode summarize: multiply 14 by 23", PaletteGenerativeRoute.Nonnumeric)]

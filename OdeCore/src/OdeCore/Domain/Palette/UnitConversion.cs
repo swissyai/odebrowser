@@ -71,6 +71,9 @@ internal sealed partial class UnitConversion {
         // A ton is the US short ton, as Apple's Calculator and CLDR define it; the card names it.
         new("mass", ["ton", "tons", "short ton", "short tons", "us ton", "us tons"], 907.18474, 0, "US ton", "US tons", Everyday: true),
         new("mass", ["long ton", "long tons"], 1016.0469088, 0, "long ton", "long tons"),
+        // The weight a US stick of butter reads as beside a weight: 4 ounces.
+        new("mass", ["stick of butter by weight", "sticks of butter by weight"], 0.1133980925, 0, "stick of butter", "sticks of butter",
+            Everyday: true),
         new("mass", ["oz", "ounce", "ounces"], 0.028349523125, 0, "ounce", "ounces",
             ChoiceAlternative: "fl oz", ChoiceQualifier: "weight"),
         new("mass", ["lb", "lbs", "pound", "pounds"], 0.45359237, 0, "pound", "pounds", ChoiceOrder: 1),
@@ -85,6 +88,10 @@ internal sealed partial class UnitConversion {
         new("volume", ["cup", "cups", "us cup", "us cups"], 0.2365882365, 0, "US cup", "US cups", ChoiceOrder: 1),
         // The 240 mL cup of US nutrition labels (21 CFR 101.9), only when named.
         new("volume", ["us legal cup", "us legal cups", "legal cup", "legal cups"], 0.24, 0, "US legal cup", "US legal cups"),
+        // A US stick of butter names its ingredient, so it reads as half a US cup beside a
+        // volume and as 4 ounces beside a weight; the bare word "stick" is no unit.
+        new("volume", ["stick of butter", "sticks of butter", "stick butter", "sticks butter"], 0.11829411825, 0, "stick of butter",
+            "sticks of butter", ChoiceAlternative: "stick of butter by weight", Everyday: true),
         new("volume", ["pt", "pint", "pints", "us pt", "us pint", "us pints"], 0.473176473, 0, "US pint", "US pints", ChoiceOrder: 2),
         new("volume", ["qt", "quart", "quarts", "us qt", "us quart", "us quarts"], 0.946352946, 0, "US quart", "US quarts"),
         new("volume", ["gal", "gallon", "gallons", "us gal", "us gallon", "us gallons"], 3.785411784, 0, "US gallon", "US gallons", ChoiceOrder: 3),
@@ -217,7 +224,7 @@ internal sealed partial class UnitConversion {
         if (Regional().IsMatch(source))
             return PaletteInterpretation.Clarification("Imperial and regional cooking measures aren’t supported.");
         if (QuotedPair(SourceUnits(source), fromQuote, toQuote) is not { } quoted) return null;
-        var (from, to) = (Beside(quoted.From, quoted.To), Beside(quoted.To, quoted.From));
+        var (from, to) = Paired(quoted.From, quoted.To) ?? (quoted.From, quoted.To);
         var sourceUnits = quoted.Units.Select(unit => unit.Unit == quoted.From ? unit with { Unit = from }
             : unit.Unit == quoted.To ? unit with { Unit = to } : unit).ToArray();
         if (from.Kind == to.Kind) return ResolveAmount(source, amountQuote, from, to, sourceUnits)
@@ -480,7 +487,7 @@ internal sealed partial class UnitConversion {
         if (!match.Success || ReadAmount(match) is not { } amount || Find(match.Groups["from"].Value) is not { } named) return null;
         var into = Find(match.Groups["to"].Value) is null ? Into(match.Groups["to"].Value) : null;
         if ((into?.Major ?? Find(match.Groups["to"].Value)) is not { } asked || named == asked) return null;
-        var (from, to) = (Beside(named, asked), Beside(asked, named));
+        var (from, to) = Paired(named, asked) ?? (named, asked);
         // An offset temperature is not a unit ratio; require its actual amount.
         if (direct && !match.Groups["amount"].Success && !match.Groups["half"].Success && (from.Offset != 0 || to.Offset != 0))
             return null;
@@ -490,7 +497,8 @@ internal sealed partial class UnitConversion {
     /// `unit` as it reads beside `other`: a weight ounce converted to or from
     /// a volume is the fluid ounce, as "cups to oz" and "how many ounces in a
     /// gallon" ask, unless `other` is that fluid ounce, which sets the two
-    /// apart. A weight and a volume otherwise need an ingredient.
+    /// apart, and a stick of butter beside a weight is its 4 ounces. A weight
+    /// and a volume otherwise need an ingredient.
     private static Unit Beside(Unit unit, Unit other) =>
         unit.ChoiceAlternative is { } name && Find(name) is { } alternative && alternative.Kind == other.Kind && alternative != other
             ? alternative : unit;

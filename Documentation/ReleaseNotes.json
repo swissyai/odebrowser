@@ -1103,6 +1103,10 @@
     "command-bar-unit-word-choices": {
       "category": "improved",
       "message": "While you type a unit in the Command Bar, a word that could still become another unit, such as “t” on the way to “tbsp”, shows the units it could be instead of answering for one."
+    },
+    "command-bar-stick-of-butter": {
+      "category": "improved",
+      "message": "The Command Bar converts a US stick of butter, such as “how many tablespoons in a stick of butter” (8) and “1 stick of butter in grams” (113.4)."
     }
   }
 }

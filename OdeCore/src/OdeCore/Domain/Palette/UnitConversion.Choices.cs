@@ -51,7 +51,9 @@ internal sealed partial class UnitConversion {
             if (units.Count == 0) return [];
             units.Insert(leads ? 0 : units.Count, exact);
         }
-        return [.. units.Select(convert).OfType<UnitConversion>().Where(conversion => double.IsFinite(conversion.Value)).Take(MaximumChoices)];
+        // A unit and its reading of the other kind, as a stick of butter and its weight, show once.
+        return [.. units.Select(convert).OfType<UnitConversion>().Where(conversion => double.IsFinite(conversion.Value))
+            .DistinctBy(conversion => (conversion.from, conversion.to)).Take(MaximumChoices)];
     }
 
     /// `a` and `b` as they read beside each other: as typed when they share a

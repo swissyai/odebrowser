@@ -126,6 +126,12 @@ public sealed partial class BrowserContractsTests {
     [InlineData("how many pounds in a long ton", "2240 pounds", "1 long ton =", "2240")]
     [InlineData("1 tonne in pounds", "2205 pounds", "1 tonne =", "2205")]
     [InlineData("1 US legal cup in milliliters", "240 milliliters", "1 US legal cup =", "240")]
+    // A US stick of butter names its ingredient, so it converts by volume and by weight.
+    [InlineData("how many tablespoons in a stick of butter", "8 US tablespoons", "1 stick of butter =", "8")]
+    [InlineData("how many sticks of butter in a cup", "2 sticks of butter", "1 US cup =", "2")]
+    [InlineData("1 stick of butter in grams", "113.4 grams", "1 stick of butter =", "113.4")]
+    [InlineData("stick of butter in oz", "4 ounces", "1 stick of butter =", "4")]
+    [InlineData("2 sticks butter in cups", "1 US cup", "2 sticks of butter =", "1")]
     // A year is 365 days and a month a twelfth of one, and the card says so.
     [InlineData("how many weeks in a year", "52.14 weeks", "1 year = · A year is 365 days", "52.14")]
     [InlineData("1000 days in years", "2.74 years", "1000 days = · A year is 365 days", "2.74")]
@@ -218,6 +224,9 @@ public sealed partial class BrowserContractsTests {
     [InlineData("cups per day of water")]
     [InlineData("how many steps to the moon")]
     [InlineData("tons of tabs")]
+    [InlineData("stick")]
+    [InlineData("selfie stick")]
+    [InlineData("stick shift")]
     [InlineData("a ton of work")]
     [InlineData("months of the year")]
     [InlineData("year in review")]
