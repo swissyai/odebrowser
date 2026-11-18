@@ -27,8 +27,14 @@ struct BrowserOnboardingLayoutContent: View {
         // The footer stays in view below the scrolling choices, as on the
         // other setup pages, however short the window.
         VStack(spacing: 0) {
-            ScrollView { choices }
-                .scrollBounceBehavior(.basedOnSize)
+            // A short window takes a shorter preview before anything scrolls.
+            ViewThatFits(in: .vertical) {
+                choices(previewHeight: 320)
+                choices(previewHeight: 240)
+                ScrollView { choices(previewHeight: 240) }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
             BrowserOnboardingFooter(back: back) {
                 HStack(spacing: 18) {
                     if offersCurrentLayout {
@@ -47,7 +53,7 @@ struct BrowserOnboardingLayoutContent: View {
         }
     }
 
-    private var choices: some View {
+    private func choices(previewHeight: CGFloat) -> some View {
         VStack(spacing: 20) {
             BrowserOnboardingHeadline("Where do you want your tabs?")
                 .multilineTextAlignment(.center)
@@ -72,7 +78,7 @@ struct BrowserOnboardingLayoutContent: View {
                 }
                 .foregroundStyle(OdeBrandTheme.textDisplay)
             }
-            .frame(height: 320)
+            .frame(height: previewHeight)
             .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
             if chosen.layout.showsTopBar {
                 Text("Folders, History and Downloads stay in the sidebar.")

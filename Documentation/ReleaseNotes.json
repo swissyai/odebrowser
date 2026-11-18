@@ -1111,6 +1111,10 @@
     "harness-setup-skip-import": {
       "category": "internal",
       "message": "The test harness can continue held setup without importing."
+    },
+    "setup-tab-placement-fits": {
+      "category": "fixed",
+      "message": "The tab placement page shows its whole explanation in a small setup window."
     }
   }
 }
