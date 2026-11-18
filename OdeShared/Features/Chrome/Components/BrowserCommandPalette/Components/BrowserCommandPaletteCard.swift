@@ -185,7 +185,6 @@ struct BrowserCommandPaletteCard: View {
                         Text(consequence).font(OdeTypography.sans(12)).foregroundStyle(OdeBrandTheme.textSecondary)
                     }
                     HStack {
-                        Image(decorative: "OdeWelcomeBeret").resizable().scaledToFit().frame(height: 32)
                         Spacer()
                         Button(moves.done.contains(move) ? "Next" : "Skip", systemImage: "arrow.right") {
                             state.move = moves.next(after: move)

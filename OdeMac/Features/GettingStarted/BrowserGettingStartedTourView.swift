@@ -20,7 +20,7 @@ struct BrowserGettingStartedTourView: View {
                     tour: tour, runCommand: runCommand, size: layout.size, reservesRows: true
                 )
                 .padding(.top, layout.headlineTop)
-                Image(decorative: "OdeWelcomeBeret")
+                Image(decorative: figure)
                     .resizable().scaledToFit()
                     .frame(height: layout.figureHeight)
                     .padding(.top, layout.figureSpacing)
@@ -37,6 +37,17 @@ struct BrowserGettingStartedTourView: View {
         .foregroundStyle(OdeBrandTheme.textDisplay)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Getting Started tour")
+    }
+
+    /// Thinking while the step is finding the Command Bar, arms folded once
+    /// tabs are in order, smiling when the tour is done. The answer step
+    /// happens in the Command Bar, which shows no one.
+    private var figure: String {
+        switch tour.step {
+        case .commandBar, .answer: "OdeWelcomeBeret"
+        case .save: "OdeWelcomeFriendBeret"
+        case .finished: "OdeWelcomeFriendCap"
+        }
     }
 
     @ViewBuilder private var footer: some View {
