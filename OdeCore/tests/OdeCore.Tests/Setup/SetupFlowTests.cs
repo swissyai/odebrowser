@@ -173,6 +173,25 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
+    public void BackFromAReviewAndContinuingAgainKeepsThePersonsChoices() {
+        var session = SavedSession().Document["session"]!;
+        using var device = new TestDevice(session);
+        device.Send(new StartSetup(device.Workspace, SetupEntry.FirstRun));
+        device.Send(new OfferImportSources([ImportSource.Arc]));
+        device.Send(new ContinueImport());
+        var space = ImportedSpace("Arc", ImportedTab("https://arc.example/"));
+        device.Send(new ReviewImport(ImportSource.Arc, ReadSpaces(space, ImportedSpace("Other", ImportedTab("https://other.example/"))), []));
+        var edited = Flowing(device.Send(new IncludeImportSpace(SpaceId(space), Included: false))).Review!;
+
+        var back = Flowing(device.Send(new ShowSetupStep(SetupStep.ImportBrowser)));
+        Assert.Equal((SetupStep.ImportBrowser, SetupStep.Welcome), (back.Step, back.BackStep));
+        var again = Flowing(device.Send(new ContinueImport()));
+        Assert.Equal((SetupStep.Review, SetupPhase.Reviewing), (again.Step, again.Phase));
+        Assert.Same(edited, again.Review);
+        Assert.Equal(SetupStep.ImportBrowser, again.BackStep);
+    }
+
+    [Fact]
     public void ArcComesChosenWhenFirstOfferedAndStaysAsThePersonLeavesIt() {
         var session = SavedSession().Document["session"]!;
         using var device = new TestDevice(session);

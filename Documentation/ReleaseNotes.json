@@ -1195,6 +1195,10 @@
     "setup-import-then-tabs": {
       "category": "improved",
       "message": "Setup on the Mac asks where your tabs go last, after any import, and opens Ode from there; it no longer asks you to set up Spaces by hand or to practise first."
+    },
+    "setup-back-keeps-review": {
+      "category": "fixed",
+      "message": "Going back from an import review and continuing again keeps the choices you made in it."
     }
   }
 }
