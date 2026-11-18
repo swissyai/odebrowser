@@ -24,8 +24,10 @@ struct BrowserCommandPaletteRowTrailing: View {
     var body: some View {
         HStack(spacing: OdeSpacing.small) {
             // A held-key opening is a distinct outcome, not redundant row copy.
+            // What the row does keeps its words whole; a narrow row shortens
+            // its title instead.
             if !usesCompactTouchLayout || (isSelected && model.selectedOpening.title != nil) {
-                trailingText.fixedSize(horizontal: usesCompactTouchLayout, vertical: false)
+                trailingText.fixedSize(horizontal: true, vertical: false)
             }
 
             // A suggestion says what it does only while selected, so the

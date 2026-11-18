@@ -37,6 +37,9 @@ struct BrowserRootCommandPaletteLayer: View {
                 readPasteboard: { NSPasteboard.general.string(forType: .string) }
             )
             .environment(\.browserNativeTabs, model.pages.nativeTabs)
+            // The window's own buttons sit in the title bar; a short window's
+            // card stays below them.
+            .environment(\.browserCommandPaletteMinimumCardTop, BrowserChromeLayout.sidebarTitlebarHeight)
             .id(
                 BrowserCommandPalettePresentationIdentity(
                     mode: mode,

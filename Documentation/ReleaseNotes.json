@@ -1067,6 +1067,10 @@
     "first-run-tour-cast": {
       "category": "improved",
       "message": "The first-run tour shows a different person for each moment, and none inside the Command Bar."
+    },
+    "command-bar-small-window": {
+      "category": "fixed",
+      "message": "In a small window the Command Bar stays clear of the window buttons and keeps “Switch to Tab” whole."
     }
   }
 }

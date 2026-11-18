@@ -11,15 +11,21 @@ struct BrowserCommandPalettePresentationView: View {
     var fieldFrame: CGRect? = nil
     let queryIsFocused: BrowserCommandPaletteFocusBinding
 
+    @Environment(\.browserCommandPaletteMinimumCardTop) private var minimumCardTop
+
     @ViewBuilder
     var body: some View {
         if presentation.centersOverWindow {
             GeometryReader { proxy in
                 let availableHeight =
                     proxy.size.height - contentInsets.top - contentInsets.bottom
+                let restingTop = BrowserCommandPaletteLayout.overlayTopInset(availableHeight: availableHeight)
+                // Only a short window moves the card down, and its results
+                // give up the same room, so its bottom edge stays in place.
+                let clearance = max(0, minimumCardTop - contentInsets.top - restingTop)
                 let maximumResultAreaHeight =
                     BrowserCommandPaletteLayout
-                    .overlayResultAreaHeight(availableHeight: availableHeight)
+                    .overlayResultAreaHeight(availableHeight: availableHeight - clearance)
 
                 ZStack {
                     BrowserCommandPaletteScrim(dismiss: model.dismiss)
@@ -34,7 +40,7 @@ struct BrowserCommandPalettePresentationView: View {
                         queryIsFocused: queryIsFocused
                     )
                     .padding(.horizontal, BrowserCommandPaletteMetrics.overlayCardPadding)
-                    .padding(.top, BrowserCommandPaletteLayout.overlayTopInset(availableHeight: availableHeight))
+                    .padding(.top, restingTop + clearance)
                     .padding(.bottom, BrowserCommandPaletteMetrics.overlayCardPadding)
                     // The top edge stays put while results change; the card grows down.
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -99,4 +105,10 @@ struct BrowserCommandPalettePresentationView: View {
     private var sideInset: CGFloat {
         min(contentInsets.leading, contentInsets.trailing)
     }
+}
+
+extension EnvironmentValues {
+    /// How far below the top of its layer an overlay card's top edge rests
+    /// at least, such as below a window's own buttons.
+    @Entry var browserCommandPaletteMinimumCardTop: CGFloat = 0
 }
