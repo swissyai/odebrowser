@@ -1123,6 +1123,10 @@
     "tour-done-actions-under-text": {
       "category": "improved",
       "message": "Browse and Full guide sit right under the text that ends the tour."
+    },
+    "tour-hides-tiny-figure": {
+      "category": "improved",
+      "message": "A short window leaves out the tour's figure instead of drawing it as a small spot."
     }
   }
 }

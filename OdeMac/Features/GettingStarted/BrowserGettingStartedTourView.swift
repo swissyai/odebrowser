@@ -21,11 +21,13 @@ struct BrowserGettingStartedTourView: View {
                     showGuide: showGuide
                 )
                 .padding(.top, layout.headlineTop)
-                Image(decorative: figure)
-                    .resizable().scaledToFit()
-                    .frame(height: layout.figureHeight)
-                    .padding(.top, layout.figureSpacing)
-                    .accessibilityHidden(true)
+                if let figureHeight = layout.figureHeight {
+                    Image(decorative: figure)
+                        .resizable().scaledToFit()
+                        .frame(height: figureHeight)
+                        .padding(.top, layout.figureSpacing)
+                        .accessibilityHidden(true)
+                }
                 Spacer(minLength: 0)
                 footer
             }
@@ -69,11 +71,14 @@ private struct BrowserGettingStartedTourLayout {
     // MARK: - Static Variables
 
     static let footerHeight: CGFloat = 40
+    /// A figure drawn smaller than this is an illegible spot, so it is left out.
+    static let smallestFigure: CGFloat = 64
 
     // MARK: - Variables
 
     let size: BrowserGettingStartedTourCue.Size
-    let figureHeight: CGFloat
+    /// The figure's height, or nil where it would be too small to read.
+    let figureHeight: CGFloat?
     let figureSpacing: CGFloat
     let verticalPadding: CGFloat
     let headlineTop: CGFloat
@@ -82,13 +87,16 @@ private struct BrowserGettingStartedTourLayout {
 
     init(height: CGFloat) {
         size = height < 285 ? .small : height < 430 ? .medium : .large
-        figureHeight = size == .large ? 130 : size == .medium ? 65 : 32
-        figureSpacing = size == .large ? OdeSpacing.extraExtraLarge : OdeSpacing.medium
+        let figure: CGFloat = size == .large ? 130 : size == .medium ? 65 : 32
+        let spacing = size == .large ? OdeSpacing.extraExtraLarge : OdeSpacing.medium
+        let drawsFigure = figure >= Self.smallestFigure
+        figureHeight = drawsFigure ? figure : nil
+        figureSpacing = spacing
         verticalPadding = size == .large ? OdeSpacing.medium : OdeSpacing.extraSmall
         let cue =
             size.headlineSize * 1.2 + size.reasonSpacing + size.textSize * 1.3 + size.actionSpacing
             + size.keysHeight
-        let block = cue + figureSpacing + figureHeight
+        let block = cue + (drawsFigure ? spacing + figure : 0)
         headlineTop = max(0, (height - verticalPadding * 2 - Self.footerHeight - block) / 2)
     }
 }
