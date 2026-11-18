@@ -1291,6 +1291,10 @@
     "command-bar-choice-reading-split": {
       "category": "internal",
       "message": "Split two Command Bar conversion functions to stay within the complexity limit; behavior is unchanged."
+    },
+    "measurement-system-from-region": {
+      "category": "improved",
+      "message": "Command Bar conversions on Mac and iPhone use the measurement system chosen in Language & Region."
     }
   }
 }
