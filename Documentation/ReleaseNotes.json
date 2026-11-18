@@ -1383,6 +1383,10 @@
     "start-page-draft-caret-and-placeholder": {
       "category": "fixed",
       "message": "Text carried from the Start Page into the Command Bar keeps the cursor at its end, and the Start Page's field no longer cuts its placeholder off mid-word in a small window."
+    },
+    "filter-list-updater-off-test": {
+      "category": "internal",
+      "message": "A test checks that ad blocking Off requests no filter lists."
     }
   }
 }
