@@ -1115,6 +1115,10 @@
     "setup-tab-placement-fits": {
       "category": "fixed",
       "message": "The tab placement page shows its whole explanation in a small setup window."
+    },
+    "tour-no-completed-chip": {
+      "category": "improved",
+      "message": "The tour no longer shows the keys of the step just done, which read as the next thing to press."
     }
   }
 }

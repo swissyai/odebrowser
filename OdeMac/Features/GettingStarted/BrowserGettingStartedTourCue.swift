@@ -18,8 +18,6 @@ struct BrowserGettingStartedTourCue: View {
         }
         /// The height the keys take, which the row keeps while it is empty.
         var keysHeight: CGFloat { self == .large ? 76 : self == .medium ? 52 : 24 }
-        /// The height a completed step's chip takes.
-        static let completedHeight: CGFloat = 24
     }
 
     // MARK: - Variables
@@ -27,9 +25,8 @@ struct BrowserGettingStartedTourCue: View {
     let tour: BrowserGettingStartedTour
     let runCommand: (ShortcutCommand) -> Bool
     var size = Size.large
-    /// Keeps the rows for the keys and for a completed step at their full
-    /// height while they are empty, so what sits below stays put from step
-    /// to step.
+    /// Keeps the row for the keys at its full height while it is empty, so
+    /// what sits below stays put from step to step.
     var reservesRows = false
     /// Ends with the step count and Skip tour, as the Command Bar shows them.
     var showsProgress = false
@@ -83,7 +80,6 @@ struct BrowserGettingStartedTourCue: View {
                     count
                     Spacer(minLength: 0)
                     action
-                    completed
                     Spacer(minLength: 0)
                     BrowserGettingStartedTourSkip(tour: tour)
                 }
@@ -91,8 +87,6 @@ struct BrowserGettingStartedTourCue: View {
             } else {
                 row(reserving: size.keysHeight, alignment: .top) { action }
                     .padding(.top, size.actionSpacing)
-                row(reserving: Size.completedHeight, alignment: .center) { completed }
-                    .padding(.top, OdeSpacing.medium)
                 if showsProgress {
                     HStack(spacing: OdeSpacing.medium) {
                         count
@@ -151,19 +145,6 @@ struct BrowserGettingStartedTourCue: View {
             }
             .buttonStyle(.odeSecondary)
             .accessibilityLabel(Text(cue))
-        }
-    }
-
-    @ViewBuilder private var completed: some View {
-        if let completed = tour.completedShortcut, tour.heldShortcut == nil {
-            HStack(spacing: OdeSpacing.small) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(OdeBrandTheme.accent)
-                BrowserGettingStartedTourKeycaps(
-                    keys: completed.keycapLabels, confirmed: true, compact: true,
-                    spokenDescription: completed.spokenDescription)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Completed: \(completed.spokenDescription)"))
         }
     }
 

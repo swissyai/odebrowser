@@ -31,7 +31,6 @@ final class BrowserGettingStartedTour {
     private(set) var guide: BrowserTabRuntimeAssignment?
     private(set) var step = Step.commandBar
     private(set) var confirmation: Step?
-    private(set) var completedShortcut: BrowserShortcut?
     private(set) var heldShortcut: BrowserShortcut?
     private(set) var pressedModifiers: ShortcutModifiers = []
     private(set) var answerIsReady = false
@@ -197,7 +196,6 @@ final class BrowserGettingStartedTour {
     func commandBarOpened() {
         guard isShowingGuide, step == .commandBar else { return }
         confirmation = .commandBar
-        completedShortcut = shortcut(for: .newTab)
         step = .answer
     }
 
@@ -220,7 +218,6 @@ final class BrowserGettingStartedTour {
             kind == .calculation || kind == .conversion
         else { return }
         confirmation = .answer
-        completedShortcut = BrowserShortcut(key: .special(.tab), modifiers: [])
         step = .save
         copyAnswerAction = nil
         answerIsReady = false
@@ -236,13 +233,11 @@ final class BrowserGettingStartedTour {
     func sessionChanged() {
         guard isShowingGuide, step == .save, guideIsSaved else { return }
         confirmation = .save
-        completedShortcut = shortcut(for: .toggleSelectedTabSaved)
         step = .finished
     }
 
     func clearConfirmation() {
         confirmation = nil
-        completedShortcut = nil
     }
 
     // MARK: - Actions - Expected keys

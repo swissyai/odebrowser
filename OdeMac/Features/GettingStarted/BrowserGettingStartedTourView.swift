@@ -69,9 +69,9 @@ struct BrowserGettingStartedTourView: View {
     }
 }
 
-/// Where the tour's parts sit on a page `height` tall. The cue keeps its rows
-/// at full height on every step, so centring a block of fixed height above
-/// the footer puts the headline at one height for the whole tour.
+/// Where the tour's parts sit on a page `height` tall. The cue keeps the row
+/// for its keys at full height on every step, so centring a block of fixed
+/// height above the footer puts the headline at one height for the whole tour.
 private struct BrowserGettingStartedTourLayout {
     // MARK: - Static Variables
 
@@ -94,7 +94,7 @@ private struct BrowserGettingStartedTourLayout {
         verticalPadding = size == .large ? OdeSpacing.medium : OdeSpacing.extraSmall
         let cue =
             size.headlineSize * 1.2 + size.reasonSpacing + size.textSize * 1.3 + size.actionSpacing
-            + size.keysHeight + OdeSpacing.medium + BrowserGettingStartedTourCue.Size.completedHeight
+            + size.keysHeight
         let block = cue + figureSpacing + figureHeight
         headlineTop = max(0, (height - verticalPadding * 2 - Self.footerHeight - block) / 2)
     }
