@@ -49,6 +49,9 @@ internal sealed class PaletteContext {
     /// The device's time zone, which a time card compares others with.
     public TimeZoneInfo Zone { get; }
 
+    /// The measurement system measurement words read in.
+    public MeasurementSystem Measurement { get; }
+
     /// The Space's history by address, or null without a Space.
     public AddressIndex? History { get; }
 
@@ -60,7 +63,8 @@ internal sealed class PaletteContext {
     #region Constructors
 
     public PaletteContext(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, PalettePreferences preferences,
-        SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null) {
+        SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
+        MeasurementSystem? measurement = null) {
         Space = space;
         ShownTabId = shownTabId;
         IsPrivate = isPrivate;
@@ -73,6 +77,7 @@ internal sealed class PaletteContext {
         Spaces = spaces;
         Now = now;
         Zone = zone ?? TimeZoneInfo.Local;
+        Measurement = measurement ?? MeasurementSystem.US;
         History = space is null ? null : AddressIndex.Of(space.History);
     }
 

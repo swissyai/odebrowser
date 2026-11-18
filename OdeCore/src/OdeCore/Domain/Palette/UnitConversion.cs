@@ -6,19 +6,43 @@ using OdeCore.Contracts;
 namespace OdeCore.Domain;
 
 /// A measurement a person typed and asked for in another unit of the same
-/// kind, such as "5 km in miles", "72 f to c", "convert 2 cups to ml" or
-/// "how many ounces in a pound", and its answer, worked out on the device: length, mass, volume,
-/// temperature, speed, area, data and duration.
+/// kind, such as "5 km in miles", "72 f to c", "convert 2 cups to ml",
+/// "how many ounces in a pound" or "tbsp in a cup", and its answer, worked
+/// out on the device: length, mass, volume, temperature, speed, area, data
+/// and duration.
 internal sealed partial class UnitConversion {
     #region Types
 
     /// A unit: its kind, the names a person types for it, what one of it is
     /// in its kind's base unit, the offset temperatures add, and how the
-    /// answer names it, once and for any other amount.
+    /// answer names it, once and for any other amount. A name that also
+    /// abbreviates a unit of another kind, as "oz" does the fluid ounce,
+    /// names that `ChoiceAlternative` beside a unit of its kind, and
+    /// `ChoiceQualifier` tells this reading apart where both are offered. A unit
+    /// whose names are `Everyday` words, as "tons of tabs" uses them, names a
+    /// unit in prose only after a number. `Assumption` says what an answer in
+    /// a unit of no single length, as a year, takes it to be.
     private sealed record Unit(string Kind, string[] Names, double Scale, double Offset, string One, string Many,
-        int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null);
+        int ChoiceOrder = 0, string? ChoiceAlternative = null, string? ChoiceQualifier = null, bool Everyday = false,
+        string? Assumption = null, Reading? Setting = null);
+
+    /// The names of a unit that read by the measurement system setting, as
+    /// "cup" does and "US cup" does not, and the unit each system other than
+    /// US customary reads them as.
+    private sealed record Reading(string[] Names, IReadOnlyDictionary<MeasurementSystem, string> Units);
 
     private sealed record SourceUnit(Unit Unit, int Start, int Length);
+
+    /// What a typed request asks: an amount of one unit in another, how the
+    /// amount was given when that was in two units, the pair of units the
+    /// answer is given in, as "feet and inches", when it asks for two, and
+    /// whether each unit was named by a word that reads by the measurement
+    /// system setting.
+    private sealed record Request(double Amount, Unit From, Unit To, string? Asked = null, Pair? Into = null, bool GenericFrom = false,
+        bool GenericTo = false);
+
+    /// Two units people give and ask for together, the larger first, as feet and inches.
+    private sealed record Pair(Unit Major, Unit Minor);
 
     #endregion
 
@@ -26,6 +50,17 @@ internal sealed partial class UnitConversion {
 
     /// The longest text read as a conversion.
     private const int MaximumLength = 80;
+
+    /// An amount the conversion grammars read, then a space where a word
+    /// follows: a fraction, as "1/2" or "1 1/2", digits with any run of
+    /// space, comma or point groups, which `ReadAmount` reads, or a half, as
+    /// "half a" or "a half". Fractions come first, so "1/2 cup" never reads
+    /// as one of a unit called "/2 cup"; a unit never starts with a digit,
+    /// so a group never takes the start of one.
+    private const string AmountSyntax = @"(?:(?<amount>[-+]?(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[ .,]\d+)*))\s*|(?<half>(?:an?\s+)?half(?:\s+an?)?)\s+)";
+
+    /// The characters a unit name is typed in.
+    private const string UnitSyntax = @"[a-z°""'/²0-9 ]+?";
 
     private static readonly Unit[] Units = [
         new("length", ["mm", "millimeter", "millimeters", "millimetre", "millimetres"], 0.001, 0, "millimeter", "millimeters"),
@@ -41,6 +76,14 @@ internal sealed partial class UnitConversion {
         new("mass", ["g", "gram", "grams", "gr"], 0.001, 0, "gram", "grams", ChoiceOrder: 3),
         new("mass", ["kg", "kilogram", "kilograms", "kilo", "kilos", "kgs"], 1, 0, "kilogram", "kilograms", ChoiceOrder: 2),
         new("mass", ["t", "tonne", "tonnes", "metric ton", "metric tons"], 1000, 0, "tonne", "tonnes"),
+        // A ton is the US short ton, as Apple's Calculator and CLDR define it; the card names it.
+        new("mass", ["ton", "tons", "short ton", "short tons", "us ton", "us tons"], 907.18474, 0, "US ton", "US tons", Everyday: true,
+            Setting: Reads(["ton", "tons"], uk: "uk ton", metric: "tonne")),
+        new("mass", ["uk ton", "uk tons"], 1016.0469088, 0, "UK ton", "UK tons"),
+        new("mass", ["long ton", "long tons"], 1016.0469088, 0, "long ton", "long tons"),
+        // The weight a US stick of butter reads as beside a weight: 4 ounces.
+        new("mass", ["stick of butter by weight", "sticks of butter by weight"], 0.1133980925, 0, "stick of butter", "sticks of butter",
+            Everyday: true),
         new("mass", ["oz", "ounce", "ounces"], 0.028349523125, 0, "ounce", "ounces",
             ChoiceAlternative: "fl oz", ChoiceQualifier: "weight"),
         new("mass", ["lb", "lbs", "pound", "pounds"], 0.45359237, 0, "pound", "pounds", ChoiceOrder: 1),
@@ -49,13 +92,35 @@ internal sealed partial class UnitConversion {
         new("volume", ["cl", "centiliter", "centiliters", "centilitre", "centilitres"], 0.01, 0, "centiliter", "centiliters"),
         new("volume", ["l", "liter", "liters", "litre", "litres"], 1, 0, "liter", "liters", ChoiceOrder: 4),
         // These existing volume factors are US customary, not Imperial or metric cooking measures.
-        new("volume", ["tsp", "teaspoon", "teaspoons", "us tsp", "us teaspoon", "us teaspoons"], 0.00492892159375, 0, "US teaspoon", "US teaspoons"),
-        new("volume", ["tbsp", "tablespoon", "tablespoons", "us tbsp", "us tablespoon", "us tablespoons"], 0.01478676478125, 0, "US tablespoon", "US tablespoons"),
-        new("volume", ["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces", "us fl oz", "us fl. oz", "us fl. oz.", "us floz", "us fluid ounce", "us fluid ounces"], 0.0295735295625, 0, "US fluid ounce", "US fluid ounces"),
-        new("volume", ["cup", "cups", "us cup", "us cups"], 0.2365882365, 0, "US cup", "US cups", ChoiceOrder: 1),
-        new("volume", ["pt", "pint", "pints", "us pt", "us pint", "us pints"], 0.473176473, 0, "US pint", "US pints", ChoiceOrder: 2),
-        new("volume", ["qt", "quart", "quarts", "us qt", "us quart", "us quarts"], 0.946352946, 0, "US quart", "US quarts"),
-        new("volume", ["gal", "gallon", "gallons", "us gal", "us gallon", "us gallons"], 3.785411784, 0, "US gallon", "US gallons", ChoiceOrder: 3),
+        new("volume", ["tsp", "teaspoon", "teaspoons", "us tsp", "us teaspoon", "us teaspoons"], 0.00492892159375, 0, "US teaspoon", "US teaspoons",
+            Setting: Reads(["tsp", "teaspoon", "teaspoons"], uk: "metric teaspoon", metric: "metric teaspoon")),
+        new("volume", ["tbsp", "tablespoon", "tablespoons", "us tbsp", "us tablespoon", "us tablespoons"], 0.01478676478125, 0, "US tablespoon", "US tablespoons",
+            Setting: Reads(["tbsp", "tablespoon", "tablespoons"], uk: "metric tablespoon", metric: "metric tablespoon")),
+        new("volume", ["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces", "us fl oz", "us fl. oz", "us fl. oz.", "us floz", "us fluid ounce", "us fluid ounces"], 0.0295735295625, 0, "US fluid ounce", "US fluid ounces",
+            Setting: Reads(["fl oz", "fl. oz", "fl. oz.", "floz", "fluid ounce", "fluid ounces"], uk: "imperial fl oz", metric: "imperial fl oz")),
+        new("volume", ["cup", "cups", "us cup", "us cups"], 0.2365882365, 0, "US cup", "US cups", ChoiceOrder: 1,
+            Setting: Reads(["cup", "cups"], uk: "metric cup", metric: "metric cup")),
+        // The 240 mL cup of US nutrition labels (21 CFR 101.9), only when named.
+        new("volume", ["us legal cup", "us legal cups", "legal cup", "legal cups"], 0.24, 0, "US legal cup", "US legal cups"),
+        // A US stick of butter names its ingredient, so it reads as half a US cup beside a
+        // volume and as 4 ounces beside a weight; the bare word "stick" is no unit.
+        new("volume", ["stick of butter", "sticks of butter", "stick butter", "sticks butter"], 0.11829411825, 0, "stick of butter",
+            "sticks of butter", ChoiceAlternative: "stick of butter by weight", Everyday: true),
+        new("volume", ["pt", "pint", "pints", "us pt", "us pint", "us pints"], 0.473176473, 0, "US pint", "US pints", ChoiceOrder: 2,
+            Setting: Reads(["pt", "pint", "pints"], uk: "imperial pint", metric: "imperial pint")),
+        new("volume", ["qt", "quart", "quarts", "us qt", "us quart", "us quarts"], 0.946352946, 0, "US quart", "US quarts",
+            Setting: Reads(["qt", "quart", "quarts"], uk: "imperial quart", metric: "imperial quart")),
+        new("volume", ["gal", "gallon", "gallons", "us gal", "us gallon", "us gallons"], 3.785411784, 0, "US gallon", "US gallons", ChoiceOrder: 3,
+            Setting: Reads(["gal", "gallon", "gallons"], uk: "imperial gallon", metric: "imperial gallon")),
+        // The kitchen measures UK and metric settings read cups, spoons, pints and gallons as.
+        new("volume", ["metric cup", "metric cups"], 0.25, 0, "metric cup", "metric cups"),
+        new("volume", ["metric tablespoon", "metric tablespoons", "metric tbsp"], 0.015, 0, "metric tablespoon", "metric tablespoons"),
+        new("volume", ["metric teaspoon", "metric teaspoons", "metric tsp"], 0.005, 0, "metric teaspoon", "metric teaspoons"),
+        new("volume", ["imperial fl oz", "imperial fluid ounce", "imperial fluid ounces", "uk fl oz", "uk fluid ounce", "uk fluid ounces"],
+            0.0284130625, 0, "imperial fluid ounce", "imperial fluid ounces"),
+        new("volume", ["imperial pint", "imperial pints", "uk pint", "uk pints"], 0.56826125, 0, "imperial pint", "imperial pints"),
+        new("volume", ["imperial quart", "imperial quarts", "uk quart", "uk quarts"], 1.1365225, 0, "imperial quart", "imperial quarts"),
+        new("volume", ["imperial gallon", "imperial gallons", "uk gallon", "uk gallons"], 4.54609, 0, "imperial gallon", "imperial gallons"),
         new("temperature", ["c", "°c", "celsius", "centigrade", "degrees celsius", "degrees c"], 1, 273.15, "degree Celsius",
             "degrees Celsius", ChoiceOrder: 1),
         new("temperature", ["f", "°f", "fahrenheit", "degrees fahrenheit", "degrees f"], 5.0 / 9, 459.67 * 5 / 9, "degree Fahrenheit",
@@ -88,6 +153,12 @@ internal sealed partial class UnitConversion {
         new("duration", ["h", "hr", "hrs", "hour", "hours"], 3600, 0, "hour", "hours", ChoiceOrder: 2),
         new("duration", ["d", "day", "days"], 86_400, 0, "day", "days", ChoiceOrder: 3),
         new("duration", ["wk", "wks", "week", "weeks"], 604_800, 0, "week", "weeks", ChoiceOrder: 4),
+        new("duration", ["fortnight", "fortnights"], 1_209_600, 0, "fortnight", "fortnights"),
+        // A year is 365 days, as Apple's Calculator and Google take it, and a month a twelfth of one.
+        new("duration", ["mo", "mos", "month", "months"], 2_628_000, 0, "month", "months", Everyday: true,
+            Assumption: "A month is 1/12 of a 365-day year"),
+        new("duration", ["yr", "yrs", "year", "years"], 31_536_000, 0, "year", "years", Everyday: true,
+            Assumption: "A year is 365 days"),
     ];
 
     // One longest-first catalog matcher owns complete unit spans, including qualified aliases.
@@ -95,6 +166,11 @@ internal sealed partial class UnitConversion {
     private static readonly Regex UnitNames = new(@"(?<![\p{L}\p{N}])(?<![\p{L}\p{N}]['’])(?:"
         + string.Join("|", Units.SelectMany(unit => unit.Names).OrderByDescending(name => name.Length).Select(Regex.Escape))
         + @")(?![\p{L}\p{N}])(?!['’][\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// The pairs of units people give and ask for together, as "5 ft 10 in"
+    /// or "in feet and inches". After `Units`, which they name.
+    private static readonly Pair[] Pairs = [Paired("foot", "inch"), Paired("pound", "ounce"), Paired("stone", "pound"),
+        Paired("hour", "minute"), Paired("minute", "second"), Paired("year", "month"), Paired("week", "day")];
 
     #endregion
 
@@ -107,28 +183,36 @@ internal sealed partial class UnitConversion {
     public double Value { get; }
 
     /// The answer as the card shows and copies it: about four significant
-    /// digits, without trailing zeros.
-    public string Answer => Format(Value);
+    /// digits, without trailing zeros, or both units of a pair it was asked in.
+    public string Answer => into is { } pair ? Split(pair) : Format(Value);
 
-    /// What was asked, written out, such as "5 kilometers".
-    public string Asked => $"{Format(Amount)} {Named(from, Amount)}";
+    /// What was asked, written out, such as "5 kilometers" or "5 feet 10 inches".
+    public string Asked => asked ?? $"{Format(Amount)} {Named(from, Amount)}";
 
-    /// The answer with its unit, such as "3.107 miles".
-    public string Answered => $"{Answer} {Named(to, Value)}{(qualifier is null ? "" : $" ({qualifier})")}";
+    /// The answer with its unit, such as "3.107 miles" or "5 feet 10.08 inches".
+    public string Answered => into is not null ? Answer : $"{Answer} {Named(to, Value)}{(qualifier is null ? "" : $" ({qualifier})")}";
+
+    /// What was asked as the card shows it, with the length the answer takes
+    /// a unit of no single length to be, such as "1 year = · A year is 365 days".
+    public string Subtitle => (from.Assumption ?? to.Assumption) is { } assumption ? $"{Asked} = · {assumption}" : $"{Asked} =";
 
     private readonly Unit from;
     private readonly Unit to;
     private readonly string? qualifier;
+    private readonly string? asked;
+    private readonly Pair? into;
 
     #endregion
 
     #region Constructors
 
-    private UnitConversion(double amount, Unit from, Unit to, string? qualifier = null) {
+    private UnitConversion(double amount, Unit from, Unit to, string? qualifier = null, string? asked = null, Pair? into = null) {
         Amount = amount;
         this.from = from;
         this.to = to;
         this.qualifier = qualifier;
+        this.asked = asked;
+        this.into = into;
         double baseValue = amount * from.Scale + from.Offset;
         Value = (baseValue - to.Offset) / to.Scale;
     }
@@ -137,13 +221,11 @@ internal sealed partial class UnitConversion {
 
     #region Actions - Reading
 
-    /// The conversion `typed` asks for, or null when it names no two known
-    /// units of the same kind, or the same unit twice. A bare unit ratio uses one.
-    public static UnitConversion? Of(string typed) {
-        if (ReadRequest(typed) is not { } request || request.From.Kind != request.To.Kind) return null;
-        var conversion = new UnitConversion(request.Amount, request.From, request.To);
-        return double.IsFinite(conversion.Value) ? conversion : null;
-    }
+    /// The conversion `typed` asks for in `system`, US customary unless
+    /// named, or null when it names no two known units of the same kind, or
+    /// the same unit twice. A bare unit ratio uses one.
+    public static UnitConversion? Of(string typed, MeasurementSystem? system = null) =>
+        ReadRequest(typed) is { } request && request.From.Kind == request.To.Kind ? Converted(request, system ?? MeasurementSystem.US) : null;
 
     /// Mass and volume require an ingredient's density, never an assumed water
     /// equivalent. This classification produces no numeric conversion.
@@ -157,21 +239,37 @@ internal sealed partial class UnitConversion {
             : PaletteInterpretation.Clarification("Supply the ingredient’s weight per measure or a label ratio.");
 
     /// Resolve source-grounded fields directly against the existing catalog, never synthesized prose.
+    /// Both quoted units read beside each other as typed rules read them, so an ounce
+    /// beside a volume is a fluid ounce here too, and each source occurrence follows.
+    /// When that reading does not ground, as with a named material, the weight reading's
+    /// clarification stands.
     internal static PaletteCard? Resolve(string source, string? amountQuote, string? fromQuote, string? toQuote, string? ingredient,
         string? densityQuote = null) {
         if (Regional().IsMatch(source))
             return PaletteInterpretation.Clarification("Imperial and regional cooking measures aren’t supported.");
-        var sourceUnits = SourceUnits(source);
-        var from = QuotedUnit(sourceUnits, fromQuote);
-        var to = QuotedUnit(sourceUnits, toQuote);
-        if (from is null || to is null || from == to && sourceUnits.Count(unit => unit.Unit == from) < 2) return null;
-        if (from.Kind == to.Kind) return ResolveAmount(source, amountQuote, from, to, sourceUnits);
+        if (QuotedPair(SourceUnits(source), fromQuote, toQuote) is not { } quoted) return null;
+        var (from, to) = Paired(quoted.From, quoted.To) ?? (quoted.From, quoted.To);
+        var sourceUnits = quoted.Units.Select(unit => unit.Unit == quoted.From ? unit with { Unit = from }
+            : unit.Unit == quoted.To ? unit with { Unit = to } : unit).ToArray();
+        if (from.Kind == to.Kind) return ResolveAmount(source, amountQuote, from, to, sourceUnits)
+            ?? (quoted.From.Kind != quoted.To.Kind ? ResolveDimensions(quoted.From, quoted.To, null) : null);
         // Same-dimension arithmetic does not use material. Supplied density binds
         // applicability through the complete typed syntax, not a model's material field.
         if (densityQuote is not null) return ResolveDensity(source, amountQuote, from, to, densityQuote)
             ?? ResolveDimensions(from, to, PaletteInterpretation.Quoted(source, ingredient) ? ingredient : null);
         if (ingredient is not null && !PaletteInterpretation.Quoted(source, ingredient)) return null;
         return ResolveDimensions(from, to, ingredient);
+    }
+
+    /// The units a model quoted, each a catalog unit the source holds, with the
+    /// source's units; null when either is missing, or the same unit is quoted
+    /// twice where the source holds it once.
+    private static (Unit From, Unit To, IReadOnlyList<SourceUnit> Units)? QuotedPair(IReadOnlyList<SourceUnit> sourceUnits,
+        string? fromQuote, string? toQuote) {
+        var from = QuotedUnit(sourceUnits, fromQuote);
+        var to = QuotedUnit(sourceUnits, toQuote);
+        if (from is null || to is null || from == to && sourceUnits.Count(unit => unit.Unit == from) < 2) return null;
+        return (from, to, sourceUnits);
     }
 
     private static PaletteCard? ResolveDimensions(Unit from, Unit to, string? ingredient) {
@@ -244,7 +342,7 @@ internal sealed partial class UnitConversion {
         if (amount is null) return null;
         var conversion = new UnitConversion(amount.Value, from, to);
         return double.IsFinite(conversion.Value)
-            ? PaletteInterpretation.Card(PaletteCardKind.Conversion, conversion.Answered, $"{conversion.Asked} =", conversion.Answer) : null;
+            ? PaletteInterpretation.Card(PaletteCardKind.Conversion, conversion.Answered, conversion.Subtitle, conversion.Answer) : null;
     }
 
     /// A model may use a catalog alias, but that exact unit must also be present in the source.
@@ -380,33 +478,89 @@ internal sealed partial class UnitConversion {
         return match.Success && ReadAmount(match.Groups["amount"].Value) is not null && Find(match.Groups["unit"].Value) is not null;
     }
 
+    /// A bare measurement, as "750 m", in its kind's base unit, with its kind;
+    /// null for anything else or a scale with an offset, as a temperature.
+    internal static (double Base, string Kind)? Measured(string source) {
+        var match = BareMeasurement().Match(source.Trim().ToLowerInvariant());
+        return match.Success && ReadAmount(match.Groups["amount"].Value) is { } amount && Find(match.Groups["unit"].Value) is { Offset: 0 } unit
+            ? (amount * unit.Scale, unit.Kind) : null;
+    }
+
     [GeneratedRegex(@"^(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*(?<unit>[a-z°²0-9 ]+)$", RegexOptions.CultureInvariant)]
     private static partial Regex BareMeasurement();
 
+    /// Whether `source` asks a conversion or names a unit, apart from the
+    /// connector "in", one letter, and an everyday unit word no number counts,
+    /// as "tons of tabs" or "a ton of work".
     internal static bool MentionsUnit(string source) => ReadRequest(source) is not null || UnitNames.Matches(source).Any(match =>
-        match.Length > 1 && !match.Value.Equals("in", StringComparison.OrdinalIgnoreCase));
+        match.Length > 1 && !match.Value.Equals("in", StringComparison.OrdinalIgnoreCase)
+        && (Find(match.Value.ToLowerInvariant()) is not { Everyday: true } || Counted(source, match.Index)));
 
-    [GeneratedRegex(@"\b(?:imperial|british|uk|australian|metric\s+(?:cup|spoon|teaspoon|tablespoon))\b",
+    private static bool Counted(string source, int unitStart) => PaletteInterpretation.NumberBefore(source, unitStart) is { } number
+        && !number.Quote.Equals("a", StringComparison.OrdinalIgnoreCase) && !number.Quote.Equals("an", StringComparison.OrdinalIgnoreCase);
+
+    // The model path reads US customary measures only; regional and metric kitchen
+    // measures, which typed requests read, stay a clarification there.
+    [GeneratedRegex(@"\b(?:imperial|british|uk|australian|metric\s+(?:cups?|spoons?|teaspoons?|tablespoons?|tsp|tbsp))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Regional();
 
-    private static (double Amount, Unit From, Unit To)? ReadRequest(string typed) {
+    /// What `typed` asks for in the first grammar that names two known units:
+    /// a question, which names the unit it asks for first, as "how many tbsp
+    /// in a cup" or "tbsp in a cup", else a request, which names the
+    /// measurement first, as "1 cup in tbsp".
+    private static Request? ReadRequest(string typed) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
         if (text.Length is 0 or > MaximumLength) return null;
-        var match = HowMany().Match(text);
-        bool direct = !match.Success;
-        if (direct) match = Asking().Match(text);
-        if (!match.Success || ReadAmount(match) is not { } amount) return null;
-        if (Find(match.Groups["from"].Value) is not { } from || Find(match.Groups["to"].Value) is not { } to || from == to)
-            return null;
-        // An offset temperature is not a unit ratio; require its actual amount.
-        if (direct && !match.Groups["amount"].Success && (from.Offset != 0 || to.Offset != 0)) return null;
-        return (amount, from, to);
+        return Read(HowMany().Match(text), direct: false) ?? Read(Contained().Match(text), direct: false)
+            ?? Read(Asking().Match(text), direct: true) ?? ReadCompound(text);
     }
 
-    /// The amount in either conversion grammar; an article means one.
-    private static double? ReadAmount(Match match) => match.Groups["amount"].Success ? ReadAmount(match.Groups["amount"].Value) : 1;
+    private static Request? Read(Match match, bool direct) {
+        if (!match.Success || ReadAmount(match) is not { } amount || Find(match.Groups["from"].Value) is not { } named) return null;
+        var into = Find(match.Groups["to"].Value) is null ? Into(match.Groups["to"].Value) : null;
+        if ((into?.Major ?? Find(match.Groups["to"].Value)) is not { } asked || named == asked) return null;
+        var (from, to) = Paired(named, asked) ?? (named, asked);
+        if (direct && Unmeasured(match, from, to)) return null;
+        // An ounce read as a fluid ounce came from a word that names no system.
+        return new(amount, from, to, Into: into, GenericFrom: Generic(named, match.Groups["from"].Value) || from != named,
+            GenericTo: into is null && (Generic(asked, match.Groups["to"].Value) || to != asked));
+    }
+
+    /// An offset temperature is not a unit ratio, so a request needs its actual amount.
+    private static bool Unmeasured(Match match, Unit from, Unit to) =>
+        !match.Groups["amount"].Success && !match.Groups["half"].Success && (from.Offset != 0 || to.Offset != 0);
+
+    /// `unit` as it reads beside `other`: a weight ounce converted to or from
+    /// a volume is the fluid ounce, as "cups to oz" and "how many ounces in a
+    /// gallon" ask, unless `other` is that fluid ounce, which sets the two
+    /// apart, and a stick of butter beside a weight is its 4 ounces. A weight
+    /// and a volume otherwise need an ingredient.
+    private static Unit Beside(Unit unit, Unit other) =>
+        unit.ChoiceAlternative is { } name && Find(name) is { } alternative && alternative.Kind == other.Kind && alternative != other
+            ? alternative : unit;
+
+    /// The amount in any conversion grammar; "half" is a half, and an
+    /// article, "one" or no amount means one.
+    private static double? ReadAmount(Match match) =>
+        match.Groups["amount"].Success ? ReadQuantity(match.Groups["amount"].Value) : match.Groups["half"].Success ? 0.5 : 1;
+
+    /// `written` as an amount: a fraction, as "3/4" or "1 1/2", whose
+    /// denominator is not zero, else what `ReadAmount` reads.
+    private static double? ReadQuantity(string written) {
+        var fraction = Fraction().Match(written);
+        if (!fraction.Success) return ReadAmount(written);
+        if (!double.TryParse(fraction.Groups["numerator"].Value, CultureInfo.InvariantCulture, out double numerator)
+            || !double.TryParse(fraction.Groups["denominator"].Value, CultureInfo.InvariantCulture, out double denominator)
+            || denominator == 0) return null;
+        double whole = fraction.Groups["whole"].Success ? double.Parse(fraction.Groups["whole"].Value, CultureInfo.InvariantCulture) : 0;
+        double value = (whole + numerator / denominator) * (fraction.Groups["sign"].Value == "-" ? -1 : 1);
+        return double.IsFinite(value) ? value : null;
+    }
+
+    [GeneratedRegex(@"^(?<sign>[-+]?)(?:(?<whole>\d+)\s+)?(?<numerator>\d+)/(?<denominator>\d+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex Fraction();
 
     /// `written` as a number, or null when its separators do not read.
     /// Digits may be grouped in threes by a space or a comma, as "1,000" and
@@ -441,12 +595,19 @@ internal sealed partial class UnitConversion {
     /// The unit `name` names, ignoring a leading "a" or "an" and spaces
     /// around it, or null.
     private static Unit? Find(string name) {
+        string spelled = Spelled(name);
+        return Units.FirstOrDefault(unit => unit.Names.Contains(spelled, StringComparer.Ordinal));
+    }
+
+    /// `name` as the catalog spells it: trimmed, without a leading "a" or
+    /// "an", and without "degrees" before a one-letter scale.
+    private static string Spelled(string name) {
         string trimmed = name.Trim();
         if (trimmed.StartsWith("a ", StringComparison.Ordinal)) trimmed = trimmed[2..];
         else if (trimmed.StartsWith("an ", StringComparison.Ordinal)) trimmed = trimmed[3..];
         if (trimmed.StartsWith("degrees ", StringComparison.Ordinal) && trimmed.Length <= "degrees ".Length + 1)
             trimmed = trimmed["degrees ".Length..];
-        return Units.FirstOrDefault(unit => unit.Names.Contains(trimmed, StringComparer.Ordinal));
+        return trimmed;
     }
 
     private static string Named(Unit unit, double amount) => Math.Abs(amount) == 1 ? unit.One : unit.Many;
@@ -461,17 +622,27 @@ internal sealed partial class UnitConversion {
         return rounded == 0 ? "0" : rounded.ToString("0.######", CultureInfo.InvariantCulture);
     }
 
-    /// The amount is digits with any run of space, comma or point groups,
-    /// which `ReadAmount` reads; a unit never starts with a digit, so a group
-    /// never takes the start of one.
-    [GeneratedRegex(@"^(?:convert\s+)?(?:(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*)?(?<from>[a-z°""'/²0-9 ]+?)\s+(?:in|to|into|as)\s+(?<to>[a-z°""'/²0-9 ]+?)\s*\??$",
+    /// A request that names the measurement first: "5 km in miles", "convert
+    /// 1/2 cup to ml", "what is 350 f in c" or "cup to oz", where no amount
+    /// means one.
+    [GeneratedRegex(@"^(?:what\s+is\s+|what['’]s\s+)?(?:convert\s+)?" + AmountSyntax + @"?(?<from>" + UnitSyntax + @")\s+(?:in|to|into|as)\s+(?<to>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
     private static partial Regex Asking();
 
-    /// "how many ounces in pound", "how many ounces in a pound" or "how many cups are in 2 gallons".
-    [GeneratedRegex(@"^how many\s+(?<to>[a-z°""'/²0-9 ]+?)\s+(?:are\s+|is\s+)?in\s+(?:(?<amount>[-+]?\d+(?:[ .,]\d+)*)\s*|an?\s+|one\s+)?(?<from>[a-z°""'/²0-9 ]+?)\s*\??$",
+    /// A question that names the unit it asks for first: "how many ounces in
+    /// pound", "how many ounces in a pound", "how many cups are in 2 gallons",
+    /// "how many ounces to a pound", "how many teaspoons make a tablespoon" or
+    /// "how many cups is 16 oz".
+    [GeneratedRegex(@"^how many\s+(?<to>" + UnitSyntax + @")\s+(?:(?:are\s+|is\s+)?in\s+(?:" + AmountSyntax + @"|an?\s+|one\s+)?|to\s+(?:an?|one)\s+|makes?\s+(?:up\s+)?(?:an?|one)\s+|(?:is|are)\s+(?:" + AmountSyntax + @"|an?\s+|one\s+))(?<from>" + UnitSyntax + @")\s*\??$",
         RegexOptions.CultureInvariant)]
     private static partial Regex HowMany();
+
+    /// The same question without "how many": "tbsp in a cup", "ounces in 2
+    /// cups" or "tablespoons per cup". An article, an amount or "per" before
+    /// the second unit marks it, so "cup in oz" stays a request for one cup.
+    [GeneratedRegex(@"^(?<to>" + UnitSyntax + @")\s+(?:(?:are\s+|is\s+)?in\s+(?:" + AmountSyntax + @"|an?\s+|one\s+)|per\s+(?:an?\s+|one\s+)?)(?<from>" + UnitSyntax + @")\s*\??$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex Contained();
 
     #endregion
 }

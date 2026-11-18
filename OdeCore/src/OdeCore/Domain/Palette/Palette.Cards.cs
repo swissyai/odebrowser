@@ -3,7 +3,7 @@ using OdeCore.Contracts;
 namespace OdeCore.Domain;
 
 /// The short answers the palette shows below the search: arithmetic, a
-/// unit conversion or the time somewhere, worked out here, else a definition
+/// unit conversion, the time somewhere or a date, worked out here, else a definition
 /// the platform looked up in the device's dictionary, else, where the person
 /// turned web answers on, an encyclopedia summary the platform fetched. A
 /// card never leads, so a late one never moves the row Return runs, and a
@@ -12,34 +12,44 @@ public sealed partial class Palette {
     #region Actions - Cards
 
     /// The card rows for typed text: what `local` works out, arithmetic,
-    /// exact or predictive unit conversions, or a time, first, then the
+    /// exact or predictive unit conversions, a date, or a time, first, then the
     /// definition brought for the word the palette asked about, while nothing
     /// local leads.
     private IReadOnlyList<PaletteRow> Cards(LocalAnswer local, PaletteQuery query, PaletteSuggestions question, PaletteRow? intent,
         PaletteCandidate? lead, PaletteTranslationLookup? translation, PaletteGenerativeLookup? generative) {
         if (translation is not null) return [Row(TranslationLookup.Card(translation, question.Translation))];
-        if (local.Calculation is { } calculation)
-            return [Row(new(PaletteCardKind.Calculation, calculation.Answer, $"{calculation.Expression} =", Body: null, calculation.Answer,
-                Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null,
-                LicenseAddress: null))];
-        if (local.Conversion is { } conversion) return [ConversionRow(conversion)];
-        if (Preferences.Offers(PaletteSource.Conversions) && UnitConversion.NeedsTemperatureAmount(query.Text))
-            return [Row(PaletteInterpretation.Clarification("What temperature are you converting?"))];
-        if (local.NeedsIngredient) {
-            var enriched = generative is null ? null : GenerativeAnswerLookup.Card(generative, question.Generative, Preferences, query.Text);
-            return [Row(enriched ?? UnitConversion.IngredientClarification(query.Text))];
-        }
-        if (local.Choices.Count > 0) return [.. local.Choices.Select(ConversionRow)];
-        if (local.Clock is { } clock)
-            return [Row(new(PaletteCardKind.Time, clock.Place, clock.Difference, Body: null, Value: null, Address: null, Term: null,
-                new(clock.Instant, clock.Zone, clock.Place, clock.FromZone, clock.FromPlace, clock.Difference), Image: null,
-                Credit: null, CreditAddress: null, License: null, LicenseAddress: null))];
+        if (LocalCards(local, query, question, generative) is { } worked) return worked;
         if (DefinitionCard(query, question, intent, lead) is { } defined) return [Row(defined)];
         if (generative is not null)
             return GenerativeAnswerLookup.Card(generative, question.Generative, Preferences, query.Text) is { } generated
                 ? [Row(generated)] : [];
         if (WebCard(query, question, intent, lead) is { } summarized) return [Row(summarized)];
         return [];
+    }
+
+    /// The rows for what `local` works out, in the order the cards take it,
+    /// or null when it works out nothing.
+    private IReadOnlyList<PaletteRow>? LocalCards(LocalAnswer local, PaletteQuery query, PaletteSuggestions question,
+        PaletteGenerativeLookup? generative) {
+        if (local.Calculation is { } calculation)
+            return [Row(new(PaletteCardKind.Calculation, calculation.Shown, $"{calculation.Expression} =", Body: null, calculation.Answer,
+                Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null,
+                LicenseAddress: null))];
+        if (local.Conversion is { } conversion) return local.Choices.Count > 0 ? [.. local.Choices.Select(ConversionRow)] : [ConversionRow(conversion)];
+        if (Preferences.Offers(PaletteSource.Conversions) && UnitConversion.NeedsTemperatureAmount(query.Text))
+            return [Row(PaletteInterpretation.Clarification("What temperature are you converting?"))];
+        if (local.NeedsIngredient) {
+            var enriched = generative is null ? null : GenerativeAnswerLookup.Card(generative, question.Generative, Preferences, query.Text);
+            return [Row(enriched ?? UnitConversion.IngredientClarification(query.Text))];
+        }
+        if (local.Calendar is { } calendar)
+            return [Row(PaletteInterpretation.Card(PaletteCardKind.Calculation, calendar.Title, calendar.Subtitle, calendar.Value))];
+        if (local.Choices.Count > 0) return [.. local.Choices.Select(ConversionRow)];
+        if (local.Clock is { } clock)
+            return [Row(new(PaletteCardKind.Time, clock.Place, clock.Difference, Body: null, Value: null, Address: null, Term: null,
+                new(clock.Instant, clock.Zone, clock.Place, clock.FromZone, clock.FromPlace, clock.Difference), Image: null,
+                Credit: null, CreditAddress: null, License: null, LicenseAddress: null))];
+        return null;
     }
 
     private PaletteCard? DefinitionCard(PaletteQuery query, PaletteSuggestions question, PaletteRow? intent, PaletteCandidate? lead) =>
@@ -95,7 +105,7 @@ public sealed partial class Palette {
     }
 
     private static PaletteRow ConversionRow(UnitConversion conversion) =>
-        Row(new(PaletteCardKind.Conversion, conversion.Answered, $"{conversion.Asked} =", Body: null, conversion.Answer,
+        Row(new(PaletteCardKind.Conversion, conversion.Answered, conversion.Subtitle, Body: null, conversion.Answer,
             Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null, LicenseAddress: null));
 
     /// Where the platform may look `query` up for an encyclopedia card, or

@@ -1211,6 +1211,86 @@
     "harness-quiet-release-free": {
       "category": "internal",
       "message": "Release builds carry none of the test harness's network switch."
+    },
+    "command-bar-fluid-ounces-in-volumes": {
+      "category": "fixed",
+      "message": "The Command Bar answers “how many ounces in a cup” with 8 US fluid ounces instead of asking whether you mean weight."
+    },
+    "command-bar-unit-in-a-unit": {
+      "category": "fixed",
+      "message": "Typing “tbsp in a cup” or “tablespoons per cup” in the Command Bar shows 16 tablespoons instead of the reverse conversion."
+    },
+    "command-bar-conversion-questions": {
+      "category": "improved",
+      "message": "The Command Bar answers more ways of asking a conversion, such as “how many teaspoons make a tablespoon”, “how many cups is 16 oz” and “what is 350 f in celsius”."
+    },
+    "command-bar-conversion-fractions": {
+      "category": "improved",
+      "message": "Command Bar conversions read fractions and halves, so “1/2 cup in tbsp” and “half a cup in tbsp” show 8 tablespoons."
+    },
+    "command-bar-percentage-questions": {
+      "category": "improved",
+      "message": "The Command Bar calculator answers “what is 20% of 80” and “20 percent of 80”."
+    },
+    "command-bar-private-answers-fluid-ounces": {
+      "category": "fixed",
+      "message": "With Ode's private answers on, a conversion such as “how much is 8 oz in cups” reads ounces next to a volume as US fluid ounces."
+    },
+    "command-bar-us-tons": {
+      "category": "fixed",
+      "message": "The Command Bar answers “how many pounds in a ton” with 2,000 pounds and says it used a US ton, and converts long tons and the 240 mL US legal cup."
+    },
+    "command-bar-years-and-months": {
+      "category": "improved",
+      "message": "The Command Bar converts years, months and fortnights, such as “how many weeks in a year”, and says it takes a year as 365 days."
+    },
+    "command-bar-compound-measures": {
+      "category": "improved",
+      "message": "Command Bar conversions read and answer two units together, such as “5'10 in cm” and “178 cm in feet and inches”."
+    },
+    "command-bar-spelled-arithmetic": {
+      "category": "improved",
+      "message": "The Command Bar calculator reads thousands separators and spelled operations, such as “1,000 * 3”, “square root of 81”, “5 squared” and “7 times 8”."
+    },
+    "command-bar-percentages-like-calculators": {
+      "category": "improved",
+      "message": "The Command Bar calculator answers percentages the way calculators do, such as “80 + 15%”, “15% tip on 80” with its total, “20 is what percent of 80” and “percentage change from 80 to 100”."
+    },
+    "command-bar-date-questions": {
+      "category": "new",
+      "message": "The Command Bar answers date questions on your Mac, such as “days until Christmas”, “days between January 1 and March 1”, “what day is July 4 2027” and “30 days from today”."
+    },
+    "command-bar-fewer-early-answers": {
+      "category": "fixed",
+      "message": "While you type a date or a percentage question, the Command Bar no longer shows an answer for a month alone or a share with no whole, such as “20 is what percent”."
+    },
+    "command-bar-answer-functions-split": {
+      "category": "internal",
+      "message": "Split two Command Bar answer functions to stay within the complexity limit; behavior is unchanged."
+    },
+    "command-bar-unit-word-choices": {
+      "category": "improved",
+      "message": "While you type a unit in the Command Bar, a word that could still become another unit, such as “t” on the way to “tbsp”, shows the units it could be instead of answering for one."
+    },
+    "command-bar-stick-of-butter": {
+      "category": "improved",
+      "message": "The Command Bar converts a US stick of butter, such as “how many tablespoons in a stick of butter” (8) and “1 stick of butter in grams” (113.4)."
+    },
+    "command-bar-measurement-system-contract": {
+      "category": "internal",
+      "message": "The core accepts the device's measurement system, held in memory, so a later change can read measurement words by it."
+    },
+    "command-bar-measurement-system-readings": {
+      "category": "improved",
+      "message": "On a Mac set to UK or metric measurements, Command Bar conversions read cups, spoons, pints, gallons and tons that way, name the measure used, and show the US reading next."
+    },
+    "command-bar-measure-shares-and-fractions": {
+      "category": "improved",
+      "message": "The Command Bar answers a share of two measurements, such as “750 m as % of 3 km”, and writes a decimal as a fraction, such as “1.75 as fraction”."
+    },
+    "command-bar-choice-reading-split": {
+      "category": "internal",
+      "message": "Split two Command Bar conversion functions to stay within the complexity limit; behavior is unchanged."
     }
   }
 }

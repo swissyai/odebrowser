@@ -24,9 +24,17 @@ internal sealed partial class Device {
     /// Each persistent Space's palette memory.
     private ImmutableDictionary<Guid, PaletteMemory> paletteMemories = ImmutableDictionary<Guid, PaletteMemory>.Empty;
 
+    /// The measurement system the platform last named, held in memory only.
+    private MeasurementSystem measurement = MeasurementSystem.US;
+
     #endregion
 
     #region Actions - Palette intents
+
+    /// Reads measurement words in `system` from now on.
+    internal void Measure(MeasurementSystem system) {
+        lock (gate) measurement = system;
+    }
 
     /// Runs one palette intent.
     public void Handle(PaletteIntent intent, DeviceTurn turn) => intent.Apply(this, turn);

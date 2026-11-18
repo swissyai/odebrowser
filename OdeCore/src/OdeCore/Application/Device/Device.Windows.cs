@@ -22,15 +22,18 @@ internal sealed partial class Device {
     /// leaving out none, unless that Space is locked or being deleted; under
     /// the device's app-wide preferences and with what the palette of the
     /// Space's group remembers, offering the workspace's other Spaces to
-    /// switch to. It searches the whole group's history.
+    /// switch to, in the measurement system the platform named. It searches
+    /// the whole group's history.
     public Palette Palette(Guid windowId, Guid? asked, bool allowsInternalPages, DateTimeOffset now) {
         var window = Opened(windowId);
         var authority = Workspace(window.WorkspaceId);
         Guid spaceId;
         Guid? shown;
+        MeasurementSystem system;
         lock (gate) {
             spaceId = asked ?? window.ShownSpaceId;
             shown = asked is null ? window.Tab(spaceId) : null;
+            system = measurement;
         }
         var session = authority.Current;
         var space = Available(session, spaceId);
@@ -40,7 +43,7 @@ internal sealed partial class Device {
             ?? session.AppPreferences ?? AppPreferences.Default;
         var memory = MemoryOf(space is null ? spaceId : session.RecordsOwner(space).Id);
         return new(space is null ? null : session.Searched(space), shown, authority.Kind.IsPrivate || authority.Kind.IsPractice,
-            allowsInternalPages, preferences, SearchCatalog, memory, others, now);
+            allowsInternalPages, preferences, SearchCatalog, memory, others, now, measurement: system);
     }
 
     /// The rule that would refuse `intent` in `authority` now, or null when it

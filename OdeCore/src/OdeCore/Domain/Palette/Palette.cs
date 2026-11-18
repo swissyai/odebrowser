@@ -52,14 +52,16 @@ public sealed partial class Palette {
     /// default engine opens internal pages or not, under the device's
     /// `app` preferences and its search `catalog`, with what the Space's
     /// `memory` holds, offering the workspace's other `spaces`, at `now` in
-    /// `zone`, the device's own time zone unless one is named.
+    /// `zone`, the device's own time zone unless one is named, reading
+    /// measurement words in `measurement`, US customary unless one is named.
     public Palette(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, AppPreferences app,
-        SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null) {
+        SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
+        MeasurementSystem? measurement = null) {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(spaces);
-        context = new(space, shownTabId, isPrivate, allowsInternalPages, app.Palette, catalog, memory, spaces, now, zone);
+        context = new(space, shownTabId, isPrivate, allowsInternalPages, app.Palette, catalog, memory, spaces, now, zone, measurement);
     }
 
     #endregion
