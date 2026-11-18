@@ -1371,6 +1371,10 @@
     "command-bar-removing-commands-named-whole": {
       "category": "fixed",
       "message": "A Command Bar command that closes, clears or archives tabs or data now runs on Return only when you type its whole name, such as “close tab”; “unpin tab” no longer clears unpinned tabs, “close this tab” no longer reopens one, and “archived tabs” shows the archive instead of archiving the tab."
+    },
+    "harness-click-and-ad-blocking": {
+      "category": "internal",
+      "message": "The test harness can click a window and set the ad blocking level."
     }
   }
 }
