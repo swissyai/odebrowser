@@ -1071,6 +1071,10 @@
     "command-bar-small-window": {
       "category": "fixed",
       "message": "In a small window the Command Bar stays clear of the window buttons and keeps “Switch to Tab” whole."
+    },
+    "harness-held-setup": {
+      "category": "internal",
+      "message": "The test harness can hold setup pages and finish the tour answer step for review captures."
     }
   }
 }

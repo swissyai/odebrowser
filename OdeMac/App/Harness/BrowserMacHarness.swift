@@ -63,6 +63,9 @@ enum BrowserMacLaunchPhase: String, Sendable {
         /// `Key=enabled|disabled,...`: WebKit features the launch's pages
         /// start with, set once the application is built and before any page.
         static let webKitFeaturesKey = "ODE_TEST_HARNESS_WEBKIT_FEATURES"
+        /// `1` keeps first-run setup open on its page instead of finishing it,
+        /// so a run can show and draw each page; `finishSetup` finishes it.
+        static let holdSetupKey = "ODE_TEST_HARNESS_HOLD_SETUP"
         static let socketName = "harness.sock"
         static let phaseLogName = "harness-phases.log"
 
@@ -77,6 +80,8 @@ enum BrowserMacLaunchPhase: String, Sendable {
         var marks: [(mark: BrowserCommandBarTiming.Mark, at: UInt64)] = []
         /// Finishes first-run setup the way Open Ode does.
         private var completeSetup: (@MainActor () -> Void)?
+        /// First-run setup on screen, while the harness holds it open.
+        private(set) weak var heldSetup: BrowserOnboardingFlow?
         private(set) var phases: [BrowserMacLaunchPhase] = []
         /// A surface shown again in a window of its own, for a snapshot.
         var surfaceWindow: NSWindow?
@@ -130,15 +135,26 @@ enum BrowserMacLaunchPhase: String, Sendable {
         }
 
         /// First-run setup showed; the harness finishes it once the setup
-        /// flow has started, as Open Ode does after Set Up by Hand.
-        static func onboardingShown(complete: @escaping @MainActor () -> Void) {
+        /// flow has started, as Open Ode does after Set Up by Hand, unless the
+        /// launch asks it to hold setup open.
+        static func onboardingShown(flow: BrowserOnboardingFlow, complete: @escaping @MainActor () -> Void) {
             guard let shared else { return }
             shared.completeSetup = complete
+            if ProcessInfo.processInfo.environment[holdSetupKey] == "1" {
+                shared.heldSetup = flow
+                return
+            }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
-                shared.completeSetup?()
-                shared.completeSetup = nil
+                shared.finishHeldSetup()
             }
+        }
+
+        /// Finishes the setup the harness holds, as Open Ode does.
+        func finishHeldSetup() {
+            completeSetup?()
+            completeSetup = nil
+            heldSetup = nil
         }
 
         private func record(_ phase: BrowserMacLaunchPhase) {
@@ -190,7 +206,7 @@ enum BrowserMacLaunchPhase: String, Sendable {
         static var isRunning: Bool { false }
         static func attach(to shell: BrowserMacShell, launch: BrowserMacLaunchContext) {}
         static func phase(_ phase: BrowserMacLaunchPhase) {}
-        static func onboardingShown(complete: @escaping @MainActor () -> Void) {}
+        static func onboardingShown(flow: BrowserOnboardingFlow, complete: @escaping @MainActor () -> Void) {}
     }
 
 #endif

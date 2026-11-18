@@ -76,7 +76,7 @@ struct BrowserOnboardingWindow: View {
             // never reads another browser's data. An import asked for stays
             // on its first page, which reads none until a browser is chosen.
             guard request.entryPoint != .importBrowser else { return }
-            BrowserMacHarness.onboardingShown {
+            BrowserMacHarness.onboardingShown(flow: flow) {
                 flow.beginManualSetup()
                 openOde()
             }

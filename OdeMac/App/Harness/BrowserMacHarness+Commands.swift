@@ -373,6 +373,22 @@
                 "showImportStage": { [self] arguments in
                     return try showImportStage(arguments)
                 },
+                "showSetupStep": { [self] arguments in
+                    return try showSetupStep(arguments)
+                },
+                "pressSetupControl": { [self] arguments in
+                    return try pressSetupControl(arguments)
+                },
+                "finishSetup": { [self] _ in
+                    finishHeldSetup()
+                    return [:]
+                },
+                "showKeychainPage": { [self] arguments in
+                    return showKeychainPage(arguments)
+                },
+                "completeTourAnswer": { [self] _ in
+                    return try completeTourAnswer()
+                },
             ]
         }
 

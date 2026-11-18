@@ -3,7 +3,8 @@
     import AppKit
 
     /// The harness's Getting Started commands: open the guide at one of the
-    /// everyday moves, and mark moves done as making them would.
+    /// everyday moves, mark moves done as making them would, and finish the
+    /// tour's answer step without the pasteboard.
     extension BrowserMacHarness {
         // MARK: - Actions - Getting Started
 
@@ -28,6 +29,17 @@
                 moves.requestedMove = move
             }
             return ["done": moves.done.map(\.rawValue).sorted()]
+        }
+
+        /// Completes the tour's answer step as copying its answer does, without
+        /// writing to the pasteboard: the Command Bar is open on the guide and
+        /// shows a calculation or conversion.
+        func completeTourAnswer() throws -> [String: Any] {
+            guard let tour = try context().chrome.gettingStartedTour, tour.isShowingGuide, tour.step == .answer,
+                tour.isCommandBarPresented
+            else { throw Failure(description: "The tour is not on its answer in an open Command Bar") }
+            tour.copiedCard(.conversion)
+            return ["step": tour.step.rawValue]
         }
 
         /// Draws the everyday moves as Getting Started shows them, on `move`,
