@@ -172,15 +172,24 @@ internal sealed partial class UnitConversion {
             : PaletteInterpretation.Clarification("Supply the ingredient’s weight per measure or a label ratio.");
 
     /// Resolve source-grounded fields directly against the existing catalog, never synthesized prose.
+    /// Both quoted units read beside each other as typed rules read them, so an ounce
+    /// beside a volume is a fluid ounce here too, and each source occurrence follows.
+    /// When that reading does not ground, as with a named material, the weight reading's
+    /// clarification stands.
     internal static PaletteCard? Resolve(string source, string? amountQuote, string? fromQuote, string? toQuote, string? ingredient,
         string? densityQuote = null) {
         if (Regional().IsMatch(source))
             return PaletteInterpretation.Clarification("Imperial and regional cooking measures aren’t supported.");
         var sourceUnits = SourceUnits(source);
-        var from = QuotedUnit(sourceUnits, fromQuote);
-        var to = QuotedUnit(sourceUnits, toQuote);
-        if (from is null || to is null || from == to && sourceUnits.Count(unit => unit.Unit == from) < 2) return null;
-        if (from.Kind == to.Kind) return ResolveAmount(source, amountQuote, from, to, sourceUnits);
+        var quotedFrom = QuotedUnit(sourceUnits, fromQuote);
+        var quotedTo = QuotedUnit(sourceUnits, toQuote);
+        if (quotedFrom is null || quotedTo is null || quotedFrom == quotedTo && sourceUnits.Count(unit => unit.Unit == quotedFrom) < 2)
+            return null;
+        var (from, to) = (Beside(quotedFrom, quotedTo), Beside(quotedTo, quotedFrom));
+        sourceUnits = [.. sourceUnits.Select(unit => unit.Unit == quotedFrom ? unit with { Unit = from }
+            : unit.Unit == quotedTo ? unit with { Unit = to } : unit)];
+        if (from.Kind == to.Kind) return ResolveAmount(source, amountQuote, from, to, sourceUnits)
+            ?? (quotedFrom.Kind != quotedTo.Kind ? ResolveDimensions(quotedFrom, quotedTo, null) : null);
         // Same-dimension arithmetic does not use material. Supplied density binds
         // applicability through the complete typed syntax, not a model's material field.
         if (densityQuote is not null) return ResolveDensity(source, amountQuote, from, to, densityQuote)
