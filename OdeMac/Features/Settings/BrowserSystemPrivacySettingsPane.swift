@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// What macOS lets Ode reach, and the way into each Space's own privacy.
+/// What macOS lets Ode reach, whether history remembers what pages played,
+/// and the way into each Space's own privacy.
 struct BrowserSystemPrivacySettingsPane: View {
     @Environment(\.browserSettingsOpenSpace) private var openSpace
     let browser: BrowserStore
@@ -9,6 +10,8 @@ struct BrowserSystemPrivacySettingsPane: View {
     var body: some View {
         BrowserSettingsPane(.privacy) {
             BrowserSystemPermissionSettingsSection(browser: browser, spaceAccess: spaceAccess)
+
+            BrowserMediaMemorySettingsSection()
 
             if let openSpace {
                 Section {

@@ -3615,7 +3615,7 @@
     "Camera & Microphone" : {
 
     },
-    "camera microphone site access history cookies data website cache clear browsing" : {
+    "camera microphone site access history cookies data website cache clear browsing remember what was playing" : {
 
     },
     "camera video calls permission access" : {
@@ -4766,6 +4766,9 @@
 
     },
     "Continue" : {
+
+    },
+    "continue watching listening where you stopped media video podcast history" : {
 
     },
     "Continue with ChatGPT" : {
@@ -7576,9 +7579,6 @@
           }
         }
       }
-    },
-    "History keeps what each page played and where you stopped, in every Space, on this Mac only; turning this off deletes it." : {
-
     },
     "Hold Shift as you open a link to do the opposite." : {
 
@@ -10970,6 +10970,9 @@
 
     },
     "Ode isn’t blocking anything on this site." : {
+
+    },
+    "Ode keeps what a page played and where you stopped, with your history on this Mac. Turning this off deletes what was kept." : {
 
     },
     "Ode locates the browser data folder and asks for one-time read access" : {

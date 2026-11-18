@@ -94,6 +94,9 @@ struct BrowserSettingsSearchTarget: Hashable, Identifiable, Sendable {
     static let files = Self(
         name: "permission-files", on: .privacy, title: "Files & Folders",
         terms: "files folders download folder permission access")
+    static let rememberMedia = Self(
+        name: "remember-media", on: .privacy, title: "Remember what was playing",
+        terms: "continue watching listening where you stopped media video podcast history")
     static let importBrowser = Self(
         name: "import-browser", on: .advanced, title: "Import from Another Browser",
         terms: "import Arc Chrome Safari Firefox Brave Edge Zen Dia move switch")
@@ -125,7 +128,7 @@ struct BrowserSettingsSearchTarget: Hashable, Identifiable, Sendable {
             matchReasons,
             completeAddresses, learnChoices, clearLearnedChoices,
             tabLayout, sidebarSide, windowBorder, sleepingTabs, externalLinks,
-            allowAgents, agentScripts, camera, microphone, location, notifications, passkeys, files,
+            allowAgents, agentScripts, camera, microphone, location, notifications, passkeys, files, rememberMedia,
             importBrowser, automaticExport, automaticUpdates, automaticInstall, idleRestart,
             updateChannel, earlierVersion, crashReports,
         ] + paletteSources

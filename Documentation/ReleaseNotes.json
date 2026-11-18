@@ -1443,6 +1443,10 @@
     "remember-what-was-playing-rules": {
       "category": "fixed",
       "message": "Ode remembers what was playing only when it plays with sound or you started it, for 30 seconds of video or audio a minute or longer, never in a Blank Window, and offers a page still open as its tab."
+    },
+    "remember-what-was-playing-in-privacy": {
+      "category": "improved",
+      "message": "Remember what was playing is now in Settings > Privacy, under the system permissions."
     }
   }
 }

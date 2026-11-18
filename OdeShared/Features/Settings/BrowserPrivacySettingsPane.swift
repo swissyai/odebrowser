@@ -40,13 +40,6 @@ struct BrowserPrivacySettingsPane: View {
                     )
                 }
 
-                // Only the Mac saves what pages play.
-                #if os(macOS)
-                    if !browser.isPrivateBrowsing {
-                        BrowserMediaMemorySettingsSection()
-                    }
-                #endif
-
                 if browser.core.state.offers(.permissions) {
                     BrowserSavedSitePermissionSection(
                         records: records,
