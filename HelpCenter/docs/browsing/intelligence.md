@@ -55,7 +55,7 @@ Private answers in Command-T use Apple’s on-device model and are enabled separ
 2. Under Tab organization, turn on Enable suggestions.
 3. Pick a Tab organization model: Apple on-device model, Model on this Mac, or ChatGPT with your own plan.
 
-Choose **Apple on-device model** to keep tab organization on your Mac. Use the setup steps above if it isn’t available. With ChatGPT, the tab titles a feature works on are sent to OpenAI.
+Choose **Apple on-device model** to keep tab organization on your Mac. Use the setup steps above if it isn’t available. With ChatGPT, the tab titles and website domains a feature works on are sent to OpenAI.
 
 The Tab organization model never changes the model used for private answers.
 
@@ -69,7 +69,7 @@ For **tab organization only**:
 
 - **Apple on-device model:** runs on your Mac; nothing is sent to an AI service.
 - **Model on this Mac:** uses a model server you run locally, such as Ollama.
-- **ChatGPT:** sends tab titles and names to OpenAI using your plan.
+- **ChatGPT:** sends tab titles and website domains to OpenAI using your plan. Signing in also sends OpenAI a random identifier that Ode creates for this installation.
 
 AI Websites switches only add [website shortcuts](../command-palette/#ask-ai-from-command-bar). They don’t enable private answers or tab organization.
 

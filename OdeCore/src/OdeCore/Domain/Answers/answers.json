@@ -8194,7 +8194,7 @@
       "action": {
         "settings": "search"
       },
-      "note": "With ChatGPT, the tab titles a feature works on are sent to OpenAI.",
+      "note": "With ChatGPT, the tab titles and website domains a feature works on are sent to OpenAI.",
       "help": "/intelligence/#turn-on-intelligence",
       "related": [
         "tidy-open-tabs",

@@ -53,7 +53,7 @@ Private answers in the Command Bar use Apple's on-device model and only what
 the person types. Tab organization separately tidies titles and suggests
 folders with the model the person chooses: Apple's model, a model server on
 the same Mac, or ChatGPT. Choosing ChatGPT sends the relevant tab titles and
-names to OpenAI. Written help answers come from the help guides.
+website domains to OpenAI. Written help answers come from the help guides.
 
 **Instead.** Enable private answers in Settings > Search > Ode, or type an
 assistant's name in the Command Bar and press Tab to use its website. A

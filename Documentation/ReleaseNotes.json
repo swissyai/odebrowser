@@ -1143,6 +1143,10 @@
     "chatgpt-disclosure-domains": {
       "category": "fixed",
       "message": "With ChatGPT chosen, Settings says that tab titles and website domains are sent to OpenAI."
+    },
+    "chatgpt-help-domains": {
+      "category": "fixed",
+      "message": "Ode Help says that ChatGPT receives tab titles and website domains, and that signing in sends OpenAI an identifier for this installation."
     }
   }
 }
