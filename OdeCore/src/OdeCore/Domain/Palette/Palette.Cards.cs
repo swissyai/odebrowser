@@ -18,6 +18,19 @@ public sealed partial class Palette {
     private IReadOnlyList<PaletteRow> Cards(LocalAnswer local, PaletteQuery query, PaletteSuggestions question, PaletteRow? intent,
         PaletteCandidate? lead, PaletteTranslationLookup? translation, PaletteGenerativeLookup? generative) {
         if (translation is not null) return [Row(TranslationLookup.Card(translation, question.Translation))];
+        if (LocalCards(local, query, question, generative) is { } worked) return worked;
+        if (DefinitionCard(query, question, intent, lead) is { } defined) return [Row(defined)];
+        if (generative is not null)
+            return GenerativeAnswerLookup.Card(generative, question.Generative, Preferences, query.Text) is { } generated
+                ? [Row(generated)] : [];
+        if (WebCard(query, question, intent, lead) is { } summarized) return [Row(summarized)];
+        return [];
+    }
+
+    /// The rows for what `local` works out, in the order the cards take it,
+    /// or null when it works out nothing.
+    private IReadOnlyList<PaletteRow>? LocalCards(LocalAnswer local, PaletteQuery query, PaletteSuggestions question,
+        PaletteGenerativeLookup? generative) {
         if (local.Calculation is { } calculation)
             return [Row(new(PaletteCardKind.Calculation, calculation.Shown, $"{calculation.Expression} =", Body: null, calculation.Answer,
                 Address: null, Term: null, Clock: null, Image: null, Credit: null, CreditAddress: null, License: null,
@@ -36,12 +49,7 @@ public sealed partial class Palette {
             return [Row(new(PaletteCardKind.Time, clock.Place, clock.Difference, Body: null, Value: null, Address: null, Term: null,
                 new(clock.Instant, clock.Zone, clock.Place, clock.FromZone, clock.FromPlace, clock.Difference), Image: null,
                 Credit: null, CreditAddress: null, License: null, LicenseAddress: null))];
-        if (DefinitionCard(query, question, intent, lead) is { } defined) return [Row(defined)];
-        if (generative is not null)
-            return GenerativeAnswerLookup.Card(generative, question.Generative, Preferences, query.Text) is { } generated
-                ? [Row(generated)] : [];
-        if (WebCard(query, question, intent, lead) is { } summarized) return [Row(summarized)];
-        return [];
+        return null;
     }
 
     private PaletteCard? DefinitionCard(PaletteQuery query, PaletteSuggestions question, PaletteRow? intent, PaletteCandidate? lead) =>

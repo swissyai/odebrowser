@@ -216,22 +216,29 @@ internal sealed partial class UnitConversion {
         string? densityQuote = null) {
         if (Regional().IsMatch(source))
             return PaletteInterpretation.Clarification("Imperial and regional cooking measures aren’t supported.");
-        var sourceUnits = SourceUnits(source);
-        var quotedFrom = QuotedUnit(sourceUnits, fromQuote);
-        var quotedTo = QuotedUnit(sourceUnits, toQuote);
-        if (quotedFrom is null || quotedTo is null || quotedFrom == quotedTo && sourceUnits.Count(unit => unit.Unit == quotedFrom) < 2)
-            return null;
-        var (from, to) = (Beside(quotedFrom, quotedTo), Beside(quotedTo, quotedFrom));
-        sourceUnits = [.. sourceUnits.Select(unit => unit.Unit == quotedFrom ? unit with { Unit = from }
-            : unit.Unit == quotedTo ? unit with { Unit = to } : unit)];
+        if (QuotedPair(SourceUnits(source), fromQuote, toQuote) is not { } quoted) return null;
+        var (from, to) = (Beside(quoted.From, quoted.To), Beside(quoted.To, quoted.From));
+        var sourceUnits = quoted.Units.Select(unit => unit.Unit == quoted.From ? unit with { Unit = from }
+            : unit.Unit == quoted.To ? unit with { Unit = to } : unit).ToArray();
         if (from.Kind == to.Kind) return ResolveAmount(source, amountQuote, from, to, sourceUnits)
-            ?? (quotedFrom.Kind != quotedTo.Kind ? ResolveDimensions(quotedFrom, quotedTo, null) : null);
+            ?? (quoted.From.Kind != quoted.To.Kind ? ResolveDimensions(quoted.From, quoted.To, null) : null);
         // Same-dimension arithmetic does not use material. Supplied density binds
         // applicability through the complete typed syntax, not a model's material field.
         if (densityQuote is not null) return ResolveDensity(source, amountQuote, from, to, densityQuote)
             ?? ResolveDimensions(from, to, PaletteInterpretation.Quoted(source, ingredient) ? ingredient : null);
         if (ingredient is not null && !PaletteInterpretation.Quoted(source, ingredient)) return null;
         return ResolveDimensions(from, to, ingredient);
+    }
+
+    /// The units a model quoted, each a catalog unit the source holds, with the
+    /// source's units; null when either is missing, or the same unit is quoted
+    /// twice where the source holds it once.
+    private static (Unit From, Unit To, IReadOnlyList<SourceUnit> Units)? QuotedPair(IReadOnlyList<SourceUnit> sourceUnits,
+        string? fromQuote, string? toQuote) {
+        var from = QuotedUnit(sourceUnits, fromQuote);
+        var to = QuotedUnit(sourceUnits, toQuote);
+        if (from is null || to is null || from == to && sourceUnits.Count(unit => unit.Unit == from) < 2) return null;
+        return (from, to, sourceUnits);
     }
 
     private static PaletteCard? ResolveDimensions(Unit from, Unit to, string? ingredient) {

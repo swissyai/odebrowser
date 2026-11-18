@@ -1095,6 +1095,10 @@
     "command-bar-fewer-early-answers": {
       "category": "fixed",
       "message": "While you type a date or a percentage question, the Command Bar no longer shows an answer for a month alone or a share with no whole, such as “20 is what percent”."
+    },
+    "command-bar-answer-functions-split": {
+      "category": "internal",
+      "message": "Split two Command Bar answer functions to stay within the complexity limit; behavior is unchanged."
     }
   }
 }
