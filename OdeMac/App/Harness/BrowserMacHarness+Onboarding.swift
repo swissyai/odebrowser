@@ -22,7 +22,9 @@
         }
 
         /// Presses the held page's Continue or Back, which go where the core
-        /// says from the page shown.
+        /// says from the page shown, or the import page's Continue without
+        /// importing (`skipImport`), which starts a manual setup and reads no
+        /// browser.
         func pressSetupControl(_ arguments: [String: Any]) throws -> [String: Any] {
             let flow = try held()
             let name = arguments["control"] as? String ?? ""
@@ -30,6 +32,9 @@
             switch name {
             case "continue": target = flow.state?.nextStep
             case "back": target = flow.state?.backStep
+            case "skipImport":
+                flow.beginManualSetup()
+                return ["step": flow.step.name]
             default: throw Failure(description: "No setup control is named \(name)")
             }
             guard let target else { throw Failure(description: "\(name) leads nowhere from \(flow.step.name)") }

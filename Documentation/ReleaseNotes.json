@@ -1107,6 +1107,10 @@
     "setup-tab-placement-buttons-in-view": {
       "category": "fixed",
       "message": "The tab placement page keeps its buttons in view in a small setup window."
+    },
+    "harness-setup-skip-import": {
+      "category": "internal",
+      "message": "The test harness can continue held setup without importing."
     }
   }
 }
