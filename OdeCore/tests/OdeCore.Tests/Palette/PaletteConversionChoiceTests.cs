@@ -50,13 +50,14 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal((subtitle, value), (row.Card!.Subtitle, row.Card.Value));
     }
 
-    /// A last unit word that another compatible unit's name starts with never
-    /// answers for one of them alone: the list offers each, an exact symbol at
-    /// a request's end or a whole name leads it, and a single letter after an
-    /// article comes last. A name no other unit extends still answers alone.
+    /// A last unit word in a question that another compatible unit's name
+    /// starts with never answers for one of them alone: the list offers each,
+    /// a whole name leads it, and a single letter after an article comes last.
+    /// Letters at a request's end that name no unit whole list the units they
+    /// start. A name no other unit extends still answers alone.
     [Theory]
     [InlineData("how many pounds in a ton", "2000 pounds", "2205 pounds")]
-    [InlineData("10ft in m", "3.048 meters", "0.001894 miles")]
+    [InlineData("10ft in mil", "3048 millimeters", "0.001894 miles")]
     [InlineData("how many ounces in a t", "32000 ounces (weight)", "0.5 US fluid ounces")]
     [InlineData("1 cup in t", "48 US teaspoons", "16 US tablespoons")]
     [InlineData("how many inches in a m", "0.03937 inches", "39.37 inches")]
@@ -72,6 +73,24 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(first, rows[0].Card!.Title);
         Assert.Contains(rows, row => row.Card!.Title == also);
         Assert.All(rows, row => Assert.Equal(PaletteCardKind.Conversion, row.Card!.Kind));
+    }
+
+    /// A request that ends in a whole unit name, a symbol included, is
+    /// complete: it answers in that unit alone, though longer names start
+    /// with it, so Tab copies the answer.
+    [Theory]
+    [InlineData("7 km to m", "7000 meters", "7 kilometers =")]
+    [InlineData("10ft in m", "3.048 meters", "10 feet =")]
+    [InlineData("5 km in mi", "3.107 miles", "5 kilometers =")]
+    [InlineData("2 lb in g", "907.2 grams", "2 pounds =")]
+    [InlineData("10 lb in ton", "0.005 US tons", "10 pounds =")]
+    public void ARequestEndingInAWholeUnitNameAnswersInThatUnitAlone(string text, string title, string subtitle) {
+        var (session, space) = PaletteSession([]);
+        using var device = new TestDevice(session);
+        var answer = device.Query(Asking(device.Open(space), text));
+        var row = Assert.Single(answer.Groups.Single(group => group.Section == PaletteSection.Card).Rows);
+
+        Assert.Equal((title, subtitle), (row.Card!.Title, row.Card.Subtitle));
     }
 
     [Fact]

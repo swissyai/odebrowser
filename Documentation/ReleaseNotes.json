@@ -1303,6 +1303,10 @@
     "command-bar-help-leads-on-browser-questions": {
       "category": "fixed",
       "message": "An everyday search such as “coffee near me” or “tear off” no longer opens an Ode Help answer on Return; a help answer leads only when most of the words typed are its own."
+    },
+    "command-bar-complete-unit-requests": {
+      "category": "improved",
+      "message": "A Command Bar conversion that ends in a unit, such as “7 km to m”, answers in that unit alone, so Tab copies the answer; letters that do not yet name a unit, such as “5 km in mil”, still list the units they start."
     }
   }
 }

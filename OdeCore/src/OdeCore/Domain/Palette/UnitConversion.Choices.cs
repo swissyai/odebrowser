@@ -16,15 +16,17 @@ internal sealed partial class UnitConversion {
     /// The units the last unit word may still be, from the same catalog and
     /// amount grammar as complete conversions: after "how many oz in a", the
     /// curated units; after a prefix, as "how many oz in a ta" or "5 km in
-    /// mi", every compatible unit a name of which it starts. An exact name
-    /// answers alone, with no choices, only when no other compatible unit's
-    /// name starts with it, so "how many oz in a t" offers the teaspoon, the
+    /// mil", every compatible unit a name of which it starts. A request that
+    /// ends in a whole name of a compatible unit, as "7 km to m", is complete
+    /// and answers in that unit alone, with no choices. In a question, an
+    /// exact name answers alone only when no other compatible unit's name
+    /// starts with it, so "how many oz in a t" offers the teaspoon, the
     /// tablespoon and both tons rather than answering for the tonne. An exact
     /// name of another kind reads as a prefix. The catalog's order is curated,
-    /// not inferred from usage: a symbol at a request's end, as "10 ft in m",
-    /// and a whole name of two letters or more, as "ton", lead their list,
-    /// while a single letter after an article is a word still being typed and
-    /// comes last. Each unit reads in `system` as complete conversions do.
+    /// not inferred from usage: in a question, a whole name of two letters or
+    /// more, as "ton", leads its list, while a single letter after an article
+    /// is a word still being typed and comes last. Each unit reads in `system`
+    /// as complete conversions do.
     public static IReadOnlyList<UnitConversion> Choices(string typed, MeasurementSystem? system = null) {
         ArgumentNullException.ThrowIfNull(typed);
         string text = typed.Trim().ToLowerInvariant();
@@ -44,10 +46,12 @@ internal sealed partial class UnitConversion {
             : null);
     }
 
-    /// The units "5 km in mi" may be converting to.
+    /// The units "5 km in mil" may be converting to; none for "7 km to m",
+    /// which names one whole.
     private static IReadOnlyList<UnitConversion>? RequestChoices(string text, MeasurementSystem system) {
         if (RequestPrefix().Match(text) is not { Success: true } request || ReadAmount(request) is not { } given
             || Find(request.Groups["from"].Value) is not { } from || request.Groups["to"].Value.Trim() is not { Length: > 0 } target) return null;
+        if (Find(target) is { } named && Paired(from, named) is not null) return [];
         bool namedFrom = Generic(from, request.Groups["from"].Value);
         return Completions(target, from, leads: true, (unit, generic) => Paired(from, unit) is { } pair
             ? new UnitConversion(given, ReadIn(pair.A, namedFrom || pair.A != from, system), ReadIn(pair.B, generic || pair.B != unit, system))
