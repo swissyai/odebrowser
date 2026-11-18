@@ -17,14 +17,18 @@ internal sealed record AnswerEntry(AnswerCard Card, string Title, IReadOnlyList<
 
 /// The written answers Ode ships, read once from the answers file the core
 /// embeds: every live card with the words that find it, the groups of words
-/// ranking treats as one, the cards offered before anything is asked, and the
-/// index that ranks them. A card the file marks pending, waiting for its
+/// ranking treats as one, the cards offered before anything is asked, the
+/// browser words that let an answer lead, and the index that ranks them. A card the file marks pending, waiting for its
 /// feature, is left out. An answer that names a command Ode does not have,
 /// or a kind or field the file does not define, fails the read.
 internal sealed class AnswerCatalog {
     #region Static Variables
 
     private const string ResourceName = "OdeCore.Answers.json";
+
+    /// The browser words `Scripts/generate-answer-vocabulary.py` derives
+    /// from the answers file.
+    private const string VocabularyName = "OdeCore.AnswerVocabulary.json";
 
     /// The words a key symbol is spoken as, so "cmd shift t" finds ⇧⌘T.
     private static readonly Dictionary<char, string> KeyNames = new() {
@@ -42,9 +46,9 @@ internal sealed class AnswerCatalog {
     };
 
     private static readonly Lazy<AnswerCatalog> shipped = new(() => {
-        using var stream = typeof(AnswerCatalog).Assembly.GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException($"The core does not embed {ResourceName}.");
-        return Read(stream);
+        using var stream = Resource(ResourceName);
+        using var vocabulary = Resource(VocabularyName);
+        return Read(stream, vocabulary);
     });
 
     /// The answers Ode ships.
@@ -62,6 +66,11 @@ internal sealed class AnswerCatalog {
     /// The cards offered before anything is asked, in order.
     public IReadOnlyList<AnswerCard> Suggested { get; }
 
+    /// The stems of the browser words: words the answers are about that are
+    /// rare in ordinary English, as "sidebar" and "favicon", so text that
+    /// holds one is plainly about the browser.
+    public IReadOnlySet<string> BrowserWords { get; }
+
     public AnswerIndex Index { get; }
 
     #endregion
@@ -69,10 +78,11 @@ internal sealed class AnswerCatalog {
     #region Constructors
 
     private AnswerCatalog(IReadOnlyList<AnswerEntry> entries, IReadOnlyDictionary<string, IReadOnlyList<string>> synonyms,
-        IReadOnlyList<AnswerCard> suggested) {
+        IReadOnlyList<AnswerCard> suggested, IReadOnlySet<string> browserWords) {
         Entries = entries;
         Synonyms = synonyms;
         Suggested = suggested;
+        BrowserWords = browserWords;
         Index = new AnswerIndex(this);
     }
 
@@ -80,8 +90,9 @@ internal sealed class AnswerCatalog {
 
     #region Actions - Reading
 
-    /// The live answers in an answers file.
-    public static AnswerCatalog Read(Stream stream) {
+    /// The live answers in an answers file, with the browser words a
+    /// vocabulary file names, or none.
+    public static AnswerCatalog Read(Stream stream, Stream? vocabulary = null) {
         ArgumentNullException.ThrowIfNull(stream);
         using var document = JsonDocument.Parse(stream);
         var root = document.RootElement;
@@ -106,8 +117,20 @@ internal sealed class AnswerCatalog {
         var byId = entries.ToDictionary(entry => entry.Card.Id, entry => entry.Card, StringComparer.Ordinal);
         List<AnswerCard> suggested = [.. Strings(root, "suggested").Select(id => byId.TryGetValue(id, out var card)
             ? card : throw new InvalidDataException($"The suggested answer {id} is not a live answer."))];
-        return new(entries, synonyms, suggested);
+        return new(entries, synonyms, suggested, vocabulary is null ? new HashSet<string>() : BrowserWordsIn(vocabulary));
     }
+
+    /// The stems of the words a vocabulary file lists.
+    private static HashSet<string> BrowserWordsIn(Stream vocabulary) {
+        using var document = JsonDocument.Parse(vocabulary);
+        if (document.RootElement.GetProperty("schemaVersion").GetInt32() != 1)
+            throw new InvalidDataException("This vocabulary file is not schema version 1.");
+        return new(Strings(document.RootElement, "words").SelectMany(word => AnswerText.Of(word).Words), StringComparer.Ordinal);
+    }
+
+    private static Stream Resource(string name) =>
+        typeof(AnswerCatalog).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"The core does not embed {name}.");
 
     private static AnswerEntry Entry(JsonElement card, string guides) {
         string id = Text(card.GetProperty("id"));

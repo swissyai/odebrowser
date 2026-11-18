@@ -1315,6 +1315,10 @@
     "command-bar-us-measures-lead-mixed-readings": {
       "category": "improved",
       "message": "On a Mac set to UK or metric measurements, a Command Bar conversion that would set two standards against each other, such as tablespoons in a US stick of butter or ounces in a cup, leads with the US reading and shows the setting's reading next."
+    },
+    "answer-browser-vocabulary": {
+      "category": "internal",
+      "message": "Help answers carry a generated list of browser words, words the answers are about that are rare in ordinary English, which a later change reads to decide when an answer leads."
     }
   }
 }

@@ -11,5 +11,6 @@
   <ItemGroup>
     <!-- The written answers the palette shows for how-to questions. -->
     <EmbeddedResource Include="Domain/Answers/answers.json" LogicalName="OdeCore.Answers.json" />
+    <EmbeddedResource Include="Domain/Answers/vocabulary.json" LogicalName="OdeCore.AnswerVocabulary.json" />
   </ItemGroup>
 </Project>

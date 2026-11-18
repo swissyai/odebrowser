@@ -108,6 +108,19 @@ public sealed class AnswerTests(ITestOutputHelper output) {
     public void AnEverydaySearchLeadsWithNoAnswer(string text) =>
         Assert.Null(AnswerCatalog.Shipped.Index.Lead(text));
 
+    /// Every browser word is a word some live answer is about, as its title,
+    /// a name or a question holds it; regenerate the vocabulary with
+    /// `Scripts/generate-answer-vocabulary.py` when the answers change.
+    [Fact]
+    public void EveryBrowserWordIsOneALiveAnswerIsAbout() {
+        var catalog = AnswerCatalog.Shipped;
+        var about = catalog.Entries.SelectMany(entry => entry.Aliases.Concat(entry.Questions).Append(entry.Title))
+            .SelectMany(text => AnswerText.Of(text).Words).ToHashSet(StringComparer.Ordinal);
+
+        Assert.NotEmpty(catalog.BrowserWords);
+        Assert.All(catalog.BrowserWords, word => Assert.Contains(word, about));
+    }
+
     /// Golden questions whose card is live, in file order.
     private static IReadOnlyList<(string Text, string Expected)> GoldenQuestions() {
         using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Palette", "Fixtures", "AnswerQuestions.json"));
