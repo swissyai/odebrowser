@@ -1087,6 +1087,10 @@
     "first-run-tour-archive-reason": {
       "category": "improved",
       "message": "The tour’s saving step says how long open tabs stay before they move to Archive."
+    },
+    "harness-keychain-sign-ins": {
+      "category": "internal",
+      "message": "The test harness can draw the Keychain page with Arc sign-ins selected."
     }
   }
 }

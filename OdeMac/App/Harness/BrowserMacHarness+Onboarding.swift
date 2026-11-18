@@ -56,6 +56,7 @@
                     BrowserOnboardingKeychainPage(
                         browserTitle: arguments["browser"] as? String ?? "Arc",
                         bringsPasswords: arguments["passwords"] as? Bool ?? true,
+                        unlocksSignIns: arguments["signIns"] as? Bool ?? false,
                         wasRefused: arguments["refused"] as? Bool ?? false, isImporting: false,
                         back: {}, continueImport: {}, importWithoutSecrets: {})
                 }
