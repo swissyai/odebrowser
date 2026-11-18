@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The filter lists the person subscribes to by address, each with its own
-/// switch, which update on their own like the catalog's, and the field that
-/// adds another.
+/// switch, which update on their own like the catalog's while blocking is on,
+/// and the field that adds another.
 struct BrowserCustomFilterListsSettingsSection: View {
     let core: OdeCore
 
@@ -36,7 +36,7 @@ struct BrowserCustomFilterListsSettingsSection: View {
         } header: {
             Text("Your Lists")
         } footer: {
-            Text("Lists update automatically.")
+            Text("Lists update automatically while blocking is on.")
         }
     }
 

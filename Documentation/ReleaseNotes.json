@@ -1399,6 +1399,10 @@
     "command-bar-download-shows-downloads": {
       "category": "fixed",
       "message": "Typing “download” in the Command Bar offers Show Downloads under the search instead of instructions for installing Ode."
+    },
+    "ad-blocking-lists-update-while-on": {
+      "category": "fixed",
+      "message": "Ad Blocking settings no longer say your lists update automatically while blocking is off."
     }
   }
 }
