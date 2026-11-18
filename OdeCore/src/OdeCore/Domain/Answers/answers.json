@@ -6251,7 +6251,7 @@
         "Open the Command Bar and type continue watching, continue listening, or continue and the show's name.",
         "Press Return to switch to its tab, or to open the page again if you closed it."
       ],
-      "note": "Ode remembers what a page played for 30 seconds or more, with your history on this Mac. To stop it and remove what was kept, turn off Remember what was playing in a Space's Privacy settings.",
+      "note": "Ode remembers what you play for 30 seconds or more, with your history on this Mac. To stop it and remove what was kept, turn off Remember what was playing in Settings > Privacy.",
       "help": "/history-archive-and-downloads/#continue-watching",
       "related": [
         "show-history",

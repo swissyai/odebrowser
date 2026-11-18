@@ -1447,6 +1447,10 @@
     "remember-what-was-playing-in-privacy": {
       "category": "improved",
       "message": "Remember what was playing is now in Settings > Privacy, under the system permissions."
+    },
+    "help-remember-what-was-playing-in-privacy": {
+      "category": "improved",
+      "message": "Help says Remember what was playing is in Settings > Privacy and which video and audio Ode remembers."
     }
   }
 }

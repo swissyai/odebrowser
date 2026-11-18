@@ -7,7 +7,7 @@ keywords: [history, Archive, archived tabs, closed tabs, clear history, search h
 
 # History and Archive
 
-History lists the pages you visited and, for a page that played video or sound, what played and where you stopped. Archive holds the tabs you closed or that archived themselves. Both belong to one Space. The Spaces of a [Sub-Space](../sub-spaces/) group share one history.
+History lists the pages you visited and, for a page whose video or audio Ode remembers, where you stopped. Archive holds the tabs you closed or that archived themselves. Both belong to one Space. The Spaces of a [Sub-Space](../sub-spaces/) group share one history.
 
 ## History
 
@@ -54,9 +54,9 @@ This clears the current Space only. Other Spaces keep their history.
 1. Open the Command Bar and type continue watching, continue listening, or continue and the show's name.
 2. Press Return to switch to its tab, or to open the page again if you closed it.
 
-Ode remembers what a page played for 30 seconds or more, with your history on this Mac. To stop it and remove what was kept, turn off Remember what was playing in a Space's Privacy settings.
+Ode remembers what you play for 30 seconds or more, with your history on this Mac. To stop it and remove what was kept, turn off Remember what was playing in Settings > Privacy.
 
-Ode keeps the address, the names the site gives what played, how long it runs and where you stopped. Picking up there is up to the site: Ode never seeks or starts playback itself. Private windows remember nothing, and removing a page, a site or a time range from History removes what it played too. The switch applies to every Space.
+Only video or audio a minute or longer counts, and only while it plays with sound or after you started it on the page, so a muted preview that plays by itself is never remembered. Ode keeps the address, the names the site gives what played, how long it runs and where you stopped. Picking up there is up to the site: Ode never seeks or starts playback itself. Private windows and Blank Windows remember nothing, and removing a page, a site or a time range from History removes what it played too.
 
 ## Archive
 
