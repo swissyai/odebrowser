@@ -15,7 +15,7 @@ struct BrowserOnboardingWelcomePage: View {
     var body: some View {
         ScrollView {
             column
-                .frame(maxWidth: 520)
+                .frame(maxWidth: 640)
                 .padding(.horizontal, BrowserOnboardingStageMetrics.inset)
                 .padding(.top, BrowserOnboardingStageMetrics.headlineTop)
                 .padding(.bottom, BrowserOnboardingStageMetrics.inset)

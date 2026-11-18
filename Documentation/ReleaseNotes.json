@@ -1095,6 +1095,10 @@
     "setup-fits-minimum-window": {
       "category": "fixed",
       "message": "Setup pages keep their buttons in view at the setup window’s smallest size."
+    },
+    "setup-lines-wrap": {
+      "category": "fixed",
+      "message": "The welcome line reads on one line, and the Arc keys line after an import wraps instead of being cut off."
     }
   }
 }
