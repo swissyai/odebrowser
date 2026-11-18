@@ -1135,6 +1135,10 @@
     "welcome-cast-larger": {
       "category": "improved",
       "message": "The welcome page shows its figures larger, in the middle of the space below the button."
+    },
+    "cast-line-in-dark": {
+      "category": "improved",
+      "message": "The welcome and tour figures keep their white line drawings in dark appearance."
     }
   }
 }
