@@ -45,9 +45,14 @@ public sealed partial class Palette {
             Searching(query.Text, context.Search.Search(query.Text))];
     }
 
+    /// The search for `text` with the engine this window's typing searches
+    /// with, marked as the default's when that is the person's own default,
+    /// not a Space's other choice or a private window's engine.
     private PaletteRow Searching(string text, string address) =>
         Searching(PaletteRowKind.Search, context.Search.Kind.RowTitle(context.Search.Title), text, address, context.Search,
-            TopResult.Address(context.Search, context.Catalog, text));
+            TopResult.Address(context.Search, context.Catalog, text)) with {
+            SearchesDefault = context.Search.Name == context.Catalog.Default.Name,
+        };
 
     /// The address the Space knows for the same place as `url`: an open or
     /// kept tab's, else history's; null when it knows none. Only an address

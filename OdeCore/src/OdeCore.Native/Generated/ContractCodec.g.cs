@@ -14,7 +14,7 @@ namespace OdeCore.Native;
 public static class ContractCodec {
     /// <summary>SHA-256 of the canonical contract schema.</summary>
     public static ReadOnlySpan<byte> Fingerprint => [
-        0x22, 0x72, 0x43, 0xb4, 0x6d, 0xb7, 0x97, 0xa9, 0x68, 0xb6, 0x51, 0x48, 0x5e, 0xd1, 0xb1, 0x30, 0x98, 0x47, 0x7a, 0x21, 0x08, 0x77, 0x4e, 0x97, 0xe6, 0x73, 0x31, 0x30, 0x51, 0x7e, 0x16, 0x08
+        0x5e, 0x9b, 0x3d, 0x31, 0xbf, 0xbc, 0x84, 0xfe, 0xd7, 0x56, 0x31, 0x70, 0x80, 0xde, 0x8b, 0x2d, 0xc0, 0x71, 0x9f, 0x8e, 0x03, 0x31, 0x77, 0x3a, 0x21, 0xf2, 0x24, 0x0b, 0xa7, 0xa8, 0x95, 0x7a
     ];
 
     /// <summary>SHA-256 of the engine contract alone, which an engine binding registers with.</summary>
@@ -15370,6 +15370,7 @@ public static class ContractCodec {
             reader.ReadPresence() ? (string?)reader.ReadString() : null,
             reader.ReadPresence() ? (PaletteCard?)ReadPaletteCard(reader) : null,
             reader.ReadPresence() ? (PaletteEmphasis?)ReadPaletteEmphasis(reader) : null,
+            reader.ReadBool(),
             reader.ReadBool());
     }
 
@@ -15453,6 +15454,7 @@ public static class ContractCodec {
             writer.WritePresence(false);
         }
         writer.WriteBool(value.ContinuesMedia);
+        writer.WriteBool(value.SearchesDefault);
     }
 
     public static PaletteRow ReadPaletteRowSeed(WireReader reader) {
@@ -15474,6 +15476,7 @@ public static class ContractCodec {
             reader.ReadPresence() ? (string?)reader.ReadString() : null,
             reader.ReadPresence() ? (PaletteCard?)ReadPaletteCard(reader) : null,
             reader.ReadPresence() ? (PaletteEmphasis?)ReadPaletteEmphasis(reader) : null,
+            reader.ReadBool(),
             reader.ReadBool());
     }
 
@@ -15557,6 +15560,7 @@ public static class ContractCodec {
             writer.WritePresence(false);
         }
         writer.WriteBool(value.ContinuesMedia);
+        writer.WriteBool(value.SearchesDefault);
     }
 
     public static PaletteSettingsPage ReadPaletteSettingsPage(WireReader reader) {

@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// What stands for a row at its start, straight on the panel: the tab's or
-/// site's icon, the Space's tile, a muted magnifying glass for a search
-/// suggestion, the search provider's logo, or the row's symbol.
+/// site's icon, the Space's tile, a magnifying glass for the search with the
+/// person's default engine and a muted one for a search suggestion, another
+/// search provider's logo, or the row's symbol.
 struct BrowserCommandPaletteRowIcon: View {
     let model: BrowserCommandPaletteModel
     let row: PaletteRow
@@ -26,6 +27,11 @@ struct BrowserCommandPaletteRowIcon: View {
             } else if row.kind == .space, let space = row.subjectID.flatMap(model.browser.spaceModel) {
                 BrowserSpaceIcon(
                     space: space, form: .tile, size: BrowserCommandPaletteMetrics.rowIconContainerSize)
+            } else if row.searchesDefault {
+                // The search plain typing runs needs no engine's logo.
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: BrowserCommandPaletteMetrics.rowSymbolPointSize, weight: .semibold))
+                    .foregroundStyle(.paletteDetail)
             } else if row.kind == .searchSuggestion {
                 // A suggestion is one more search with the engine the first
                 // row already shows, so it wears a quiet glass, not the logo.

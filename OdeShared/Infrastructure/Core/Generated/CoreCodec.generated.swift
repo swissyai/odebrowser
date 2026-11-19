@@ -7,7 +7,7 @@ import Foundation
 enum CoreCodec {
     /// SHA-256 of the canonical contract schema. The core refuses any other.
     static let fingerprint: [UInt8] = [
-        0x22, 0x72, 0x43, 0xb4, 0x6d, 0xb7, 0x97, 0xa9, 0x68, 0xb6, 0x51, 0x48, 0x5e, 0xd1, 0xb1, 0x30, 0x98, 0x47, 0x7a, 0x21, 0x08, 0x77, 0x4e, 0x97, 0xe6, 0x73, 0x31, 0x30, 0x51, 0x7e, 0x16, 0x08
+        0x5e, 0x9b, 0x3d, 0x31, 0xbf, 0xbc, 0x84, 0xfe, 0xd7, 0x56, 0x31, 0x70, 0x80, 0xde, 0x8b, 0x2d, 0xc0, 0x71, 0x9f, 0x8e, 0x03, 0x31, 0x77, 0x3a, 0x21, 0xf2, 0x24, 0x0b, 0xa7, 0xa8, 0x95, 0x7a
     ]
     /// SHA-256 of the engine contract alone, which an engine binding registers with.
     static let engineFingerprint: [UInt8] = [
@@ -18473,7 +18473,8 @@ extension PaletteRow {
             emphasis = nil
         }
         let continuesMedia = try reader.readBool()
-        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia)
+        let searchesDefault = try reader.readBool()
+        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia, searchesDefault: searchesDefault)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -18554,6 +18555,7 @@ extension PaletteRow {
             writer.writePresence(false)
         }
         writer.writeBool(continuesMedia)
+        writer.writeBool(searchesDefault)
     }
 }
 
@@ -18648,7 +18650,8 @@ extension PaletteRow.Seed {
             emphasis = nil
         }
         let continuesMedia = try reader.readBool()
-        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia)
+        let searchesDefault = try reader.readBool()
+        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia, searchesDefault: searchesDefault)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -18729,6 +18732,7 @@ extension PaletteRow.Seed {
             writer.writePresence(false)
         }
         writer.writeBool(continuesMedia)
+        writer.writeBool(searchesDefault)
     }
 }
 

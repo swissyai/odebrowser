@@ -5327,6 +5327,7 @@ struct PaletteRow: Equatable, Sendable {
     let card: PaletteCard?
     let emphasis: PaletteEmphasis?
     let continuesMedia: Bool
+    let searchesDefault: Bool
 
     /// The fields of a `PaletteRow` alone, as a platform builds one to send. The
     /// core resolves the rest when it reads it.
@@ -5348,6 +5349,7 @@ struct PaletteRow: Equatable, Sendable {
         var card: PaletteCard?
         var emphasis: PaletteEmphasis?
         var continuesMedia: Bool
+        var searchesDefault: Bool
     }
 
     /// The record's fields alone, as a platform sends it back.
@@ -5369,7 +5371,8 @@ struct PaletteRow: Equatable, Sendable {
             topResult: topResult,
             card: card,
             emphasis: emphasis,
-            continuesMedia: continuesMedia
+            continuesMedia: continuesMedia,
+            searchesDefault: searchesDefault
         )
     }
 }

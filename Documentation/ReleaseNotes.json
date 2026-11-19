@@ -1495,6 +1495,10 @@
     "harness-command-names-apart": {
       "category": "internal",
       "message": "Two test harness commands have names of their own, apart from the app's."
+    },
+    "command-bar-clean-search-row": {
+      "category": "improved",
+      "message": "The Command Bar's search with your default engine shows just what you typed; searches with another engine still name it."
     }
   }
 }

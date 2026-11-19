@@ -7,7 +7,8 @@ import SwiftUI
 /// it there. A suggestion's title sets what it adds to the typed text in bold,
 /// and a tab's or page's title the parts that match it. The title keeps its
 /// room and the rest truncates first, except `keptDetail`, which stays whole
-/// while the title shortens.
+/// while the title shortens. The search with the person's default engine
+/// shows what was typed and nothing else; VoiceOver still names the engine.
 struct BrowserCommandPaletteRowLabel: View {
     let model: BrowserCommandPaletteModel
     let row: PaletteRow
@@ -17,7 +18,12 @@ struct BrowserCommandPaletteRowLabel: View {
 
     var body: some View {
         let reason = showsDetail && model.preferences.showsReasons ? row.reason : nil
-        if let keptDetail {
+        if row.searchesDefault {
+            Text(verbatim: Self.shownTitle(for: row))
+                .font(BrowserCommandPaletteMetrics.rowTitleFont)
+                .lineLimit(1)
+                .accessibilityLabel(Text(verbatim: "\(row.title), \(row.subtitle)"))
+        } else if let keptDetail {
             HStack(spacing: OdeSpacing.extraSmall) {
                 title.layoutPriority(-1)
                 details(keptDetail, reason: reason).fixedSize(horizontal: true, vertical: false)
@@ -53,6 +59,12 @@ struct BrowserCommandPaletteRowLabel: View {
         }
         .font(BrowserCommandPaletteMetrics.rowDetailFont)
         .foregroundStyle(.paletteDetail)
+    }
+
+    /// What a row shows as its title: what was typed, for the search with the
+    /// person's default engine, else its title.
+    static func shownTitle(for row: PaletteRow) -> String {
+        row.searchesDefault ? row.subtitle : row.title
     }
 
     /// What a row going back to what played keeps when its whole detail does

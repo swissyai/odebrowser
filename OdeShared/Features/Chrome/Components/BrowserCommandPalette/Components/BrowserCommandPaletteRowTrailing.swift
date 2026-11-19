@@ -5,7 +5,9 @@ import SwiftUI
 /// else its command's shortcut, its kind in the blended layout, or what
 /// activating it does, such as "Switch to Tab". The selected row, and a row
 /// that says what it does, end with a keycap: Return's glyph for where Return
-/// opens the selected row, an arrow on the others.
+/// opens the selected row, an arrow on the others. The search with the
+/// person's default engine says nothing at its end, only Return's keycap
+/// while selected.
 struct BrowserCommandPaletteRowTrailing: View {
     let model: BrowserCommandPaletteModel
     let row: PaletteRow
@@ -28,13 +30,15 @@ struct BrowserCommandPaletteRowTrailing: View {
             // A held-key opening is a distinct outcome, not redundant row copy.
             // What the row does keeps its words whole; a narrow row shortens
             // its title instead.
-            if !usesCompactTouchLayout || (isSelected && model.selectedOpening.title != nil) {
+            if (!usesCompactTouchLayout && !row.searchesDefault) || (isSelected && model.selectedOpening.title != nil) {
                 trailingText.fixedSize(horizontal: true, vertical: false)
             }
 
             // A suggestion says what it does only while selected, so the
             // list of them reads as plain words.
-            if isSelected ? showsKeyboardHints : row.kind.action != nil && row.kind != .searchSuggestion {
+            if isSelected
+                ? showsKeyboardHints : row.kind.action != nil && row.kind != .searchSuggestion && !row.searchesDefault
+            {
                 BrowserCommandPaletteKeycap {
                     Image(systemName: isSelected ? model.selectedOpening.symbol : "arrow.right")
                         .contentTransition(.symbolEffect(.replace))

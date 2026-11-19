@@ -77,6 +77,25 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
         XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: search), "you", "A search names what it searches.")
     }
 
+    func testTheSearchWithTheDefaultEngineShowsOnlyWhatWasTyped() throws {
+        let browser = BrowserStore(seed: .preview)
+        BrowserSearchCatalog.restore(into: browser.core, locale: Locale(identifier: "en_US"))
+        let google = try XCTUnwrap(BrowserSearchCatalog(core: browser.core).providers.first { $0.builtIn == .google })
+        let plain = row(
+            .search, title: "Search Google", subtitle: "rain boots",
+            address: "https://www.google.com/search?q=rain+boots",
+            provider: google, searchesDefault: true)
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.shownTitle(for: plain), "rain boots")
+
+        // A search anywhere else keeps the engine's name.
+        let named = row(
+            .search, title: "Search Google", subtitle: "rain boots",
+            address: "https://www.google.com/search?q=rain+boots",
+            provider: google)
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.shownTitle(for: named), "Search Google")
+        XCTAssertEqual(BrowserCommandPaletteRowLabel.detail(for: named), "rain boots")
+    }
+
     func testARowThatGoesBackToWhatPlayedSaysHowFarInItStandsAfterItsTitle() {
         let played = row(
             .history, title: "Continue Lupin", subtitle: "netflix.com · 23 of 48 min",
@@ -138,12 +157,14 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
 
     private func row(
         _ kind: PaletteRowKind, title: String, subtitle: String, address: String? = nil, tabID: UUID? = nil,
-        provider: SearchProvider? = nil, emphasis: PaletteEmphasis? = nil, continuesMedia: Bool = false
+        provider: SearchProvider? = nil, emphasis: PaletteEmphasis? = nil, continuesMedia: Bool = false,
+        searchesDefault: Bool = false
     ) -> PaletteRow {
         PaletteRow(
             kind: kind, title: title, subtitle: subtitle, symbol: kind.symbol, subjectID: nil, tabID: tabID,
             address: address, command: nil, provider: provider, settingsPage: nil, scope: nil, reason: nil, answer: nil,
-            topResult: nil, card: nil, emphasis: emphasis, continuesMedia: continuesMedia)
+            topResult: nil, card: nil, emphasis: emphasis, continuesMedia: continuesMedia,
+            searchesDefault: searchesDefault)
     }
 
     /// The UTF-16 offset and length of each run of `row`'s title the row
