@@ -20116,6 +20116,7 @@ struct ShortcutCommand: Hashable, Sendable {
         case showTabsOnLeft
         case showTabsOnRight
         case showTabsOnTop
+        case hideSiteParts
     }
 
     let tag: Int
@@ -22496,6 +22497,25 @@ struct ShortcutCommand: Hashable, Sendable {
         isReservedFromPages: false,
         defaultPreference: ShortcutPreference.preferWebsite
     )
+    static let hideSiteParts = ShortcutCommand(
+        tag: 85,
+        kind: .hideSiteParts,
+        name: "hideSiteParts",
+        section: ShortcutSection.page,
+        title: LocalizedStringResource("Hide Parts of This Site"),
+        searchTerms: LocalizedStringResource("zap hide elements remove banner distraction"),
+        menuTitle: nil,
+        symbol: "eraser",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
 
     static let all: [ShortcutCommand] = [
         newWindow,
@@ -22582,7 +22602,8 @@ struct ShortcutCommand: Hashable, Sendable {
         toggleSelectedTabSaved,
         showTabsOnLeft,
         showTabsOnRight,
-        showTabsOnTop
+        showTabsOnTop,
+        hideSiteParts
     ]
 
     static func named(_ name: String?) -> ShortcutCommand? {
@@ -22784,7 +22805,8 @@ struct ShortcutMenu: Hashable, Sendable {
                 ShortcutCommand.toggleContentBlocking,
                 ShortcutCommand.blockElement,
                 ShortcutCommand.showBlockedElements,
-                ShortcutCommand.boostSite
+                ShortcutCommand.boostSite,
+                ShortcutCommand.hideSiteParts
             ],
             [ShortcutCommand.findInPage, ShortcutCommand.findNext, ShortcutCommand.findPrevious],
             [ShortcutCommand.zoomIn, ShortcutCommand.zoomOut, ShortcutCommand.actualSize],

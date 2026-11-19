@@ -89,7 +89,8 @@ public sealed class ShortcutCommand {
         ShowBlockedElements,
         ShowTabsOnLeft,
         ShowTabsOnRight,
-        ShowTabsOnTop
+        ShowTabsOnTop,
+        HideSiteParts
     }
 
     #endregion
@@ -322,7 +323,11 @@ public sealed class ShortcutCommand {
     public static readonly ShortcutCommand BoostSite = new(Kinds.BoostSite, name: "boostSite", ShortcutSection.Page,
         title: "Style This Site", symbol: "paintbrush",
         searchTerms: "boost zap hide elements colors dark font css restyle customize",
-        availableWhen: ShowingWebPage);
+        availableWhen: ShowingWebPage, formerNames: ["Boost"]);
+    public static readonly ShortcutCommand HideSiteParts = new(Kinds.HideSiteParts, name: "hideSiteParts",
+        ShortcutSection.Page, title: "Hide Parts of This Site", symbol: "eraser",
+        searchTerms: "zap hide elements remove banner distraction", availableWhen: ShowingWebPage,
+        formerNames: ["Zap"]);
 
     // ⇧⌘S switches layouts, as it does in Dia; the menu and the Command Bar
     // name the layout it switches to.
@@ -389,7 +394,7 @@ public sealed class ShortcutCommand {
         MoveSplitCardLeft, MoveSplitCardRight, ToggleDeveloperToolbar, ToggleTranslationToolbar, OpenFile, FindNext,
         FindPrevious, BoostSite, ToggleTabLayout, ToggleSidebarSide, ToggleIconSidebar, ToggleFocus, CapturePage,
         MostRecentTabBackward, ClearSiteCookies, ClearSiteCache, ToggleSelectedTabSaved,
-        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop
+        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts
     ];
 
     public Kinds Kind { get; }
@@ -408,6 +413,11 @@ public sealed class ShortcutCommand {
     /// section.
     [Localized]
     public string? SearchTerms { get; }
+
+    /// Names the command had before, such as Boost for Style This Site, which
+    /// the Command Bar matches as it matches the title. They are former names
+    /// only, never more search words.
+    internal IReadOnlyList<string> FormerNames { get; }
 
     /// The menu bar's label when it differs from the title, such as one that
     /// ends in an ellipsis because the command asks for more.
@@ -478,7 +488,8 @@ public sealed class ShortcutCommand {
         IReadOnlyList<ShortcutDefault>? shortcuts = null, string? searchTerms = null, string? menuTitle = null,
         EngineCapability? requiredCapability = null, NumberedSelectionTarget? selects = null, int? number = null, int? paletteRest = null,
         bool offersInPalette = true, Func<WindowCommandFacts, bool>? availableWhen = null, bool reservedFromPages = false,
-        IReadOnlyList<ShortcutDefault>? also = null, ShortcutPreference? whenPageUsesKeys = null, bool leadsOnlyByName = false) {
+        IReadOnlyList<ShortcutDefault>? also = null, ShortcutPreference? whenPageUsesKeys = null, bool leadsOnlyByName = false,
+        IReadOnlyList<string>? formerNames = null) {
         Kind = kind;
         Name = name;
         Section = section;
@@ -495,6 +506,7 @@ public sealed class ShortcutCommand {
         OffersInPalette = offersInPalette;
         IsReservedFromPages = reservedFromPages;
         LeadsOnlyByName = leadsOnlyByName;
+        FormerNames = formerNames ?? [];
         DefaultPreference = reservedFromPages ? ShortcutPreference.PreferOde : whenPageUsesKeys ?? ShortcutPreference.PreferWebsite;
         this.availableWhen = availableWhen ?? (_ => true);
     }

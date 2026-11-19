@@ -189,6 +189,14 @@ struct BrowserMacCommand {
     static let boostSite = BrowserMacCommand(
         .boostSite, actsOnPage: true, isAvailable: { $0.commandPage?.boost.isAvailable == true },
         run: { $0.commandPage?.boost.beginEditing() })
+    /// Opens the site's style with Hide on, so the next click hides what it lands on.
+    static let hideSiteParts = BrowserMacCommand(
+        .hideSiteParts, actsOnPage: true, isAvailable: { $0.commandPage?.boost.isAvailable == true },
+        run: { actions in
+            guard let boost = actions.commandPage?.boost else { return }
+            boost.beginEditing()
+            boost.setHiding(true)
+        })
     /// ⌘1–⌘9 and ⌃1–⌃9: the stop or Space the core says the number leads to now.
     static let selectNumbered = BrowserMacCommand(
         .selectNumbered, isAvailable: { actions, command in actions.numberedSelections[command] != nil },
@@ -216,7 +224,7 @@ struct BrowserMacCommand {
         sharePage, exportPDF, saveWebArchive, printPage, capturePage, clearSiteCookies, clearSiteCache,
         toggleSidebar, showHistory, showArchive, showDownloads,
         showWebInspector,
-        toggleTranslationToolbar, toggleDeveloperToolbar, selectNumbered, boostSite, toggleTabLayout,
+        toggleTranslationToolbar, toggleDeveloperToolbar, selectNumbered, boostSite, hideSiteParts, toggleTabLayout,
         toggleSidebarSide, showTabsOnLeft, showTabsOnRight, showTabsOnTop, toggleIconSidebar, toggleFocus,
     ]
 

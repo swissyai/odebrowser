@@ -1523,6 +1523,10 @@
     "hide-eraser-symbol": {
       "category": "improved",
       "message": "Hide in the Style bar shows an eraser."
+    },
+    "former-names-boost-zap": {
+      "category": "improved",
+      "message": "Typing boost or zap in the Command Bar offers Style This Site or the new Hide Parts of This Site command."
     }
   }
 }

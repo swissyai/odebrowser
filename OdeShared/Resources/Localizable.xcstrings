@@ -7464,6 +7464,9 @@
     "Hide Others" : {
 
     },
+    "Hide Parts of This Site" : {
+
+    },
     "Hide Password" : {
       "localizations" : {
         "ar" : {
@@ -19966,6 +19969,9 @@
 
     },
     "Yours on every device" : {
+
+    },
+    "zap hide elements remove banner distraction" : {
 
     },
     "Zoom" : {

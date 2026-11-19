@@ -23,7 +23,7 @@ public sealed class ShortcutCatalogTests {
         "toggleTranslationToolbar", "openFile", "findNext", "findPrevious", "boostSite", "toggleTabLayout",
         "toggleSidebarSide", "toggleIconSidebar", "toggleFocus", "capturePage",
         "mostRecentTabBackward", "clearSiteCookies", "clearSiteCache", "toggleSelectedTabSaved",
-        "showTabsOnLeft", "showTabsOnRight", "showTabsOnTop"
+        "showTabsOnLeft", "showTabsOnRight", "showTabsOnTop", "hideSiteParts"
     ];
 
     private static readonly IReadOnlyList<ShortcutCommand> Offered = ShortcutCommand.All;

@@ -95,7 +95,7 @@ Tap Control-Tab to jump to the tab you used last. Hold it to see your recent tab
 
 ## No shortcut yet
 
-Duplicate Tab, Save or Unsave Current Tab, Move Sidebar to the Left or Right, Split With Next Tab, Remove Tab From Split, Show Archive, Show or Hide Reader, Toggle Content Blocking, Style This Site, Share Page, Export as PDF, Save Web Archive and Open File have no shortcut until you give them one.
+Duplicate Tab, Save or Unsave Current Tab, Move Sidebar to the Left or Right, Split With Next Tab, Remove Tab From Split, Show Archive, Show or Hide Reader, Toggle Content Blocking, Style This Site, Hide Parts of This Site, Share Page, Export as PDF, Save Web Archive and Open File have no shortcut until you give them one.
 
 ## Switching Spaces
 

@@ -3,8 +3,9 @@ using OdeCore.Contracts;
 namespace OdeCore.Domain;
 
 /// The commands the platform offers in the palette whose title or section
-/// holds what was typed, whose initials it is, or whose title it names in
-/// words around small ones, as "close this window" names Close Window, once
+/// holds what was typed, whose initials it is, whose title it names in words
+/// around small ones, as "close this window" names Close Window, or whose
+/// former name it holds, as "boost" holds Style This Site's, once
 /// two letters are typed or the person narrowed the palette to them, and the
 /// few it offers before anything is typed, in the order each command says.
 /// Letters scattered through a title match no command: "ode" never offers
@@ -27,7 +28,9 @@ internal sealed class CommandFinder : PaletteFinder {
         var asked = AnswerText.Of(query.Text);
         foreach (var command in question.Commands.Where(command => command.Command.OffersInPalette)) {
             int? score = query.IsEmpty ? 0 : query.Score(command.Title, command.SectionTitle) ?? query.Initials(command.Title)
-                ?? (asked.NamesInWords && asked.Leaves(command.Title) is not null ? NamedPoints : null);
+                ?? (asked.NamesInWords && asked.Leaves(command.Title) is not null ? NamedPoints : (int?)null)
+                ?? command.Command.FormerNames.Select(name => query.Score(name))
+                    .Where(points => points >= TextMatch.WordStart.Points).Max();
             if (score is not { } matched) continue;
             var row = Row(command);
             yield return Scored(context, source, row, context.Matched(query, row, matched), place: null, fallback: null);

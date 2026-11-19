@@ -115,16 +115,35 @@ public sealed partial class BrowserContractsTests {
         Assert.Throws<InvalidDataException>(() => Read("\"downloads list\""));
     }
 
-    /// Style This Site leads by its own name, and Arc's names for it, Boost
-    /// and Zap, find the written answer whose Return runs it.
+    /// A former name alone, as Arc's Boost and Zap, puts the command it
+    /// became right under the search, as "history" puts Show History there,
+    /// and a question in the old words still finds the written answer.
     [Theory]
-    [InlineData("boost", "boost-site", "Style a website")]
-    [InlineData("zap", "boost-zap", "Hide parts of a website")]
-    public void ArcsNamesForStylingASiteFindItsAnswer(string text, string answer, string title) {
-        var row = Assert.Single(OdeRows(text), row => row.Answer?.Id == answer);
+    [InlineData("boost", "boostSite", "Style This Site")]
+    [InlineData("Boost", "boostSite", "Style This Site")]
+    [InlineData("zap", "hideSiteParts", "Hide Parts of This Site")]
+    public void AFormerNamePutsTheCommandItBecameUnderTheSearch(string text, string command, string title) {
+        var rows = OdeRows(text);
 
-        Assert.Equal((title, ShortcutCommand.BoostSite), (row.Title, row.Answer!.Action?.Command));
+        Assert.Equal(PaletteRowKind.Search, rows[0].Kind);
+        Assert.Equal((PaletteRowKind.Command, command, title), (rows[1].Kind, rows[1].Command?.Name, rows[1].Title));
     }
+
+    [Theory]
+    [InlineData("how do i make a boost", "boost-site", "boostSite")]
+    [InlineData("undo zap", "boost-unhide", "boostSite")]
+    public void AQuestionInTheOldWordsFindsTheWrittenAnswer(string text, string answer, string command) {
+        var row = Assert.Single(OdeRows(text), row => row.Answer?.Id == answer);
+        Assert.Equal(command, row.Answer!.Action?.Command?.Name);
+    }
+
+    /// A former name matches from the start of a word, as a title does,
+    /// never from inside one.
+    [Theory]
+    [InlineData("oost")]
+    [InlineData("ost")]
+    public void AFormerNameMatchesOnlyFromTheStartOfAWord(string text) =>
+        Assert.DoesNotContain(OdeRows(text), row => row.Command == ShortcutCommand.BoostSite);
 
     [Fact]
     public void StyleThisSiteLeadsByItsName() {
