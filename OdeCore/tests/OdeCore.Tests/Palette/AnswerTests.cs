@@ -67,6 +67,7 @@ public sealed class AnswerTests(ITestOutputHelper output) {
     [InlineData("how do i split view", "split-view-create")]
     [InlineData("undo close tab", "reopen-closed-tab")]
     [InlineData("where are my boosts", "edit-boost")]
+    [InlineData("where are my styles", "edit-boost")]
     [InlineData("little arc", "quick-window")]
     [InlineData("tabs on top", "top-tabs")]
     [InlineData("tree style tabs", "tree-tabs")]

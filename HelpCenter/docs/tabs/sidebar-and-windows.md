@@ -103,7 +103,7 @@ Appearance settings apply to every Space on this Mac and don't sync.
 1. Choose Ode > Settings, then click Appearance.
 2. Under Window, set Appearance to System, Light or Dark.
 
-To darken a website itself, use a Boost.
+To darken a website itself, use Page > Style This Site.
 
 ### Choose the color of selected tabs and the address bar {#accent-color}
 

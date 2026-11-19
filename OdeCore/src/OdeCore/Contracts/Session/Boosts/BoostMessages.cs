@@ -11,7 +11,7 @@ public sealed record BoostLimitReached(int Limit) : Rejection {
 
     /// What the person is told.
     [Localized(Argument = nameof(Limit))]
-    public string Message => "A Space keeps up to %lld Boosts.";
+    public string Message => "A Space keeps up to %lld styles.";
 
     #endregion
 }

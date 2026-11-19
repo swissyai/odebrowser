@@ -3613,7 +3613,7 @@
       "action": {
         "settings": "lookAndFeel"
       },
-      "note": "To darken a website itself, use a Boost.",
+      "note": "To darken a website itself, use Page > Style This Site.",
       "help": "/sidebar-and-windows/#light-dark-appearance",
       "related": [
         "boost-colors",
@@ -5126,7 +5126,7 @@
       ],
       "steps": [
         "Click Site Controls, the slider button at the right of the address.",
-        "It has quick buttons, Boost, the page's engine, content blocking, security and the site's permissions."
+        "It has quick buttons, Style, the page's engine, content blocking, security and the site's permissions."
       ],
       "help": "/page-tools/#site-controls",
       "related": [
@@ -5256,22 +5256,27 @@
       "status": "live",
       "kind": "task",
       "topic": "boosts",
-      "title": "Restyle a website with a Boost",
+      "title": "Style a website",
       "questions": [
         "boost this site",
+        "style this site",
         "how do i make a boost",
+        "make a boost",
         "customize how a website looks",
         "change a site's colors",
         "restyle a website",
         "arc boosts"
       ],
       "aliases": [
+        "Style This Site",
+        "Style",
         "Boost This Site",
         "Boost",
         "Boosts"
       ],
       "keywords": [
         "boost",
+        "style",
         "restyle",
         "customize",
         "colors",
@@ -5280,14 +5285,14 @@
         "look"
       ],
       "steps": [
-        "Open the site and choose Page > Boost This Site.",
-        "Use the Boost bar over the page: Colors, Font, Zap to hide things, or CSS.",
+        "Open the site and choose Page > Style This Site.",
+        "Use the Style bar over the page: Colors, Font, Hide or CSS.",
         "Click Done. Ode saves it and applies it every time you visit the site in this Space."
       ],
       "action": {
         "command": "boostSite"
       },
-      "note": "Boosts work on Chromium and WebKit pages, one per site in each Space.",
+      "note": "Styles, which Arc called Boosts, work on Chromium and WebKit pages, one per site in each Space.",
       "help": "/boosts/#boost-site",
       "related": [
         "boost-colors",
@@ -5300,16 +5305,17 @@
       "status": "live",
       "kind": "task",
       "topic": "boosts",
-      "title": "Find and edit a Boost you made",
+      "title": "Find and edit a style you made",
       "questions": [
         "where are my boosts",
+        "where are my styles",
         "edit a boost",
         "change my boost",
         "list of boosts",
         "find my boosts"
       ],
       "aliases": [
-        "Edit Boost"
+        "Edit Style"
       ],
       "keywords": [
         "edit",
@@ -5317,17 +5323,19 @@
         "find",
         "change",
         "boosts",
-        "boost"
+        "boost",
+        "styles",
+        "style"
       ],
       "steps": [
-        "Go to the site the Boost is for.",
-        "Click Site Controls at the right of the address, then click Edit beside Boost.",
-        "Or choose Page > Boost This Site."
+        "Go to the site the style is for.",
+        "Click Site Controls at the right of the address, then click Edit beside Style.",
+        "Or choose Page > Style This Site."
       ],
       "action": {
         "command": "boostSite"
       },
-      "note": "There is no list of every Boost yet. Each one lives with its site.",
+      "note": "There is no list of every style yet. Each one lives with its site.",
       "help": "/boosts/#edit-boost",
       "related": [
         "boost-turn-off",
@@ -5365,7 +5373,7 @@
         "bright"
       ],
       "steps": [
-        "Choose Page > Boost This Site, then click Colors.",
+        "Choose Page > Style This Site, then click Colors.",
         "Turn on Dark, pick a Tint, or move the Brightness and Contrast sliders.",
         "Click Reset Colors to start over, then Done."
       ],
@@ -5403,7 +5411,7 @@
         "readable"
       ],
       "steps": [
-        "Choose Page > Boost This Site.",
+        "Choose Page > Style This Site.",
         "Open Font and pick one, such as New York, Georgia or Rounded.",
         "Choose Site's Font to go back to the original."
       ],
@@ -5445,7 +5453,7 @@
         "annoying"
       ],
       "steps": [
-        "Choose Page > Boost This Site, then click Zap.",
+        "Choose Page > Style This Site, then click Hide.",
         "Click each thing on the page you want to hide. Press Escape to stop.",
         "Click Done. Those parts stay hidden on that site."
       ],
@@ -5463,7 +5471,7 @@
       "status": "live",
       "kind": "task",
       "topic": "boosts",
-      "title": "Bring back something you hid with Zap",
+      "title": "Bring back something you hid",
       "questions": [
         "unhide zapped element",
         "undo zap",
@@ -5484,8 +5492,8 @@
         "restore"
       ],
       "steps": [
-        "Choose Page > Boost This Site.",
-        "Click the Hidden button in the Boost bar.",
+        "Choose Page > Style This Site.",
+        "Click the Hidden button in the Style bar.",
         "Choose one item to show it again, or Show All."
       ],
       "action": {
@@ -5520,7 +5528,7 @@
         "code"
       ],
       "steps": [
-        "Choose Page > Boost This Site, then click CSS.",
+        "Choose Page > Style This Site, then click CSS.",
         "Type your CSS and click Apply."
       ],
       "action": {
@@ -5536,9 +5544,10 @@
       "status": "live",
       "kind": "task",
       "topic": "boosts",
-      "title": "Turn a Boost off for a while",
+      "title": "Turn a style off for a while",
       "questions": [
         "turn off boost",
+        "turn off a style",
         "disable boost",
         "see the original site",
         "pause a boost"
@@ -5548,11 +5557,12 @@
         "disable",
         "pause",
         "original",
-        "boost"
+        "boost",
+        "style"
       ],
       "steps": [
         "Go to the site and click Site Controls at the right of the address.",
-        "Turn off the switch beside Boost. Turn it on again whenever you like."
+        "Turn off the switch beside Style. Turn it on again whenever you like."
       ],
       "help": "/boosts/#boost-turn-off",
       "related": [
@@ -5564,23 +5574,25 @@
       "status": "live",
       "kind": "task",
       "topic": "boosts",
-      "title": "Delete a Boost",
+      "title": "Delete a style",
       "questions": [
         "delete boost",
         "remove boost",
+        "delete a style",
         "get rid of a boost"
       ],
       "aliases": [
-        "Remove Boost"
+        "Remove Style"
       ],
       "keywords": [
         "delete",
         "remove",
-        "boost"
+        "boost",
+        "style"
       ],
       "steps": [
-        "Choose Page > Boost This Site.",
-        "Click the ••• button in the Boost bar and choose Remove Boost."
+        "Choose Page > Style This Site.",
+        "Click the ••• button in the Style bar and choose Remove Style."
       ],
       "action": {
         "command": "boostSite"
@@ -5595,9 +5607,10 @@
       "status": "live",
       "kind": "explain",
       "topic": "boosts",
-      "title": "Where Boosts apply and whether they sync",
+      "title": "Where styles apply and whether they sync",
       "questions": [
         "do boosts sync",
+        "do styles sync",
         "boost in other spaces",
         "why doesn't my boost work in another space",
         "are boosts exported",
@@ -5609,13 +5622,14 @@
         "export",
         "share",
         "other mac",
-        "boosts"
+        "boosts",
+        "styles"
       ],
       "steps": [
-        "A Boost belongs to one site in one Space. Make it again in another Space to use it there.",
-        "Boosts stay on this Mac. They're saved in Ode's export but don't sync."
+        "A style belongs to one site in one Space. Make it again in another Space to use it there.",
+        "Styles stay on this Mac. They're saved in Ode's export but don't sync."
       ],
-      "note": "A Space keeps up to 500 Boosts.",
+      "note": "A Space keeps up to 500 styles.",
       "help": "/boosts/#boosts-scope",
       "related": [
         "export-now",
@@ -8899,7 +8913,7 @@
       ],
       "steps": [
         "Arc's Boosts don't come over in the import.",
-        "Make them again with Page > Boost This Site. Colors, fonts, Zap and CSS work much as they did in Arc."
+        "Make them again with Page > Style This Site. Colors, fonts, hiding and CSS work much as they did in Arc."
       ],
       "action": {
         "command": "boostSite"
@@ -9239,7 +9253,7 @@
         "Click Site Controls on YouTube or another supported site.",
         "Turn on the focus preset to hide its feed, Shorts and suggestions."
       ],
-      "waitsFor": "Focus presets. Confirm the supported sites and the control's name. Until then, Zap in a Boost hides these by hand.",
+      "waitsFor": "Focus presets. Confirm the supported sites and the control's name. Until then, Hide in Page > Style This Site hides these by hand.",
       "help": "/boosts/",
       "related": [
         "boost-zap",

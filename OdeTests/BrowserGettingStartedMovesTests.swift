@@ -102,7 +102,7 @@ final class BrowserGettingStartedMovesTests: XCTestCase {
         XCTAssertEqual(BrowserGettingStartedMove.splitView.demonstration, .splitWithNextTab)
         XCTAssertEqual(BrowserGettingStartedMove.switchSpace.demonstration, .nextSpace)
         XCTAssertNil(BrowserGettingStartedMove.peek.demonstration, "Peek needs a link on a page.")
-        XCTAssertNil(BrowserGettingStartedMove.boost.demonstration, "A Boost needs a website on screen.")
+        XCTAssertNil(BrowserGettingStartedMove.boost.demonstration, "A style needs a website on screen.")
     }
 
     func testMovesAreKeptAcrossLaunchesAndStartOver() throws {

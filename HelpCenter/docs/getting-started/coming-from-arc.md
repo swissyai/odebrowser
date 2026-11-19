@@ -2,12 +2,12 @@
 title: Coming from Arc
 description: Arc's names for things in Ode, where your Arc favorites, pinned tabs and Library went, and what Ode doesn't have yet.
 slug: /coming-from-arc
-keywords: [Arc, Arc browser, Little Arc, Air Traffic Control, Easels, Notes, Library, Boosts, Arc Max, favorites, Today, switch from Arc]
+keywords: [Arc, Arc browser, Little Arc, Air Traffic Control, Easels, Notes, Library, Boosts, Style This Site, Arc Max, favorites, Today, switch from Arc]
 ---
 
 # Coming from Arc
 
-Ode works the way Arc did in most places: Spaces down the side, pinned tabs that keep their address, a Command Bar, Split View, Peek, Boosts and tabs that tidy themselves. A few things have new names, and a few aren't here yet.
+Ode works the way Arc did in most places: Spaces down the side, pinned tabs that keep their address, a Command Bar, Split View, Peek, site styles and tabs that tidy themselves. A few things have new names, and a few aren't here yet.
 
 ## Arc's names for things in Ode {#arc-words}
 
@@ -29,7 +29,7 @@ Favorites are pinned tabs, Arc's pinned tabs are saved tabs, and Today tabs are 
 | Peek | [Peek](../peek-and-quick-window/#peek) |
 | Air Traffic Control | [Link routing](../link-routing/) |
 | Split View | [Split View](../split-view/) |
-| Boosts and Zap | [Boosts](../boosts/) |
+| Boosts and Zap | [Style This Site and Hide](../boosts/) |
 | Library | The list button at the bottom of the sidebar: [Archive, History and Downloads](../sidebar-and-windows/#common-lists) |
 | Mini Player | [The sidebar player](../sidebar-and-windows/#now-playing) and [Picture in Picture when switching tabs](../page-tools/#picture-in-picture) |
 | Gmail and Calendar previews | [Tab previews](../tab-previews/) |
@@ -59,7 +59,7 @@ Ode can't summarize or chat about a page, and doesn't rename downloads. With int
 
 ### Bring over Boosts from Arc {#arc-boosts-import}
 
-Arc's Boosts don't come over in the import. Make them again with Page > Boost This Site. Colors, fonts, Zap and CSS work much as they did in Arc.
+Arc's Boosts don't come over in the import. Make them again with Page > Style This Site. Colors, fonts, hiding and CSS work much as they did in Arc.
 
 ### The same pinned tabs in every Space {#shared-pins}
 

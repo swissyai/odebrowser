@@ -115,6 +115,24 @@ public sealed partial class BrowserContractsTests {
         Assert.Throws<InvalidDataException>(() => Read("\"downloads list\""));
     }
 
+    /// Style This Site leads by its own name, and Arc's names for it, Boost
+    /// and Zap, find the written answer whose Return runs it.
+    [Theory]
+    [InlineData("boost", "boost-site", "Style a website")]
+    [InlineData("zap", "boost-zap", "Hide parts of a website")]
+    public void ArcsNamesForStylingASiteFindItsAnswer(string text, string answer, string title) {
+        var row = Assert.Single(OdeRows(text), row => row.Answer?.Id == answer);
+
+        Assert.Equal((title, ShortcutCommand.BoostSite), (row.Title, row.Answer!.Action?.Command));
+    }
+
+    [Fact]
+    public void StyleThisSiteLeadsByItsName() {
+        var first = OdeRows("style this site")[0];
+
+        Assert.Equal((ShortcutCommand.BoostSite, "Style This Site"), (first.Command, first.Title));
+    }
+
     /// The rows a palette with the app's commands and a few settings pages
     /// shows for `text`, after the dictionary answered for the word it asked
     /// about.

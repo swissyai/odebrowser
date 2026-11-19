@@ -1932,7 +1932,7 @@
     "A Space has more pinned tabs than it can hold." : {
 
     },
-    "A Space keeps up to %lld Boosts." : {
+    "A Space keeps up to %lld styles." : {
 
     },
     "A Space with Sub-Spaces can't become a Sub-Space." : {
@@ -3430,10 +3430,7 @@
     "Bookmarks, windows, open tabs, and history" : {
       "comment" : "What importing from another browser brings. Keep product names as they are."
     },
-    "Boost" : {
-
-    },
-    "Boost This Site" : {
+    "boost zap hide elements colors dark font css restyle customize" : {
 
     },
     "Border" : {
@@ -6273,9 +6270,6 @@
     "Edit Appearance…" : {
 
     },
-    "Edit Boost" : {
-
-    },
     "Edit Provider" : {
 
     },
@@ -6289,6 +6283,9 @@
 
     },
     "Edit Space…" : {
+
+    },
+    "Edit Style" : {
 
     },
     "Edit Tab" : {
@@ -11708,7 +11705,7 @@
     "Open the Command Bar and type the assistant's name, such as chatgpt, claude or perplexity." : {
 
     },
-    "Open the site and choose Page > Boost This Site." : {
+    "Open the site and choose Page > Style This Site." : {
 
     },
     "Open This Page in" : {
@@ -13340,9 +13337,6 @@
         }
       }
     },
-    "Remove Boost" : {
-
-    },
     "Remove data for %@" : {
 
     },
@@ -13443,6 +13437,9 @@
           }
         }
       }
+    },
+    "Remove Style" : {
+
     },
     "Remove Tab From Split" : {
       "localizations" : {
@@ -13991,9 +13988,6 @@
 
     },
     "Restricted by macOS" : {
-
-    },
-    "Restyle a website with a Boost" : {
 
     },
     "Results" : {
@@ -16662,6 +16656,15 @@
         }
       }
     },
+    "Style" : {
+
+    },
+    "Style a website" : {
+
+    },
+    "Style This Site" : {
+
+    },
     "Sub-Space of %@" : {
       "localizations" : {
         "ar" : {
@@ -17550,9 +17553,6 @@
 
     },
     "These items cannot be placed here. Choose another destination." : {
-
-    },
-    "These moves happen in your own window. A Split View or a Boost you make stays until you remove it." : {
 
     },
     "These rows are excluded from the import. Correct the source file to import them later." : {
@@ -19238,10 +19238,10 @@
         }
       }
     },
-    "Use the Boost bar over the page: Colors, Font, Zap to hide things, or CSS." : {
+    "Use the published feed" : {
 
     },
-    "Use the published feed" : {
+    "Use the Style bar over the page: Colors, Font, Hide or CSS." : {
 
     },
     "Use This Device" : {
@@ -19966,12 +19966,6 @@
 
     },
     "Yours on every device" : {
-
-    },
-    "Zap" : {
-
-    },
-    "zap hide elements colors dark font css restyle customize" : {
 
     },
     "Zoom" : {

@@ -144,6 +144,6 @@ It's on by default. A video that plays muted by itself stays on its page unless 
 
 ### What's in Site Controls {#site-controls}
 
-Click Site Controls, the slider button at the right of the address. It has quick buttons, Boost, the page's engine, content blocking, security and the site's permissions.
+Click Site Controls, the slider button at the right of the address. It has quick buttons, Style, the page's engine, content blocking, security and the site's permissions.
 
-For what's in each part, see [Content blocking and site permissions](../content-blocking-and-site-permissions/) and [Boosts](../boosts/).
+For what's in each part, see [Content blocking and site permissions](../content-blocking-and-site-permissions/) and [Styles](../boosts/).

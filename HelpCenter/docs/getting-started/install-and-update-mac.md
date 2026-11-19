@@ -36,7 +36,7 @@ To replay it, type **get started** or **getting started** in the Command Bar and
 
 Choose **Full guide** to try one move at a time. **Explore** opens other topics, the quick tour and reset controls. **Browse** returns to your browser and keeps the guide in Saved. Ode remembers everyday moves you make; tabs, folders and Split View practice change only the example Space. The Tab key shows both its symbol and its name.
 
-The seven moves use the same steps as these sections: [the Command Bar](../command-palette/#open-command-bar), [searching a site](../command-palette/#search-a-site), [Split View](../split-view/#split-view-create), [Peek](../peek-and-quick-window/#peek), [switching Spaces](../spaces-and-isolation/#switch-space), [Boosts](../boosts/#boost-site) and [asking an assistant](../command-palette/#ask-ai-from-command-bar).
+The seven moves use the same steps as these sections: [the Command Bar](../command-palette/#open-command-bar), [searching a site](../command-palette/#search-a-site), [Split View](../split-view/#split-view-create), [Peek](../peek-and-quick-window/#peek), [switching Spaces](../spaces-and-isolation/#switch-space), [styling a website](../boosts/#boost-site) and [asking an assistant](../command-palette/#ask-ai-from-command-bar).
 
 ## Run setup again {#rerun-setup}
 

@@ -9,7 +9,7 @@ struct BrowserSiteBoostRow: View {
     var body: some View {
         if let kept = boost.kept {
             HStack(spacing: OdeSpacing.small) {
-                Label("Boost", systemImage: kept.isEnabled ? "paintbrush.fill" : "paintbrush")
+                Label("Style", systemImage: kept.isEnabled ? "paintbrush.fill" : "paintbrush")
                 Spacer(minLength: OdeSpacing.small)
                 Button("Edit") {
                     dismiss()
@@ -20,10 +20,10 @@ struct BrowserSiteBoostRow: View {
                 }
                 .buttonStyle(.odeTertiary)
                 .controlSize(.small)
-                .accessibilityLabel("Edit Boost")
+                .accessibilityLabel("Edit Style")
                 .accessibilityIdentifier("site-boost-edit")
                 Toggle(isOn: Binding(get: { kept.isEnabled }, set: { boost.setEnabled($0) })) {
-                    Text("Boost")
+                    Text("Style")
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)

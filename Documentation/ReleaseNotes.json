@@ -1499,6 +1499,10 @@
     "command-bar-clean-search-row": {
       "category": "improved",
       "message": "The Command Bar's search with your default engine shows just what you typed; searches with another engine still name it."
+    },
+    "style-and-hide-names": {
+      "category": "improved",
+      "message": "Boosts are now called styles: choose Page > Style This Site, and use Hide to hide parts of a page. Typing boost or zap still finds them."
     }
   }
 }

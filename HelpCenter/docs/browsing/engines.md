@@ -24,7 +24,7 @@ Chromium is the engine behind Chrome. It runs Chrome extensions and is the defau
 | Save Web Archive | .mhtml file | .webarchive file |
 | Inspect a page | Chromium DevTools | Web Inspector |
 
-Tabs, Spaces, Split View, Peek, Boosts, Ode Passwords, site permissions, Picture in Picture and downloads work on both.
+Tabs, Spaces, Split View, Peek, site styles, Ode Passwords, site permissions, Picture in Picture and downloads work on both.
 
 Chromium starts the first time a page needs it, and then runs until you quit Ode. Ode's Chromium sends Google none of your browsing, form or account data. Its background update services contact Google for certificate checks, download warnings and extensions.
 

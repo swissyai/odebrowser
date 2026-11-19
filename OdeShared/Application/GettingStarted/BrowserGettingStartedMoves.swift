@@ -37,7 +37,7 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
         case .splitView: String(localized: "See two tabs side by side with Split View")
         case .peek: String(localized: "Preview a link without leaving the page")
         case .switchSpace: String(localized: "Switch to another Space")
-        case .boost: String(localized: "Restyle a website with a Boost")
+        case .boost: String(localized: "Style a website")
         case .askAI: String(localized: "Ask ChatGPT, Claude or Perplexity from the Command Bar")
         }
     }
@@ -62,7 +62,7 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
         case .splitView: "Drag a tab from the sidebar onto a page."
         case .peek: "Option-click a link on a web page."
         case .switchSpace: "Choose another Space in the sidebar."
-        case .boost: "On a website, choose Page > Boost This Site."
+        case .boost: "On a website, choose Page > Style This Site."
         case .askAI: "Choose an assistant in Search settings."
         }
     }
@@ -139,8 +139,8 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
             ]
         case .boost:
             [
-                String(localized: "Open the site and choose Page > Boost This Site."),
-                String(localized: "Use the Boost bar over the page: Colors, Font, Zap to hide things, or CSS."),
+                String(localized: "Open the site and choose Page > Style This Site."),
+                String(localized: "Use the Style bar over the page: Colors, Font, Hide or CSS."),
                 String(
                     localized:
                         "Click Done. Ode saves it and applies it every time you visit the site in this Space."),

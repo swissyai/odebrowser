@@ -12,7 +12,7 @@ struct BrowserBoostBar: View {
     @State private var isShowingStylesheet = false
 
     var body: some View {
-        BrowserPageToolbarSurface(label: "Boost", identifier: "page-boost-bar") {
+        BrowserPageToolbarSurface(label: "Style", identifier: "page-boost-bar") {
             if let shown = boost.draft {
                 controls(shown)
                     .font(.callout.weight(.medium))
@@ -44,7 +44,7 @@ struct BrowserBoostBar: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Toggle(isOn: Binding(get: { shown.isEnabled }, set: { boost.setEnabled($0) })) {
-                Text("Boost")
+                Text("Style")
             }
             .toggleStyle(.switch)
             .controlSize(.mini)
@@ -52,7 +52,7 @@ struct BrowserBoostBar: View {
             .accessibilityIdentifier("boost-enabled")
             divider
             BrowserBoostBarButton(
-                title: "Zap", systemImage: "bolt", showsTitle: showsTitles, isActive: boost.isHiding,
+                title: "Hide", systemImage: "bolt", showsTitle: showsTitles, isActive: boost.isHiding,
                 help: boost.isHiding ? "Stop hiding elements" : "Click elements on the page to hide them"
             ) {
                 boost.setHiding(!boost.isHiding)
@@ -83,7 +83,7 @@ struct BrowserBoostBar: View {
             }
             Spacer(minLength: OdeSpacing.small)
             Menu {
-                Button("Remove Boost", systemImage: "trash", role: .destructive) { boost.removeBoost() }
+                Button("Remove Style", systemImage: "trash", role: .destructive) { boost.removeBoost() }
             } label: {
                 Image(systemName: "ellipsis")
                     .frame(width: controlHeight, height: controlHeight)

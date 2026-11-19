@@ -320,7 +320,8 @@ public sealed class ShortcutCommand {
         shortcuts: [new(DevicePlatform.Desktop, Character("g", Command | Shift), YieldsToOverrides: true)],
         availableWhen: ShowingWebPage);
     public static readonly ShortcutCommand BoostSite = new(Kinds.BoostSite, name: "boostSite", ShortcutSection.Page,
-        title: "Boost This Site", symbol: "paintbrush", searchTerms: "zap hide elements colors dark font css restyle customize",
+        title: "Style This Site", symbol: "paintbrush",
+        searchTerms: "boost zap hide elements colors dark font css restyle customize",
         availableWhen: ShowingWebPage);
 
     // ⇧⌘S switches layouts, as it does in Dia; the menu and the Command Bar

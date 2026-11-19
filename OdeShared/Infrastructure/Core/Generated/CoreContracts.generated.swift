@@ -1476,7 +1476,7 @@ struct BoostLimitReached: Equatable, Sendable {
     let limit: Int
 
     var message: LocalizedStringResource {
-        LocalizedStringResource("A Space keeps up to \(limit) Boosts.")
+        LocalizedStringResource("A Space keeps up to \(limit) styles.")
     }
 }
 
@@ -22207,8 +22207,8 @@ struct ShortcutCommand: Hashable, Sendable {
         kind: .boostSite,
         name: "boostSite",
         section: ShortcutSection.page,
-        title: LocalizedStringResource("Boost This Site"),
-        searchTerms: LocalizedStringResource("zap hide elements colors dark font css restyle customize"),
+        title: LocalizedStringResource("Style This Site"),
+        searchTerms: LocalizedStringResource("boost zap hide elements colors dark font css restyle customize"),
         menuTitle: nil,
         symbol: "paintbrush",
         requiredCapability: nil,

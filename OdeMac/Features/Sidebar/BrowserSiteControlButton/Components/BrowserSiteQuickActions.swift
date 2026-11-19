@@ -30,7 +30,7 @@ struct BrowserSiteQuickActions: View {
             )
             if page.boost.isAvailable {
                 BrowserSiteQuickActionButton(
-                    title: "Boost This Site",
+                    title: "Style This Site",
                     systemImage: "paintbrush",
                     action: { perform(page.boost.beginEditing) }
                 )

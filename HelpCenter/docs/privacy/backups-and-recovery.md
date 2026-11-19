@@ -51,7 +51,7 @@ Ode writes your Spaces, tabs, bookmarks and history to Documents > Ode Export ev
 
 Exports wait while any Space is locked.
 
-Each export is a dated folder with three files: Ode Browser Data.json with your Spaces, tabs, folders, Archive, history and Boosts; Ode Bookmarks.html, which other browsers can import; and Ode History.jsonl.
+Each export is a dated folder with three files: Ode Browser Data.json with your Spaces, tabs, folders, Archive, history and site styles; Ode Bookmarks.html, which other browsers can import; and Ode History.jsonl.
 
 ### Export your tabs and bookmarks {#export-now}
 
