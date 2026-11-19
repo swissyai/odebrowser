@@ -1,15 +1,33 @@
+import CoreText
 import SwiftUI
 
 /// Dynamic Type-aware roles for Ode's own surfaces.
 ///
-/// Ode sets everything in the system font. Headings are the same face at a
-/// heavier weight rather than a second, decorative face.
+/// Ode sets everything in the system font, except the walkthrough's display
+/// headings which use Bricolage Grotesque. Headings elsewhere are the system
+/// face at a heavier weight rather than a second, decorative face.
 enum OdeTypography {
+    // MARK: - Types
+
+    private final class BundleToken {}
+
+    // MARK: - Static Variables
+
     /// The system UI font, by the name Core Text resolves to it.
     static let displayFontName = ".AppleSystemUIFont"
     static let sansFontName = ".AppleSystemUIFont"
     /// Display lines carry weight, not ornament.
     static let displayWeight: Font.Weight = .semibold
+
+    private static let walkthroughDisplayFamilyName = "Bricolage Grotesque 96pt ExtraBold"
+    private static let registerWalkthroughDisplayFonts: Void = {
+        let bundles = [Bundle.main, Bundle(for: BundleToken.self)]
+        for resource in ["bricolage-latin", "bricolage-latin-ext"] {
+            if let url = bundles.lazy.compactMap({ $0.url(forResource: resource, withExtension: "woff2") }).first {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+    }()
 
     static let controlTitle = Font.body.weight(.medium)
     static let metadata = Font.caption
@@ -25,6 +43,35 @@ enum OdeTypography {
     /// by hand (the onboarding wizard).
     static func display(_ size: CGFloat) -> Font {
         .custom(displayFontName, size: size).weight(displayWeight)
+    }
+
+    /// Bricolage Grotesque as a Core Text font at `size` and variable `weight`,
+    /// or `nil` if the bundled font files could not be registered.
+    static func walkthroughDisplayCTFont(_ size: CGFloat, weight: Double = 720) -> CTFont? {
+        _ = registerWalkthroughDisplayFonts
+        let variation: [NSNumber: Any] = [
+            NSNumber(value: 0x7767_6874): min(800, max(200, weight)),
+            NSNumber(value: 0x6F70_737A): min(96, max(12, Double(size))),
+        ]
+        let descriptor = CTFontDescriptorCreateWithAttributes(
+            [
+                kCTFontFamilyNameAttribute: walkthroughDisplayFamilyName,
+                kCTFontVariationAttribute: variation,
+            ] as CFDictionary)
+        let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+        guard (CTFontCopyFamilyName(font) as String) == walkthroughDisplayFamilyName else {
+            return nil
+        }
+        return font
+    }
+
+    /// Bricolage Grotesque at `size` and variable `weight` for walkthrough
+    /// headings and wordmark.
+    static func walkthroughDisplay(_ size: CGFloat, weight: Double = 720) -> Font {
+        guard let font = walkthroughDisplayCTFont(size, weight: weight) else {
+            return .system(size: size, weight: .bold)
+        }
+        return Font(font)
     }
 
     /// Text at `size` that grows with the person's text size, against the

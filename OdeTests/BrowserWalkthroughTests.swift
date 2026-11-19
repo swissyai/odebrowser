@@ -245,6 +245,14 @@ final class BrowserWalkthroughTests: XCTestCase {
         XCTAssertFalse(walkthrough.isRunning)
     }
 
+    func testWalkthroughDisplayFontResolvesBricolageGrotesqueWithRequestedAxes() throws {
+        let font = try XCTUnwrap(OdeTypography.walkthroughDisplayCTFont(46, weight: 720))
+        XCTAssertEqual(CTFontCopyFamilyName(font) as String, "Bricolage Grotesque 96pt ExtraBold")
+        let variation = try XCTUnwrap(CTFontCopyVariation(font) as? [NSNumber: Double])
+        XCTAssertEqual(variation[NSNumber(value: 0x7767_6874)], 720)
+        XCTAssertEqual(variation[NSNumber(value: 0x6F70_737A)], 46)
+    }
+
     // MARK: - Fixtures
 
     private struct Fixture {

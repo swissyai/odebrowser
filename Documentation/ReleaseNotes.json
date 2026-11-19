@@ -1591,6 +1591,10 @@
     "soft-inner-shadow-blur": {
       "category": "internal",
       "message": "Pressed keys in the new welcome keep soft edges in light and dark."
+    },
+    "walkthrough-heading-font": {
+      "category": "improved",
+      "message": "Walkthrough headings now render in Bricolage Grotesque."
     }
   }
 }

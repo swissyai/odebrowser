@@ -58,6 +58,12 @@ Ode uses them under CC BY-SA 3.0. Attribution: The EasyList authors,
 <https://easylist.to/>. The licence statement is preserved in
 [`ThirdParty/EasyList-LICENSE.txt`](ThirdParty/EasyList-LICENSE.txt).
 
+The apps bundle the [Bricolage Grotesque](https://github.com/ateliertriay/bricolage)
+variable font (`bricolage-latin.woff2` and `bricolage-latin-ext.woff2`), version
+1.001, Copyright 2022 The Bricolage Grotesque Project Authors, under the SIL Open
+Font License 1.1, for the walkthrough's display headings. The complete license is
+preserved in [`ThirdParty/BricolageGrotesque-LICENSE.txt`](ThirdParty/BricolageGrotesque-LICENSE.txt).
+
 Beyond these, the apps link only Apple platform frameworks supplied by the macOS
 and iOS SDKs: AuthenticationServices, CloudKit, LocalAuthentication, Security,
 SwiftUI, and WebKit.

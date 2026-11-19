@@ -87,6 +87,15 @@
       "notice": "ThirdParty/ContentFilter-LICENSES.txt",
       "source": "https://github.com/brave/adblock-rust",
       "usedBy": "Ode's core content filter on every platform"
+    },
+    {
+      "identity": "bricolage-grotesque",
+      "name": "Bricolage Grotesque",
+      "version": "1.001",
+      "license": "SIL Open Font License 1.1",
+      "notice": "ThirdParty/BricolageGrotesque-LICENSE.txt",
+      "source": "https://github.com/ateliertriay/bricolage",
+      "usedBy": "Walkthrough display headings in Ode"
     }
   ],
   "contentFilterCrates": {

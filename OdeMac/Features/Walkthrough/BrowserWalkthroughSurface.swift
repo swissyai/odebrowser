@@ -48,10 +48,12 @@ struct BrowserWalkthroughSurface: View {
         let scale = BrowserWalkthroughMetrics.scale(for: size)
         let rm = reduceMotion
         let words = 1 - (rm ? Self.tween(k, 0, Answer.reduced) : Self.tween(k, 0, Answer.wordsFade))
-        let gone = rm
+        let gone =
+            rm
             ? Self.tween(k, Answer.reducedAt, Answer.reduced)
             : Self.tween(k, Answer.keysSinkAt, Answer.keysSink, curve: Self.easeDown)
-        let fade = rm
+        let fade =
+            rm
             ? Self.tween(k, Answer.reducedAt, Answer.reduced)
             : Self.tween(k, Answer.surfaceFadeAt, Answer.surfaceFade, curve: Self.easeDown)
         return ZStack {
@@ -111,16 +113,18 @@ struct BrowserWalkthroughSurface: View {
         return ZStack {
             BrowserWalkthroughFigure(
                 image: "OdeWalkthroughManBeret", canvas: CGSize(width: 660, height: 829), mirrored: false,
-                lean: reduceMotion ? 0 : Self.lean(k))
-                .frame(width: 660 * 0.27 * height, height: 829 * 0.27 * height)
-                .offset(x: 24 * height, y: 28 * height)
-                .frame(width: size.width, height: size.height, alignment: .bottomLeading)
+                lean: reduceMotion ? 0 : Self.lean(k)
+            )
+            .frame(width: 660 * 0.27 * height, height: 829 * 0.27 * height)
+            .offset(x: 24 * height, y: 28 * height)
+            .frame(width: size.width, height: size.height, alignment: .bottomLeading)
             BrowserWalkthroughFigure(
                 image: "OdeWalkthroughCurlsCap", canvas: CGSize(width: 745, height: 871), mirrored: true,
-                lean: reduceMotion ? 0 : -Self.lean(k - Answer.secondFigureDelay))
-                .frame(width: 745 * 0.27 * height, height: 871 * 0.27 * height)
-                .offset(x: -(24 - 72 * 0.27) * height, y: 28 * height)
-                .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
+                lean: reduceMotion ? 0 : -Self.lean(k - Answer.secondFigureDelay)
+            )
+            .frame(width: 745 * 0.27 * height, height: 871 * 0.27 * height)
+            .offset(x: -(24 - 72 * 0.27) * height, y: 28 * height)
+            .frame(width: size.width, height: size.height, alignment: .bottomTrailing)
         }
         .accessibilityHidden(true)
     }
@@ -171,24 +175,31 @@ struct BrowserWalkthroughFigure: View {
     }
 }
 
-/// A step's heading in the display face, with "⌘T" set in the text face.
+/// A step's heading in Bricolage Grotesque, with "⌘T" set in the text face.
 struct BrowserWalkthroughHeading: View {
     let text: String
     let size: CGFloat
     let ink: Color
+    var weight: Double = 720
+    var kerningRatio: CGFloat = -0.035
 
     var body: some View {
         let chord = "⌘T"
         let label: Text = {
             guard text.hasSuffix(chord) else {
-                return Text(text).font(OdeTypography.display(size).weight(.bold))
+                return Text(text)
+                    .font(OdeTypography.walkthroughDisplay(size, weight: weight))
+                    .kerning(kerningRatio * size)
             }
             let words = String(text.dropLast(chord.count))
-            return Text(words).font(OdeTypography.display(size).weight(.bold))
-                + Text(chord).font(.system(size: size, weight: .semibold))
+            return Text(words)
+                .font(OdeTypography.walkthroughDisplay(size, weight: weight))
+                .kerning(kerningRatio * size)
+                + Text(chord)
+                .font(.system(size: size, weight: .semibold))
+                .kerning(-0.01 * size)
         }()
         label
-            .kerning(-0.035 * size)
             .foregroundStyle(ink)
             .multilineTextAlignment(.center)
             .accessibilityAddTraits(.isHeader)
