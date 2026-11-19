@@ -84,6 +84,29 @@
 
         /// Draws the question a site asks before using `permission`, as the
         /// site's address button shows it, in a window titled "Permission".
+        /// Shows the prompt that offers to save a password just submitted on
+        /// `site` for `username`, in a window titled "Password"; nothing is
+        /// saved unless a button is pressed, and the launch keeps passwords in
+        /// memory.
+        func showPasswordPrompt(_ arguments: [String: Any]) throws -> [String: Any] {
+            let context = try context()
+            guard let space = context.browser.shownSpace,
+                let url = URL(string: arguments["site"] as? String ?? "https://example.com/login"),
+                let origin = CredentialOrigin(url: url)
+            else { throw Failure(description: "No Space or site for the prompt") }
+            let candidate = BrowserCredentialSaveCandidate(
+                id: UUID(), origin: origin, topLevelOrigin: origin,
+                username: arguments["username"] as? String ?? "sam@example.com", password: "fixture-password",
+                passwordKind: .current, isCrossOriginFrame: false, submittedAt: Date())
+            let port = BrowserCredentialSavePort(
+                spaceID: space.id, presentedCandidateID: { candidate.id }, dismiss: {}, offerToSystemPasswords: nil)
+            let metrics = BrowserCredentialPromptMetrics.pointer
+            return show(
+                BrowserCredentialSavePrompt(
+                    candidate: candidate, port: port, browser: context.browser, metrics: metrics),
+                titled: "Password", width: (metrics.savePromptWidth.boundedWidth ?? 320) + 2 * OdeSpacing.medium)
+        }
+
         func showPermissionPrompt(_ arguments: [String: Any]) throws -> [String: Any] {
             let name = arguments["permission"] as? String ?? "camera"
             guard let permission = SitePermission.all.first(where: { $0.name == name }) else {

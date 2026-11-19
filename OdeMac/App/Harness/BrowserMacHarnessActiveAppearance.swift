@@ -22,6 +22,7 @@
         // MARK: - Variables
 
         @Environment(\.appearsActive) private var appearsActive
+        @Environment(\.controlActiveState) private var controlActiveState
 
         // MARK: - Actions - Appearance
 
@@ -29,6 +30,7 @@
             let harness = BrowserMacHarnessActiveAppearance.shared
             content
                 .environment(\.appearsActive, appearsActive || harness.drawsActive)
+                .environment(\.controlActiveState, harness.drawsActive ? .key : controlActiveState)
                 .environment(\.browserSpaceGroundIncreasedContrast, harness.increasedContrast)
                 .environment(\.browserSpaceGroundReduceTransparency, harness.reduceTransparency)
         }

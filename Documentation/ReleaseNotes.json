@@ -1535,6 +1535,10 @@
     "harness-page-load-state": {
       "category": "internal",
       "message": "The test harness reports the shown page's load state and load line."
+    },
+    "harness-password-prompt-roles": {
+      "category": "internal",
+      "message": "The test harness shows the password prompt and draws its windows in the shown Space's colors."
     }
   }
 }

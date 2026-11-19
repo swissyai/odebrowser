@@ -414,6 +414,9 @@
                 "showNavigationFailure": { [self] arguments in
                     return try showNavigationFailure(arguments)
                 },
+                "showPasswordPrompt": { [self] arguments in
+                    return try showPasswordPrompt(arguments)
+                },
                 "showPermissionPrompt": { [self] arguments in
                     return try showPermissionPrompt(arguments)
                 },
@@ -954,14 +957,18 @@
         }
 
         /// Shows `content` in a window titled `title`, `width` wide and as
-        /// tall as it needs, or `height` tall, with `padding` around it.
+        /// tall as it needs, or `height` tall, with `padding` around it, with
+        /// the shown Space's role colors available as a browser window has them.
         func show(
             _ content: some View, titled title: String, width: CGFloat = 320, height: CGFloat? = nil,
             padding: CGFloat = OdeSpacing.medium, capturable: Bool = false
         ) -> [String: Any] {
+            let look = (try? context())?.browser.shownSpace?.settings.look
             let host = NSHostingView(
                 rootView: content.padding(padding).frame(width: width, height: height, alignment: .topLeading)
-                    .fixedSize(horizontal: false, vertical: true))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .spaceColorRolesAvailable(for: look)
+                    .modifier(BrowserMacHarnessActiveAppearanceModifier()))
             surfaceWindow?.close()
             let window = NSWindow(
                 contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled],
