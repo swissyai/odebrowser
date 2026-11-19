@@ -80,8 +80,16 @@ struct BrowserLoadIndicator: Equatable, Sendable {
     /// The furthest the engine reported this load had come.
     private(set) var progress = 0.0
 
-    /// Whether the line may draw anything now or later in this load.
+    /// Whether the line may draw anything now or later in this load. A close
+    /// stays active until `settle(at:)` sees it has run its course; until then
+    /// the page keeps drawing frames for it.
     var isActive: Bool { phase != .idle }
+
+    /// When the close under way has run its course, or nil when none is.
+    var closeEnds: TimeInterval? {
+        guard case .closing(_, let at, _) = phase else { return nil }
+        return at + Self.closeDuration
+    }
 
     // MARK: - Mutators
 
@@ -114,8 +122,17 @@ struct BrowserLoadIndicator: Equatable, Sendable {
             phase = .idle
         case .waiting, .loading:
             let from = frame(at: time, reduceMotion: reduceMotion).fraction
-            phase = .closing(ending: ending, at: time, from: from)
+            phase = from > 0 ? .closing(ending: ending, at: time, from: from) : .idle
         }
+    }
+
+    /// Returns to idle once the close under way has run `closeDuration` by
+    /// `time`, so nothing goes on drawing after the line has gone. A load that
+    /// started since is left as it is.
+    mutating func settle(at time: TimeInterval) {
+        guard let closeEnds, time >= closeEnds - 1e-6 else { return }
+        phase = .idle
+        progress = 0
     }
 
     // MARK: - Actions - Drawing

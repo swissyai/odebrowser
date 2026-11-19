@@ -1389,6 +1389,14 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         loadIndicator.ended(
             ending, at: Date.timeIntervalSinceReferenceDate,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        guard let closeEnds = loadIndicator.closeEnds else { return }
+        // Once the line has gone, the indicator returns to idle and the
+        // page stops drawing frames for it.
+        let wait = max(0, closeEnds - Date.timeIntervalSinceReferenceDate)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            self?.loadIndicator.settle(at: Date.timeIntervalSinceReferenceDate)
+        }
     }
 
     /// The reporter that tells the core what the page's engine shows.

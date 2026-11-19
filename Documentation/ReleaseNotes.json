@@ -1563,6 +1563,10 @@
     "welcome-walkthrough": {
       "category": "new",
       "message": "A new welcome: press ⌘T, then try the Command Bar, saving a tab and searching a site in your own window, with keys that follow yours."
+    },
+    "load-line-idle": {
+      "category": "fixed",
+      "message": "A page that has finished loading no longer keeps redrawing its loading line, which used processor time while idle."
     }
   }
 }

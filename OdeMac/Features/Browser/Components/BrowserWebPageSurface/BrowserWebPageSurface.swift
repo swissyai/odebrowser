@@ -276,7 +276,8 @@ private struct BrowserPageLoadingPresentation: View {
 
 /// The 2 pt line along the top of a loading page, drawn from its indicator
 /// at each display frame while it has something to draw: the line in the
-/// Space's color, with a soft highlight travelling along it.
+/// Space's color, with a soft highlight travelling along it. An idle
+/// indicator leaves no timeline behind, so a loaded page draws no frames for it.
 private struct BrowserPageLoadLine: View {
     let indicator: BrowserLoadIndicator
     let color: Color
@@ -285,7 +286,13 @@ private struct BrowserPageLoadLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: !indicator.isActive)) { context in
+        if indicator.isActive {
+            line
+        }
+    }
+
+    private var line: some View {
+        TimelineView(.animation) { context in
             let frame = indicator.frame(at: context.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
             GeometryReader { geometry in
                 let width = geometry.size.width * frame.fraction

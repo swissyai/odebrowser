@@ -149,4 +149,60 @@ final class BrowserLoadIndicatorTests: XCTestCase {
         XCTAssertEqual(ending(NSURLErrorDomain, NSURLErrorCancelled), .cancelled, "A stop")
         XCTAssertEqual(ending("WebKitErrorDomain", 102), .cancelled, "A download or a hand-off")
     }
+
+    func testEveryWayALoadEndsReturnsToIdleOnceTheCloseHasRun() {
+        for ending in [BrowserLoadIndicator.Ending.finished, .failed, .cancelled] {
+            for reduceMotion in [false, true] {
+                var indicator = ended(ending, at: 1, progress: 0.5, reduceMotion: reduceMotion)
+                XCTAssertTrue(indicator.isActive, "\(ending) closing")
+                XCTAssertEqual(try XCTUnwrap(indicator.closeEnds), 1 + close, accuracy: 1e-9)
+                indicator.settle(at: 1 + close / 2)
+                XCTAssertTrue(indicator.isActive, "\(ending) still closing halfway")
+                indicator.settle(at: 1 + close)
+                XCTAssertFalse(indicator.isActive, "\(ending), reduce motion \(reduceMotion)")
+                XCTAssertNil(indicator.closeEnds)
+                XCTAssertEqual(indicator.frame(at: 1 + close), .hidden)
+            }
+        }
+    }
+
+    func testALoadThatStartsWhileTheLastOneLeavesIsNotSettledAway() {
+        var indicator = ended(.finished, at: 1)
+        indicator.started(at: 1 + close / 2)
+        indicator.settle(at: 1 + close * 4)
+        XCTAssertTrue(indicator.isActive)
+    }
+}
+
+/// The page itself: once a load has ended and its line has closed, the
+/// indicator is idle, so the page draws no more frames for the line.
+@MainActor
+final class BrowserPageLoadLineTests: XCTestCase {
+    private var pool: BrowserPagePool?
+
+    func testThePageSettlesItsLineOnceTheCloseHasRunForEveryWayALoadEnds() async throws {
+        for ending in [BrowserLoadIndicator.Ending.finished, .failed, nil] {
+            let page = try makePage()
+            try await Task.sleep(for: .milliseconds(300))
+            page.isEngineLoading = true
+            try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.appearDelay + 0.15) * 1000)))
+            XCTAssertTrue(page.loadIndicator.isActive)
+            // The engine says how the load ended before it stops, or, for a
+            // stopped load, never.
+            page.loadEnding = ending
+            page.isEngineLoading = false
+            try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.closeDuration + 0.35) * 1000)))
+            XCTAssertFalse(page.loadIndicator.isActive, "\(String(describing: ending)) still drawing")
+            pool = nil
+        }
+    }
+
+    private func makePage() throws -> BrowserPage {
+        let tab = TabState.Seed.startPage()
+        let space = SpaceState.Seed(name: "Line", symbol: "circle", accent: .indigo, folders: [], tabs: [tab])
+        let pool = BrowserPagePool(browser: .hostingPages(SessionState.Seed(spaces: [space])))
+        self.pool = pool
+        pool.present(tab: tab.id, in: space.id)
+        return try XCTUnwrap(pool.activePage)
+    }
 }
