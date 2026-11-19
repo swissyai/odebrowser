@@ -84,6 +84,45 @@
 
         /// Draws the question a site asks before using `permission`, as the
         /// site's address button shows it, in a window titled "Permission".
+        /// Shows the quick panel a right-click on the Space `name`, or the
+        /// shown one, opens at the bottom of the sidebar, in a window titled
+        /// "Space", on its removal's confirmation when `confirming`.
+        func showSpacePanel(named name: String?, confirming: Bool) throws -> [String: Any] {
+            let browser = try context().browser
+            guard
+                let space = name.flatMap({ name in browser.spaceModels.first { $0.settings.name == name } })
+                    ?? browser.shownSpace
+            else { throw Failure(description: "No Space is named \(name ?? "")") }
+            let host = BrowserSpaceQuickPanelHost(
+                browser: browser, dataDeleter: shell.application?.pagePoolRegistry, openEditor: { _ in })
+            return show(
+                BrowserSpaceQuickPanel(
+                    space: space, host: host, moveLeft: {}, moveRight: nil, startsConfirmingRemoval: confirming,
+                    dismiss: {}),
+                titled: "Space", width: BrowserSpaceQuickPanel.width, padding: 0)
+        }
+
+        /// Removes the Space `name` as the panel's Remove does, and answers
+        /// the Spaces that stay and what each browser window shows.
+        func removeSpaceAsPanel(named name: String) async throws -> [String: Any] {
+            let browser = try context().browser
+            guard let space = browser.spaceModels.first(where: { $0.settings.name == name }),
+                let dataDeleter = shell.application?.pagePoolRegistry,
+                let plan = BrowserSpaceDeletionPlan(BrowserSpaceDeletionRequest(spaceID: space.id), in: browser)
+            else { throw Failure(description: "No Space is named \(name)") }
+            try await plan.run(in: browser, successor: nil, dataDeleter: dataDeleter)
+            return ["spaces": browser.spaceModels.map(\.settings.name)]
+        }
+
+        /// The titles in the Archive of the Space `name`, newest last.
+        func spaceArchive(named name: String) throws -> [String: Any] {
+            let browser = try context().browser
+            guard let space = browser.spaceModels.first(where: { $0.settings.name == name }) else {
+                throw Failure(description: "No Space is named \(name)")
+            }
+            return ["titles": space.archive.entries.map(\.tab.title)]
+        }
+
         /// Shows the prompt that offers to save a password just submitted on
         /// `site` for `username`, in a window titled "Password"; nothing is
         /// saved unless a button is pressed, and the launch keeps passwords in

@@ -414,6 +414,16 @@
                 "showNavigationFailure": { [self] arguments in
                     return try showNavigationFailure(arguments)
                 },
+                "showSpacePanel": { [self] arguments in
+                    return try showSpacePanel(
+                        named: arguments["name"] as? String, confirming: arguments["confirming"] as? Bool ?? false)
+                },
+                "removeSpaceAsPanel": { [self] arguments in
+                    return try await removeSpaceAsPanel(named: arguments["name"] as? String ?? "")
+                },
+                "spaceArchive": { [self] arguments in
+                    return try spaceArchive(named: arguments["name"] as? String ?? "")
+                },
                 "showPasswordPrompt": { [self] arguments in
                     return try showPasswordPrompt(arguments)
                 },

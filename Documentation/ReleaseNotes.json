@@ -1551,6 +1551,10 @@
     "space-quick-panel": {
       "category": "new",
       "message": "Right-click a Space at the bottom of the sidebar to rename it, change its color or icon, or remove it."
+    },
+    "harness-space-panel": {
+      "category": "internal",
+      "message": "The test harness shows the Space panel and removes a Space as the panel does."
     }
   }
 }
