@@ -68,6 +68,10 @@ struct OdeSoftInnerShadow: View {
     /// The blur as a CSS box shadow states it.
     let blur: CGFloat
     let spread: CGFloat
+    /// The SwiftUI blur radius for each point of `blur`, set by measuring the
+    /// drawn pixels against the material's references: three quarters for the
+    /// broad lit and shade layers, a half for a pressed key's thin rim fade.
+    var blurScale: CGFloat = 0.75
 
     var body: some View {
         GeometryReader { proxy in
@@ -85,7 +89,7 @@ struct OdeSoftInnerShadow: View {
                 }
             }
             .fill(color, style: FillStyle(eoFill: true))
-            .blur(radius: blur / 2)
+            .blur(radius: blur * blurScale)
         }
         .mask(RoundedRectangle(cornerRadius: cornerRadius, style: .circular))
         .allowsHitTesting(false)

@@ -96,7 +96,7 @@ struct OdeSoftKey: View {
             OdeSoftInnerShadow(
                 cornerRadius: radius, color: palette.ground,
                 offset: CGSize(width: side * rim.x, height: side * rim.y),
-                blur: side * rim.blur, spread: side * rim.spread)
+                blur: side * rim.blur, spread: side * rim.spread, blurScale: 0.5)
         }
     }
 

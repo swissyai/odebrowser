@@ -1587,6 +1587,10 @@
     "soft-inner-shadows": {
       "category": "internal",
       "message": "Pressed keys in the new welcome have softer inner edges."
+    },
+    "soft-inner-shadow-blur": {
+      "category": "internal",
+      "message": "Pressed keys in the new welcome keep soft edges in light and dark."
     }
   }
 }
