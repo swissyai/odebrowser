@@ -1515,6 +1515,10 @@
     "symbol-check-media-word": {
       "category": "internal",
       "message": "The symbol check knows the word video in the media code is not a symbol."
+    },
+    "harness-demo-import-gate": {
+      "category": "internal",
+      "message": "The test harness's demo import sits inside the same build gate as the rest of the harness."
     }
   }
 }
