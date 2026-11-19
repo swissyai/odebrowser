@@ -16,6 +16,7 @@
         var drawsActive = false
         var increasedContrast: Bool?
         var reduceTransparency: Bool?
+        var reduceMotion: Bool?
     }
 
     struct BrowserMacHarnessActiveAppearanceModifier: ViewModifier {
@@ -33,6 +34,8 @@
                 .environment(\.controlActiveState, harness.drawsActive ? .key : controlActiveState)
                 .environment(\.browserSpaceGroundIncreasedContrast, harness.increasedContrast)
                 .environment(\.browserSpaceGroundReduceTransparency, harness.reduceTransparency)
+                .environment(\.odeSoftIncreasedContrast, harness.increasedContrast)
+                .environment(\.odeSoftReduceMotion, harness.reduceMotion)
         }
     }
 

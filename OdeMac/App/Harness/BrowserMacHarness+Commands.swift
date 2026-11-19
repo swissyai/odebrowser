@@ -435,6 +435,7 @@
                     appearance.drawsActive = arguments["on"] as? Bool ?? true
                     appearance.increasedContrast = arguments["increasedContrast"] as? Bool
                     appearance.reduceTransparency = arguments["reduceTransparency"] as? Bool
+                    appearance.reduceMotion = arguments["reduceMotion"] as? Bool
                     return ["active": appearance.drawsActive]
                 },
                 "showEverydayMoves": { [self] arguments in
@@ -458,6 +459,18 @@
                 },
                 "showKeychainPage": { [self] arguments in
                     return showKeychainPage(arguments)
+                },
+                "walkthroughState": { [self] _ in
+                    return try walkthroughState()
+                },
+                "restartWalkthrough": { [self] _ in
+                    return try restartWalkthrough()
+                },
+                "skipWalkthrough": { [self] _ in
+                    return try skipWalkthrough()
+                },
+                "postKey": { [self] arguments in
+                    return try postKey(arguments)
                 },
             ]
         }

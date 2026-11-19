@@ -169,6 +169,19 @@
                 guard let page = context.pages.activePage else { throw Failure(description: "No page") }
                 let point = PagePoint(x: action["x"] as? Double ?? 0, y: action["y"] as? Double ?? 0)
                 Task { _ = await page.enginePage.deliver(.click(at: point), timeout: .seconds(2)) }
+            case "keys":
+                // Key events posted into the app's queue at their times, as
+                // the person's keys arrive.
+                let window = try targetWindow()
+                for event in action["events"] as? [[String: Any]] ?? [] {
+                    guard
+                        let key = Self.keyEvent(
+                            key: event["key"] as? String ?? "", down: event["down"] as? Bool ?? true,
+                            command: event["command"] as? Bool ?? false, in: window)
+                    else { continue }
+                    let delay = (event["at"] as? Double ?? 0) / 1000
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NSApp.postEvent(key, atStart: false) }
+                }
             case "openTab":
                 guard let url, let tabID = context.browser.openNewTab(url: url) else {
                     throw Failure(description: "No tab opened")
