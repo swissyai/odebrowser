@@ -59,6 +59,8 @@ struct BrowserWalkthroughSurface: View {
         return ZStack {
             Rectangle().fill(palette.ground)
             figures(k: k)
+            logo(palette: palette, scale: scale)
+            progress(palette: palette, scale: scale)
             centre(palette: palette, scale: scale, words: words, gone: gone)
             skip(palette: palette, scale: scale)
                 .opacity(words)
@@ -96,6 +98,30 @@ struct BrowserWalkthroughSurface: View {
         }
         // The block sits 29 points above the middle at full size.
         .offset(y: -29 * scale)
+    }
+
+    private func logo(palette: OdeSoftPalette, scale: CGFloat) -> some View {
+        HStack(spacing: 10 * scale) {
+            OdeMark()
+                .frame(width: 40 * (336.0 / 318.0) * scale, height: 40 * scale)
+            Text(verbatim: "Ode")
+                .font(OdeTypography.walkthroughDisplay(42 * scale, weight: 760))
+                .kerning(-0.045 * 42 * scale)
+                .foregroundStyle(palette.ink)
+                .offset(y: -1 * scale)
+        }
+        .frame(height: 44 * scale)
+        .padding(.top, 44 * scale)
+        .padding(.leading, 40 * scale)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .accessibilityHidden(true)
+    }
+
+    private func progress(palette: OdeSoftPalette, scale: CGFloat) -> some View {
+        BrowserWalkthroughProgress(done: walkthrough.state.done, palette: palette)
+            .padding(.top, 21 * scale)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .accessibilityHidden(true)
     }
 
     private func skip(palette: OdeSoftPalette, scale: CGFloat) -> some View {

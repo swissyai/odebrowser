@@ -1595,6 +1595,10 @@
     "walkthrough-heading-font": {
       "category": "improved",
       "message": "Walkthrough headings now render in Bricolage Grotesque."
+    },
+    "walkthrough-step1-chrome": {
+      "category": "improved",
+      "message": "Step 1 of the walkthrough now shows the Ode mark and progress dots."
     }
   }
 }
