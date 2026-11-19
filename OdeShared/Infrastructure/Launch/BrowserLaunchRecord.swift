@@ -7,13 +7,16 @@ import Foundation
 ///
 ///     {"version":1,"launches":[{"id":"…","startedAt":"2026-10-29T09:12:03Z",
 ///       "build":"0.9.2 (202610290912)","outcome":"started|finished|clean",
-///       "safeMode":false,"finishedAt":"…","endedAt":"…"}]}
+///       "safeMode":false,"finishedAt":"…","endedAt":"…","endedForUpdate":true}]}
 ///
 /// A launch is `started` until its first window has been on screen for
 /// ``BrowserLaunchRecord/finishingDelay``, then `finished`, and `clean` once
 /// a quit the person asked for saved every edit. A launch the process left
 /// as `started` is one that did not finish starting: a crash, a hang the
-/// person force quit or a power loss. The crash reports read the same file.
+/// person force quit or a power loss. `endedForUpdate` marks a clean quit
+/// after which a new copy of Ode replaced this one and opened again, so the
+/// next launch opens everything as it was. The crash reports read the same
+/// file.
 struct BrowserLaunchHistory: Codable, Equatable, Sendable {
     // MARK: - Types
 
@@ -35,6 +38,9 @@ struct BrowserLaunchHistory: Codable, Equatable, Sendable {
         /// without confusing a reused PID or another isolated profile.
         var processID: Int? = nil
         var processStartedAt: Double? = nil
+        /// The quit ended in a new copy of Ode replacing this one and opening
+        /// again; absent otherwise.
+        var endedForUpdate: Bool? = nil
     }
 
     // MARK: - Static Variables
@@ -79,6 +85,13 @@ struct BrowserLaunchHistory: Codable, Equatable, Sendable {
     var newestEndedUncleanly: Bool {
         guard let newest = launches.last else { return false }
         return newest.outcome != .clean
+    }
+
+    /// Whether the newest launch quit cleanly for a new copy of Ode to
+    /// replace it and open again.
+    var newestEndedForUpdate: Bool {
+        guard let newest = launches.last else { return false }
+        return newest.outcome == .clean && newest.endedForUpdate == true
     }
 
     /// Whether the newest launch ran in safe mode and did not finish starting,
@@ -208,6 +221,12 @@ final class BrowserLaunchRecord {
         earlierHistory.newestEndedUncleanly
     }
 
+    /// Whether the launch before this one quit for a new copy of Ode to
+    /// replace it, so this one opens every window on the tab it left.
+    var previousLaunchEndedForUpdate: Bool {
+        earlierHistory.newestEndedForUpdate
+    }
+
     /// Whether the launch before this one ran in safe mode and did not finish.
     var safeModeFailed: Bool {
         earlierHistory.safeModeFailed(at: currentLaunch?.startedAt ?? now())
@@ -257,11 +276,15 @@ final class BrowserLaunchRecord {
         }
     }
 
-    /// A quit the person asked for saved every edit.
-    func endCleanly() {
+    /// A quit the person asked for saved every edit; `forUpdate` when a new
+    /// copy of Ode replaces this one and opens once it ends. Written to the
+    /// drive before it returns, so the record is there before the copy is
+    /// replaced.
+    func endCleanly(forUpdate: Bool = false) {
         change { launch in
             launch.outcome = .clean
             launch.endedAt = now()
+            launch.endedForUpdate = forUpdate ? true : nil
         }
     }
 

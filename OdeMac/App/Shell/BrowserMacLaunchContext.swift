@@ -32,6 +32,33 @@ struct BrowserMacLaunchContext {
     /// which leaves every page to load when it is opened.
     var pagesWaitAfterUncleanExit: Bool { launchRecord?.previousLaunchEndedUncleanly ?? false }
 
+    /// Whether the launch before quit for a new copy of Ode to replace it and
+    /// open, so every window opens on the tab it left, whatever Ode is set to
+    /// show when it opens.
+    var reopensAsLeftAfterUpdate: Bool { launchRecord?.previousLaunchEndedForUpdate ?? false }
+
+    /// What the launch's first window opens on, `chosen` being what the
+    /// person chose for when Ode opens.
+    func startupBehavior(chosen: () -> StartupBehavior) -> StartupBehavior {
+        Self.startupBehavior(
+            safeMode: safeMode != nil, pagesWait: pagesWaitAfterUncleanExit, afterUpdate: reopensAsLeftAfterUpdate,
+            chosen: chosen)
+    }
+
+    /// What a launch's first window opens on. Safe mode, and a launch after
+    /// one that ended uncleanly, open the Start Page and load no page until
+    /// the person opens one: the page that was frontmost is the likeliest to
+    /// have stopped the launch before. A launch after a quit for an update
+    /// opens the tab the window left, as every other window does, so the
+    /// update changes nothing the person sees. Any other launch opens what
+    /// the person chose.
+    static func startupBehavior(
+        safeMode: Bool, pagesWait: Bool, afterUpdate: Bool, chosen: () -> StartupBehavior
+    ) -> StartupBehavior {
+        if safeMode || pagesWait { return .showStartPage }
+        return afterUpdate ? .lastActiveTab : chosen()
+    }
+
     // MARK: - Initializers
 
     /// The facts of a launch in `environment`, naming its session directory

@@ -290,12 +290,7 @@ final class BrowserMacApplication {
         let onboardingProgress = BrowserOnboardingProgressStore(
             core: core, environment: launchEnvironment.coreEnvironment,
             forcesSetup: launchEnvironment.forcesMacOnboardingSetup)
-        // Safe mode, and a launch after one that ended uncleanly, load no page
-        // until the person opens one: the page that was frontmost is the
-        // likeliest to have stopped the launch before.
-        let startupBehavior =
-            launch.safeMode == nil && !launch.pagesWaitAfterUncleanExit
-            ? browser.startupBehavior(for: launchEnvironment) : .showStartPage
+        let startupBehavior = launch.startupBehavior { browser.startupBehavior(for: launchEnvironment) }
         // The core carries what each window showed into its own records once;
         // launch cleanup then keeps every tab a saved window will show.
         windowLayouts.adoptLegacyRecords(into: core)

@@ -139,6 +139,71 @@ final class BrowserLaunchRecordTests: XCTestCase {
         XCTAssertEqual(launch().startupStreak, 0)
     }
 
+    // MARK: - Updates
+
+    func testAQuitForAnUpdateIsOnTheDriveBeforeTheQuitReturnsAndOnlyTheNextLaunchReadsIt() throws {
+        let updating = launch()
+        updating.finish()
+        let writes = files.writes
+        updating.endCleanly(forUpdate: true)
+        XCTAssertEqual(files.writes, writes + 1, "The record is written before the updater may replace Ode")
+        clock.advance(by: 20)
+        let relaunched = launch()
+        XCTAssertTrue(relaunched.previousLaunchEndedForUpdate)
+        XCTAssertFalse(relaunched.previousLaunchEndedUncleanly)
+        relaunched.endCleanly()
+        clock.advance(by: 60)
+        XCTAssertFalse(launch().previousLaunchEndedForUpdate, "A plain quit after it opens as the person chose")
+    }
+
+    func testOnlyACleanQuitForAnUpdateCounts() {
+        _ = launch()
+        clock.advance(by: 20)
+        XCTAssertFalse(launch().previousLaunchEndedForUpdate, "A launch that never quit cleanly")
+        let plain = launch()
+        plain.endCleanly()
+        clock.advance(by: 20)
+        XCTAssertFalse(launch().previousLaunchEndedForUpdate)
+    }
+
+    func testAnOlderRecordWithoutTheMarkReadsAsAPlainQuit() throws {
+        let url = directory.appendingPathComponent(BrowserLaunchRecord.fileName)
+        let older = """
+            {"version":1,"launches":[{"id":"\(UUID().uuidString)","startedAt":"2026-11-01T09:00:00Z",\
+            "build":"0.8.251 (1)","outcome":"clean","safeMode":false}]}
+            """
+        try files.writeDurably(Data(older.utf8), to: url)
+        let next = launch()
+        XCTAssertEqual(next.history.launches.count, 2)
+        XCTAssertFalse(next.previousLaunchEndedForUpdate)
+        XCTAssertFalse(next.previousLaunchEndedUncleanly)
+    }
+
+    /// Every window opens on the tab it left after an update, whatever the
+    /// person chose for when Ode opens; safe mode and an unclean exit still
+    /// open the Start Page.
+    func testALaunchAfterAnUpdateOpensTheFirstWindowOnTheTabItLeft() {
+        let chosen = StartupBehavior.all
+        for behavior in chosen {
+            XCTAssertEqual(
+                BrowserMacLaunchContext.startupBehavior(
+                    safeMode: false, pagesWait: false, afterUpdate: true, chosen: { behavior }),
+                .lastActiveTab, behavior.name)
+            XCTAssertEqual(
+                BrowserMacLaunchContext.startupBehavior(
+                    safeMode: false, pagesWait: false, afterUpdate: false, chosen: { behavior }),
+                behavior, behavior.name)
+        }
+        XCTAssertEqual(
+            BrowserMacLaunchContext.startupBehavior(
+                safeMode: true, pagesWait: false, afterUpdate: true, chosen: { .lastActiveTab }),
+            .showStartPage)
+        XCTAssertEqual(
+            BrowserMacLaunchContext.startupBehavior(
+                safeMode: false, pagesWait: true, afterUpdate: true, chosen: { .lastActiveTab }),
+            .showStartPage)
+    }
+
     // MARK: - Safe mode
 
     func testAFinishedSafeLaunchCountsAsOneSoTheNextFailedStartAsksAgain() {

@@ -414,7 +414,8 @@ final class BrowserMacShell {
             // No agent reaches an Ode that is going.
             if allowed {
                 running.agents.stop()
-                self?.launchRecord?.endCleanly()
+                // Written before the reply lets the updater replace Ode.
+                self?.launchRecord?.endCleanly(forUpdate: running.quit.reopensAfterQuit)
                 if let directory = self?.sessionDirectory {
                     Self.sessionShape(of: running.application).write(in: directory)
                 }

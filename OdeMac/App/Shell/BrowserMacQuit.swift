@@ -15,6 +15,9 @@ final class BrowserMacQuit {
     private(set) var isQuitting = false
     /// The quit was allowed and handed to its entry point to finish.
     private var hasFinished = false
+    /// The allowed quit ends in a new copy of Ode replacing this one and
+    /// opening, so the next launch opens everything as it was.
+    private(set) var reopensAfterQuit = false
 
     // MARK: - Initializers
 
@@ -60,6 +63,7 @@ final class BrowserMacQuit {
                     // Every edit is on disk: an update this quit installs
                     // finds a copy of the session from before it.
                     self.application.keepCopyBeforeUpdate()
+                    self.reopensAfterQuit = self.application.softwareUpdates.reopensAfterQuit
                     self.application.softwareUpdates.applicationWillQuit()
                     self.hasFinished = true
                     finish(true)

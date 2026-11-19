@@ -1503,6 +1503,10 @@
     "style-and-hide-names": {
       "category": "improved",
       "message": "Boosts are now called styles: choose Page > Style This Site, and use Hide to hide parts of a page. Typing boost or zap still finds them."
+    },
+    "update-relaunch-reopens-as-left": {
+      "category": "improved",
+      "message": "After Ode updates and relaunches, every window opens on the tab it was showing instead of the Start Page."
     }
   }
 }

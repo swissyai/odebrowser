@@ -240,6 +240,24 @@ final class BrowserSoftwareUpdateTests: XCTestCase {
         XCTAssertEqual(relaunchRequests, 2)
     }
 
+    /// Only a quit the person, or an idle restart, asked to install and
+    /// relaunch reopens Ode; an update waiting for a quit installs without
+    /// opening it again, and a quit that stayed open reopens nothing.
+    func testOnlyAnInstallAndRelaunchReopensOdeAfterTheQuit() {
+        let service = BrowserSoftwareUpdateService(isEnabled: false, preferences: nil)
+        XCTAssertFalse(service.reopensAfterQuit)
+        service.model.presentAutomaticUpdateReady(
+            title: "Ode 0.8.99", version: "0.8.99", build: "899", releaseNotes: nil, informationURL: nil,
+            installAndRelaunch: {})
+        XCTAssertEqual(service.model.versionInstallingAtQuit, "0.8.99")
+        XCTAssertFalse(service.reopensAfterQuit, "Installed at a quit the person chose, Ode stays closed")
+
+        service.model.installAndRelaunchNow()
+        XCTAssertTrue(service.reopensAfterQuit)
+        service.applicationStayedOpen()
+        XCTAssertFalse(service.reopensAfterQuit)
+    }
+
     func testSidebarWidgetDismissesTheExactBuildAndAChangedBuildReappears() async throws {
         let source = BrowserSoftwareUpdateWidgetSource()
         let model = BrowserSoftwareUpdateModel(widgetSource: source)

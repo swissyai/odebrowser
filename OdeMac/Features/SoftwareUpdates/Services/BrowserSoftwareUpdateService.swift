@@ -221,6 +221,15 @@ final class BrowserSoftwareUpdateService {
             && ![.downloading, .extracting, .readyToInstall, .installing].contains(model.phase)
     }
 
+    /// Whether the quit under way ends in a new copy of Ode replacing this
+    /// one and opening: an update the person, or an idle restart, asked to
+    /// install and relaunch, or going back to an earlier version. An update
+    /// that only waits for a quit installs without opening Ode again. Read
+    /// before `applicationWillQuit`, which starts going back.
+    var reopensAfterQuit: Bool {
+        model.phase == .installing || rollback.isGoingBack
+    }
+
     /// Ode's quit was allowed: going back, when asked for, starts its swap.
     func applicationWillQuit() {
         rollback.applicationWillQuit()

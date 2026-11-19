@@ -49,7 +49,7 @@ final class BrowserSoftwareUpdateRollback {
     @ObservationIgnored private var work: Task<Void, Never>?
     /// Ode was asked to quit to go back; the swap starts once the quit is
     /// allowed.
-    @ObservationIgnored private var isGoingBack = false
+    @ObservationIgnored private(set) var isGoingBack = false
 
     var unavailableReason: String? {
         signingKey == nil ? String(localized: "This copy of Ode has no update key.") : installation.unavailableReason
