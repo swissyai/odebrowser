@@ -42,11 +42,15 @@ struct OdeSoftSurface: View {
                     .shadow(color: dark, radius: depth.radius, x: depth.offset, y: depth.offset)
             }
         case .sunk:
-            shape.fill(
-                face
-                    .shadow(.inner(color: dark, radius: depth.radius, x: depth.offset, y: depth.offset))
-                    .shadow(.inner(color: light, radius: depth.radius, x: -depth.offset, y: -depth.offset))
-            )
+            ZStack {
+                shape.fill(face)
+                OdeSoftInnerShadow(
+                    cornerRadius: cornerRadius, color: light,
+                    offset: CGSize(width: -depth.offset, height: -depth.offset), blur: depth.blur, spread: 0)
+                OdeSoftInnerShadow(
+                    cornerRadius: cornerRadius, color: dark,
+                    offset: CGSize(width: depth.offset, height: depth.offset), blur: depth.blur, spread: 0)
+            }
         case .flush:
             shape.fill(face)
         }

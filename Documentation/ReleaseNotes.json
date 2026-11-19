@@ -1583,6 +1583,10 @@
     "site-search-window": {
       "category": "fixed",
       "message": "The walkthrough's site search step completes however the window got its keys."
+    },
+    "soft-inner-shadows": {
+      "category": "internal",
+      "message": "Pressed keys in the new welcome have softer inner edges."
     }
   }
 }

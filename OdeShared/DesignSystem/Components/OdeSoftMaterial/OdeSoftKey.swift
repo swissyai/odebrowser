@@ -83,13 +83,16 @@ struct OdeSoftKey: View {
     private func pressedFace(colours: OdeSoftPalette.Tint, palette: OdeSoftPalette, radius: CGFloat) -> some View {
         let depth = OdeSoftDepth(shortSide: side)
         let rim = palette.rimFade
+        // Bottom to top: the face, the lit edge, the shade, then the rim fade,
+        // the order a CSS box shadow list stacks them in.
         return ZStack {
-            RoundedRectangle(cornerRadius: radius, style: .circular)
-                .fill(
-                    colours.face
-                        .shadow(.inner(color: colours.shade, radius: depth.radius, x: depth.offset, y: depth.offset))
-                        .shadow(.inner(color: colours.lit, radius: depth.radius, x: -depth.offset, y: -depth.offset))
-                )
+            RoundedRectangle(cornerRadius: radius, style: .circular).fill(colours.face)
+            OdeSoftInnerShadow(
+                cornerRadius: radius, color: colours.lit, offset: CGSize(width: -depth.offset, height: -depth.offset),
+                blur: depth.blur, spread: 0)
+            OdeSoftInnerShadow(
+                cornerRadius: radius, color: colours.shade, offset: CGSize(width: depth.offset, height: depth.offset),
+                blur: depth.blur, spread: 0)
             OdeSoftInnerShadow(
                 cornerRadius: radius, color: palette.ground,
                 offset: CGSize(width: side * rim.x, height: side * rim.y),
