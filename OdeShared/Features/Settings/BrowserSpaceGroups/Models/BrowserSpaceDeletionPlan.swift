@@ -41,11 +41,15 @@ struct BrowserSpaceDeletionPlan: Identifiable {
         self.request = request
         let name = space.settings.name
         let subSpaces = browser.groupMembers(of: space).filter { $0 !== space }
+        let heir = Self.heir(of: space, in: browser)?.settings.name ?? ""
         if browser.isSubSpace(space) {
             let primaryName = browser.primary(of: space).settings.name
             title = String(localized: "Delete “\(name)”?")
             message = String(
-                localized: "Deletes its tabs. \(primaryName)’s sign-ins, history, passwords and extensions stay.")
+                localized: """
+                    Its tabs move to the Archive of “\(heir)”. \(primaryName)’s sign-ins, history, passwords and \
+                    extensions stay.
+                    """)
             confirmation = String(localized: "Delete Sub-Space")
             successors = []
             unlocking = nil
@@ -53,8 +57,8 @@ struct BrowserSpaceDeletionPlan: Identifiable {
             title = String(localized: "Delete “\(name)”?")
             message = String(
                 localized: """
-                    This permanently removes this Space’s browser data from Ode. Downloaded files you already \
-                    saved are kept.
+                    Its tabs move to the Archive of “\(heir)”. This permanently removes this Space’s browser data \
+                    from Ode. Downloaded files you already saved are kept.
                     """)
             confirmation = String(localized: "Delete Space and Data")
             successors = []
@@ -66,8 +70,8 @@ struct BrowserSpaceDeletionPlan: Identifiable {
                 : String(localized: "Delete “\(name)” and its \(subSpaces.count) Sub-Spaces?")
             message = String(
                 localized: """
-                    This permanently removes their tabs and browser data from Ode. Downloaded files you already \
-                    saved are kept.
+                    Their tabs move to the Archive of “\(heir)”. This permanently removes their browser data from \
+                    Ode. Downloaded files you already saved are kept.
                     """)
             confirmation = String(localized: "Delete Spaces and Data")
             successors = []
@@ -80,6 +84,14 @@ struct BrowserSpaceDeletionPlan: Identifiable {
             successors = subSpaces
             unlocking = space
         }
+    }
+
+    /// The Space that takes `space`'s place and its tabs: the Sub-Space that
+    /// takes over a group `space` leads, else the first other Space.
+    static func heir(of space: SpaceModel, in browser: BrowserStore) -> SpaceModel? {
+        let members = browser.groupMembers(of: space).filter { $0 !== space }
+        if !browser.isSubSpace(space), let first = members.first { return first }
+        return browser.spaceModels.first { $0.id != space.id }
     }
 
     // MARK: - Actions - Deleting

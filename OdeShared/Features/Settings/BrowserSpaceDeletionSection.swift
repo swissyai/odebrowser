@@ -86,16 +86,22 @@ struct BrowserSpaceDeletionSection: View {
         guard let space = browser.spaceModel(spaceID) else { return "" }
         if browser.isSubSpace(space) {
             return String(
-                localized: "Deletes this Sub-Space’s tabs. Its group keeps its sign-ins, history and passwords.")
+                localized: """
+                    Moves this Sub-Space’s tabs to another Space’s Archive. Its group keeps its sign-ins, history \
+                    and passwords.
+                    """)
         }
         if plan?.successors.isEmpty == false {
             return String(
                 localized: """
-                    Deletes this Space’s tabs. The Space chosen above keeps its group’s sign-ins, history and \
-                    passwords.
+                    Moves this Space’s tabs to the Archive of the Space chosen above, which keeps its group’s \
+                    sign-ins, history and passwords.
                     """)
         }
-        return String(localized: "Deletes everything in this Space except downloaded files.")
+        return String(
+            localized:
+                "Moves this Space’s tabs to another Space’s Archive and deletes the rest of its data, except downloaded files."
+        )
     }
 
     private func deleteSpace(_ plan: BrowserSpaceDeletionPlan) {

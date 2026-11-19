@@ -10354,6 +10354,46 @@
             },
             "archivedAt": 800000100,
             "reason": "autoCleanup"
+          },
+          {
+            "tab": {
+              "id": {
+                "rawValue": "9A48D211-FDE5-54AE-D4E9-1F7520ABC4D3"
+              },
+              "title": "Saved article",
+              "url": "https://news.example/article/42",
+              "symbol": "crest.emoji:🌊",
+              "faviconURL": "https://news.example/icon.png",
+              "iconAccent": {
+                "red": 1,
+                "green": 0,
+                "blue": 0
+              },
+              "storedIconMode": "emoji",
+              "placement": "current",
+              "lastActivatedAt": 780123460.7891234,
+              "positionModifiedAt": 800000007,
+              "customTitle": "Reading",
+              "titleModifiedAt": 780123462.789,
+              "keepsPageLoaded": false
+            },
+            "archivedAt": 800000111,
+            "reason": "closed"
+          },
+          {
+            "tab": {
+              "id": {
+                "rawValue": "7E5C4C40-D90D-558B-DB93-545D621CE84F"
+              },
+              "title": "Plain",
+              "url": "https://plain.example/",
+              "symbol": "globe",
+              "placement": "current",
+              "lastActivatedAt": 780123556.7891234,
+              "keepsPageLoaded": false
+            },
+            "archivedAt": 800000111,
+            "reason": "closed"
           }
         ]
       },

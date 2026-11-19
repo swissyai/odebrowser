@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using OdeCore.Application;
 using OdeCore.Domain;
 
@@ -11,7 +14,10 @@ namespace OdeCore.Contracts;
 /// Space that stays, when it showed this one. A locked Space may be deleted,
 /// except a primary that leads Sub-Spaces: it hands its group to
 /// `NewPrimaryId`, one of them, or to the first when none is named, with the
-/// group's records, which takes the group unlocked.
+/// group's records, which takes the group unlocked. The Space's pinned, saved
+/// and open tabs go to the Archive of the Space that takes its place, as
+/// tabs closed when the deletion began, where they can be reopened; a Space
+/// that takes nothing in, being locked, leaves them to go with the Space.
 public sealed record BeginDeletingSpace(Guid WorkspaceId, Guid WindowId, Guid SpaceId, Guid OperationId, Guid? NewPrimaryId = null)
     : SessionIntent(WorkspaceId) {
     #region Actions - Session
@@ -42,11 +48,43 @@ public sealed record BeginDeletingSpace(Guid WorkspaceId, Guid WindowId, Guid Sp
         var next = basis with {
             SpaceDeletions = [.. basis.SpaceDeletions, basis.Deleting(space, OperationId) with { SuccessorId = successor }]
         };
+        var heir = successor ?? next.Spaces.First(candidate => next.PendingDeletion(candidate.Id) is null).Id;
+        next = Archiving(workspace, next, space, heir, OperationId, turn.Now);
         var followUp = new WindowFollowUp(workspace.IssuingWindow(WindowId));
-        if (followUp.Window?.ShownSpaceId == space.Id)
-            followUp.ShowSpace(successor ?? next.Spaces.First(candidate => next.PendingDeletion(candidate.Id) is null).Id);
+        if (followUp.Window?.ShownSpaceId == space.Id) followUp.ShowSpace(heir);
         return new(next, SyncStaging.Withdrawal, followUp);
     }
+
+    /// `basis` with `space`'s tabs in the Archive of `heir`, as tabs closed
+    /// `now`, each an open tab again and out of its folders and splits, or
+    /// `basis` as it is when `heir` is locked and takes nothing in. Start
+    /// Pages, which hold nothing, are left out. Each archived copy takes an
+    /// identity of its own, the same for the same deletion `operation`, so it
+    /// never meets the tab it copies while that Space is still going, nor a
+    /// Space brought back with the same tabs.
+    private static SessionState Archiving(NativeSessionAuthority workspace, SessionState basis, SpaceState space,
+        Guid heir, Guid operation, DateTimeOffset now) {
+        SpaceState receiving;
+        try {
+            receiving = workspace.Editable(basis, heir);
+        } catch (Rejected) {
+            return basis;
+        }
+        var carried = space.Tabs.Where(tab => !tab.IsStartPage)
+            .Select(tab => tab with { Id = CopyOf(operation, tab.Id), Placement = TabPlacement.Current })
+            .Select(tab => tab with { FolderId = null, SplitGroupId = null, ParentTabId = null, SavedUrl = null })
+            .Where(tab => receiving.ArchivedTabs.All(kept => kept.Tab.Id != tab.Id))
+            .Select(tab => new ArchivedTabState(tab, now, ArchiveReason.Closed))
+            .ToArray();
+        return carried.Length == 0
+            ? basis
+            : basis.Replacing(receiving with { ArchivedTabs = [.. receiving.ArchivedTabs, .. carried] });
+    }
+
+    /// The identity the archived copy of tab `tabId` takes in deletion
+    /// `operation`.
+    internal static Guid CopyOf(Guid operation, Guid tabId) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"ode.removed-space-tab:{operation:N}:{tabId:N}")).AsSpan(0, 16));
 
     #endregion
 

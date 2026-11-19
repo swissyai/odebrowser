@@ -1543,6 +1543,10 @@
     "prompts-follow-space-accent": {
       "category": "improved",
       "message": "Password, permission and other prompts, page bars and notices now use your Space's colors."
+    },
+    "removed-space-tabs-archived": {
+      "category": "improved",
+      "message": "Removing a Space moves its tabs to the Archive of the Space that takes its place, where you can reopen them."
     }
   }
 }
