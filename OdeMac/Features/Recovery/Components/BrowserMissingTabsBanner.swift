@@ -25,7 +25,7 @@ struct BrowserMissingTabsBanner: View {
                 Button("Keep this session", action: heldCopy.keepThisSession)
                     .accessibilityIdentifier("missing-tabs-keep")
                 Button("Restore that copy", action: heldCopy.restoreThatCopy)
-                    .buttonStyle(.borderedProminent)
+                    .spaceAccentButton()
                     .accessibilityIdentifier("missing-tabs-restore")
             }
             .font(.callout)

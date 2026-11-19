@@ -13,8 +13,10 @@ struct BrowserSidebarRevealZonePreview: View {
 
     private let preview = SidebarRevealWidthPreview.shared
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
-        Color.accentColor
+        accent.fill
             .opacity(opacity)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

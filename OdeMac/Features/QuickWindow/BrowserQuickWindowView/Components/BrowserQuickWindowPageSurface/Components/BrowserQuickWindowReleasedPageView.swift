@@ -11,7 +11,7 @@ struct BrowserQuickWindowReleasedPageView: View {
             Text("Ode released this temporary page to reduce memory use.")
         } actions: {
             Button("Reload Page", action: restore)
-                .buttonStyle(.borderedProminent)
+                .spaceAccentButton()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {

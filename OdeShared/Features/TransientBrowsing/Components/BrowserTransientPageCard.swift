@@ -116,7 +116,7 @@ private struct BrowserTransientReleasedPageView: View {
             Text(vocabulary.releasedDescription)
         } actions: {
             Button(vocabulary.restoreTitle, action: restore)
-                .buttonStyle(.borderedProminent)
+                .spaceAccentButton()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)

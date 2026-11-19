@@ -144,7 +144,7 @@ struct BrowserShareSourcePicker: View {
                 Text("Share Tab", comment: "Screen sharing picker button that shares the selected tab.")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .spaceAccentButton()
             .keyboardShortcut(.defaultAction)
             .disabled(selection == nil)
         }

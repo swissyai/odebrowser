@@ -31,6 +31,8 @@ struct BrowserDeveloperViewportMenu: View {
         }
     }
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
         viewportMenu
             .odePopover(isPresented: $showsCustomSizeEditor, arrowEdge: .top) {
@@ -79,7 +81,7 @@ struct BrowserDeveloperViewportMenu: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .foregroundStyle(page.developerViewport == nil ? Color.primary : Color.accentColor)
+        .foregroundStyle(page.developerViewport == nil ? Color.primary : accent.text)
         .help("Viewport Preview")
         .accessibilityLabel("Viewport Preview")
         .accessibilityValue(

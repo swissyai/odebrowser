@@ -63,7 +63,7 @@ private struct BrowserEngineInfoBarRow: View {
             }
             if !bar.acceptTitle.isEmpty {
                 Button(bar.acceptTitle) { respond(.accept) }
-                    .buttonStyle(.borderedProminent)
+                    .spaceAccentButton()
             }
             if bar.isMinimizable {
                 Button(action: minimize) {

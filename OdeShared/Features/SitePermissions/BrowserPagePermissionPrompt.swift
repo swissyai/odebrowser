@@ -5,7 +5,6 @@ struct BrowserPagePermissionPrompt: View {
     let controller: BrowserPagePermissionController
 
     @State private var remembersChoice = true
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -62,22 +61,18 @@ struct BrowserPagePermissionPrompt: View {
                 } label: {
                     Text("Allow")
                         .frame(maxWidth: .infinity)
-                        .browserReadableForeground(over: allowTint)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(allowTint)
+                // Allow wears the Space's accent, whose label the Space's
+                // roles keep readable on it.
+                .spaceAccentButton()
             }
             .controlSize(.large)
         }
         .padding(14)
         .frame(width: 280, alignment: .leading)
+        // Remember's check takes the Space's accent too.
+        .spaceAccentTint()
         .onChange(of: request.id) { remembersChoice = true }
-    }
-
-    /// Allow wears Ode's accent, never a Space's, whose tint can be as light
-    /// as the label on it; the label takes whichever ink reads on the tint.
-    private var allowTint: Color {
-        OdeBrandTheme.accent(colorScheme)
     }
 }
 

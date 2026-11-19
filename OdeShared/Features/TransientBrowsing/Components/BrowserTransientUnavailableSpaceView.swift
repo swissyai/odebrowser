@@ -51,7 +51,7 @@ struct BrowserTransientUnavailableSpaceView: View {
             Text(vocabulary.description)
         } actions: {
             Button(vocabulary.dismissTitle, action: dismiss)
-                .buttonStyle(.borderedProminent)
+                .spaceAccentButton()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)

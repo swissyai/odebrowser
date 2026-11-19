@@ -24,7 +24,7 @@ struct BrowserFrozenPageBar: View {
             Button("Wait", action: wait)
                 .accessibilityIdentifier("frozen-page-wait")
             Button("Stop page", action: stop)
-                .buttonStyle(.borderedProminent)
+                .spaceAccentButton()
                 .accessibilityIdentifier("frozen-page-stop")
         }
         .font(.callout)

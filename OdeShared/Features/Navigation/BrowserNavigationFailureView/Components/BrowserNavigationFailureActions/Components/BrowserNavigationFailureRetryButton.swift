@@ -5,9 +5,8 @@ struct BrowserNavigationFailureRetryButton: View {
 
     var body: some View {
         Button("Try Again", systemImage: "arrow.clockwise", action: action)
-            .buttonStyle(.borderedProminent)
+            .spaceAccentButton()
             .controlSize(.large)
-            .tint(OdeBrandTheme.accent)
             .accessibilityHint("Retries the failed address")
             .accessibilityIdentifier("navigation-failure-retry")
     }

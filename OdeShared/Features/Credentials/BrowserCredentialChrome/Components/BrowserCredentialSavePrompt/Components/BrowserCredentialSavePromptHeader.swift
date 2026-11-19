@@ -13,6 +13,8 @@ struct BrowserCredentialSavePromptHeader: View {
     let dismiss: () -> Void
     let perform: (BrowserCredentialPromptPrimaryAction) -> Void
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
         HStack(spacing: BrowserCredentialPromptMetrics.headerSpacing) {
             Image(
@@ -20,7 +22,7 @@ struct BrowserCredentialSavePromptHeader: View {
                     ? "key.horizontal.fill" : "key.fill"
             )
             .font(.title3)
-            .foregroundStyle(space?.accent.tint.color ?? .accentColor)
+            .foregroundStyle(accent.text)
             .accessibilityHidden(true)
 
             VStack(

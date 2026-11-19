@@ -38,7 +38,7 @@ struct BrowserCrashReportNotice: View {
                 .accessibilityIdentifier("report-notice-review")
                 if reports.canSend {
                     Button("Send") { Task { await reports.answerNotice(about: asked, sends: true) } }
-                        .buttonStyle(.borderedProminent)
+                        .spaceAccentButton()
                         .accessibilityIdentifier("report-notice-send")
                 }
             }

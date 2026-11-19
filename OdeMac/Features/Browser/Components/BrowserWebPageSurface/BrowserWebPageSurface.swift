@@ -50,7 +50,6 @@ struct BrowserWebPageSurface: View {
             )
 
             BrowserPageLoadingPresentation(page: page)
-                .spaceColorRolesAvailable(for: browser.spaceModel(page.spaceID)?.settings.look)
 
             if let hover = page.linkHover { BrowserLinkHoverPreview(hover: hover) }
 
@@ -138,6 +137,9 @@ struct BrowserWebPageSurface: View {
             }
         }
         .animation(reduceMotion ? nil : OdeMotion.step, value: page.elementPicker.isActive)
+        // The page's own prompts, bars and load line take its Space's accent,
+        // or the private window's.
+        .spaceColorRolesAvailable(for: browser.spaceModel(page.spaceID)?.settings.look)
     }
 
     /// The questions the find bar asks, bound to this surface's page.

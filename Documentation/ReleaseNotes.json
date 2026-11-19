@@ -1539,6 +1539,10 @@
     "harness-password-prompt-roles": {
       "category": "internal",
       "message": "The test harness shows the password prompt and draws its windows in the shown Space's colors."
+    },
+    "prompts-follow-space-accent": {
+      "category": "improved",
+      "message": "Password, permission and other prompts, page bars and notices now use your Space's colors."
     }
   }
 }

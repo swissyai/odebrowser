@@ -34,6 +34,8 @@ struct BrowserCredentialPromptSurface<Content: View>: View {
 
     var body: some View {
         content
+            // Links and plain buttons on the prompt take the Space's accent.
+            .spaceAccentTint()
             .padding(.horizontal, metrics.horizontalPadding)
             .padding(.vertical, metrics.verticalPadding)
             .frame(

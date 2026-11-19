@@ -7,6 +7,7 @@ struct BrowserBoostBar: View {
     let boost: BrowserBoostSession
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.spaceAccent) private var accent
     @State private var availableWidth: CGFloat = 0
     @State private var isShowingColors = false
     @State private var isShowingStylesheet = false
@@ -37,7 +38,7 @@ struct BrowserBoostBar: View {
         HStack(spacing: OdeSpacing.extraSmall) {
             Image(systemName: shown.isEnabled ? "paintbrush.fill" : "paintbrush")
                 .font(.system(size: BrowserBoostBarLabel.symbolSize, weight: .semibold))
-                .foregroundStyle(shown.isEnabled ? OdeBrandTheme.accentText : Color.secondary)
+                .foregroundStyle(shown.isEnabled ? accent.text : Color.secondary)
                 .frame(width: controlHeight, height: controlHeight)
                 .accessibilityHidden(true)
             Text(verbatim: shown.site)
@@ -178,19 +179,21 @@ struct BrowserBoostBarLabel: View {
     let showsTitle: Bool
     let isActive: Bool
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
         HStack(spacing: OdeSpacing.extraSmall) {
             Image(systemName: systemImage)
                 .font(.system(size: Self.symbolSize, weight: .semibold))
             if showsTitle { title.lineLimit(1) }
         }
-        .foregroundStyle(isActive ? OdeBrandTheme.accentText : Color.primary)
+        .foregroundStyle(isActive ? accent.text : Color.primary)
         .padding(.horizontal, showsTitle ? OdeSpacing.small : 0)
         .frame(minWidth: 28, minHeight: 28)
         .background {
             if isActive {
                 RoundedRectangle(cornerRadius: OdeCornerScale.control, style: .continuous)
-                    .fill(OdeBrandTheme.accent.opacity(Self.activeFillOpacity))
+                    .fill(accent.fill.opacity(Self.activeFillOpacity))
             }
         }
         .contentShape(.rect)

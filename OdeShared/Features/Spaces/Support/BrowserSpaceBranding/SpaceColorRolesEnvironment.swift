@@ -97,6 +97,7 @@ private struct SpaceColorRolesModifier: ViewModifier {
                     inputs, colorScheme: colorScheme, increasedContrast: contrast == .increased,
                     isActive: appearsActive)
             )
+            .environment(\.spaceColorInputs, inputs)
     }
 }
 

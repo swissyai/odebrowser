@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BrowserTranslationMenu: View {
     let translation: BrowserPageTranslation
+    @Environment(\.spaceAccent) private var accent
 
     var body: some View {
         Menu {
@@ -9,7 +10,7 @@ struct BrowserTranslationMenu: View {
                 .odeMenuActionLabelStyle()
         } label: {
             Image(systemName: "translate")
-                .foregroundStyle(translation.isTranslated ? Color.accentColor : .primary)
+                .foregroundStyle(translation.isTranslated ? accent.text : .primary)
                 .overlay(alignment: .topTrailing) {
                     if translation.isWorking {
                         ProgressView().controlSize(.mini).offset(x: 6, y: -5)
@@ -17,7 +18,7 @@ struct BrowserTranslationMenu: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 10, weight: .semibold))
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Color.accentColor)
+                            .foregroundStyle(accent.label, accent.fill)
                             .offset(x: 6, y: -5)
                             .accessibilityHidden(true)
                     }
@@ -155,6 +156,7 @@ struct BrowserTranslationLanguagePickers: View {
 
 struct BrowserTranslationToolbar: View {
     let translation: BrowserPageTranslation
+    @Environment(\.spaceAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var availableWidth: CGFloat = 0
 
@@ -194,7 +196,7 @@ struct BrowserTranslationToolbar: View {
         HStack(spacing: 5) {
             Image(systemName: "translate")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(translation.isTranslated ? Color.accentColor : .primary)
+                .foregroundStyle(translation.isTranslated ? accent.text : .primary)
                 .frame(width: controlHeight, height: controlHeight)
                 .accessibilityHidden(true)
             toolbarDivider
@@ -364,13 +366,14 @@ private struct BrowserTranslationToolbarControlStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.spaceAccent) private var accent
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isProminent ? Color.accentColor : .primary)
+            .foregroundStyle(isProminent ? accent.text : .primary)
             .background(
-                (isProminent ? Color.accentColor : Color.primary)
+                (isProminent ? accent.text : Color.primary)
                     .opacity(configuration.isPressed ? 0.18 : isHovered ? 0.12 : isGrouped ? 0.07 : 0),
                 in: .rect(cornerRadius: OdeCornerScale.control, style: .continuous)
             )

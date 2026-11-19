@@ -50,8 +50,7 @@ struct BrowserCredentialSaveActions: View {
             } label: {
                 Text(title)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(space?.accent.tint.color ?? .accentColor)
+            .spaceAccentButton()
         }
     }
 }

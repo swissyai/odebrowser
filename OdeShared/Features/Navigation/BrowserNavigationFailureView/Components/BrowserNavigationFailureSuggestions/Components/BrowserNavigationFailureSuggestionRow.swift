@@ -5,6 +5,8 @@ import SwiftUI
 struct BrowserNavigationFailureSuggestionRow: View {
     let suggestion: LocalizedStringResource
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
         Label {
             Text(suggestion)
@@ -12,7 +14,7 @@ struct BrowserNavigationFailureSuggestionRow: View {
         } icon: {
             Image(systemName: "arrow.forward")
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(OdeBrandTheme.accentText)
+                .foregroundStyle(accent.text)
                 .accessibilityHidden(true)
         }
         .font(.callout)

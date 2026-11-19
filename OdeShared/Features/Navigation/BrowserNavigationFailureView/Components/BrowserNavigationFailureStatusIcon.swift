@@ -5,6 +5,8 @@ struct BrowserNavigationFailureStatusIcon: View {
     let symbolName: String
     let iconSize: CGFloat
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
         let tile = RoundedRectangle(cornerRadius: OdeCornerScale.surface, style: .continuous)
         Image(systemName: symbolName)
@@ -14,7 +16,7 @@ struct BrowserNavigationFailureStatusIcon: View {
                     weight: .semibold
                 )
             )
-            .foregroundStyle(OdeBrandTheme.accentText)
+            .foregroundStyle(accent.text)
             .frame(width: iconSize, height: iconSize)
             .background {
                 tile.fill(OdeBrandTheme.surface)

@@ -22,6 +22,7 @@ private struct BrowserSidebarWidgetActionSurface: View {
     let configuration: ButtonStyleConfiguration
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.spaceAccent) private var accent
     @State private var isHovering = false
 
     var body: some View {
@@ -40,9 +41,9 @@ private struct BrowserSidebarWidgetActionSurface: View {
         switch emphasis {
         case .prominent:
             labeled
-                .browserReadableForeground(over: OdeBrandTheme.accent)
+                .foregroundStyle(accent.label)
                 .background(
-                    OdeBrandTheme.accent.opacity(
+                    accent.fill.opacity(
                         configuration.isPressed
                             ? OdeButtonMetrics.pressedFillOpacity
                             : 1

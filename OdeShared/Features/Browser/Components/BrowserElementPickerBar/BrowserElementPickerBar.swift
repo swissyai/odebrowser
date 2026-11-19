@@ -75,7 +75,7 @@ struct BrowserElementPickerBar: View {
             Button("Block", action: picker.block)
                 .buttonStyle(.glassProminent)
                 // The accent the page's outline takes, on every platform.
-                .tint(OdeBrandTheme.accent)
+                .spaceAccentTint()
                 .keyboardShortcut(.defaultAction)
                 .disabled(picker.selector == nil)
         }

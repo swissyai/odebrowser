@@ -148,7 +148,7 @@ private struct BrowserDeveloperCaptureOptions: View {
             ) {
                 page.savePortraitCapture()
             }
-            .buttonStyle(.borderedProminent)
+            .spaceAccentButton()
             .frame(maxWidth: .infinity)
             Button(
                 "Copy Full Page Capture",

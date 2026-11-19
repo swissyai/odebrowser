@@ -10,13 +10,15 @@ struct BrowserCredentialPromptHeader: View {
     let metrics: BrowserCredentialPromptMetrics
     let dismiss: () -> Void
 
+    @Environment(\.spaceAccent) private var accent
+
     var body: some View {
         HStack(spacing: BrowserCredentialPromptMetrics.headerSpacing) {
             BrowserCredentialPromptIdentity(
                 kind: kind,
                 iconData: siteIconData,
                 showsSiteIcon: !request.isCrossOriginFrame,
-                tint: space?.accent.tint.color ?? .accentColor
+                tint: accent.text
             )
             VStack(
                 alignment: .leading,

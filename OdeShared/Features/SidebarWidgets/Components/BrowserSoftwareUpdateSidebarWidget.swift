@@ -11,6 +11,7 @@ struct BrowserSoftwareUpdateSidebarWidget: View {
 
     @Environment(\.browserSoftwareUpdateDetails) private var showDetails
     @Environment(\.browserAutomaticUpdates) private var automaticUpdates
+    @Environment(\.spaceAccent) private var accent
 
     private var canHide: Bool {
         instance.availableActions.contains(.hideSoftwareUpdate)
@@ -104,7 +105,7 @@ struct BrowserSoftwareUpdateSidebarWidget: View {
                 Button(String(localized: "Details")) { showDetails() }
                     .buttonStyle(OdeChromeButtonStyle(controlSize: nil))
                     .font(OdeTypography.metadata.weight(.medium))
-                    .foregroundStyle(OdeBrandTheme.accent)
+                    .foregroundStyle(accent.text)
                     .accessibilityLabel("Review update details")
             }
             reminder
@@ -130,7 +131,7 @@ struct BrowserSoftwareUpdateSidebarWidget: View {
         if let progress = update.progress, update.phase.isTransferring {
             ProgressView(value: progress)
                 .progressViewStyle(.linear)
-                .tint(OdeBrandTheme.accent)
+                .tint(accent.fill)
                 .accessibilityLabel(Text(statusLabel))
         } else if update.phase.isWorking {
             HStack(spacing: OdeSpacing.small) {

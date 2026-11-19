@@ -67,6 +67,9 @@ struct BrowserRootView: View {
             )
         )
         .environment(model.sidebarInteraction)
+        // The window's own banners and panels take the shown Space's accent;
+        // the sidebar and each page card set their Space's roles again.
+        .spaceColorRolesAvailable(for: model.browser.shownSpace?.settings.look)
         // Extension controls anywhere in the window open the panel into this
         // window's own row, so they read the host rather than being handed it.
         .environment(model.extensionSidePanel)
