@@ -1575,6 +1575,10 @@
     "start-page-chord": {
       "category": "fixed",
       "message": "Pressing ⌘T on a Start Page now completes the walkthrough's first step."
+    },
+    "harness-key-down": {
+      "category": "internal",
+      "message": "The test harness sends a posted key-down through the shortcuts as the app does."
     }
   }
 }

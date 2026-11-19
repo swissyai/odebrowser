@@ -177,7 +177,7 @@
                     guard
                         let key = Self.keyEvent(
                             key: event["key"] as? String ?? "", down: event["down"] as? Bool ?? true,
-                            command: event["command"] as? Bool ?? false, in: window)
+                            command: event["withCommand"] as? Bool ?? false, in: window)
                     else { continue }
                     let delay = (event["at"] as? Double ?? 0) / 1000
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { NSApp.postEvent(key, atStart: false) }

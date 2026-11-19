@@ -47,18 +47,34 @@
         }
 
         /// Posts one key event for `key` ("command", "t", "enter" or "tab"),
-        /// going `down` or up, with Command held when `command`. Answers when
-        /// it was posted, in seconds since 1970.
+        /// going `down` or up, with Command held when `withCommand` (a request
+        /// already names its command under "command"). Answers when it was
+        /// posted, in seconds since 1970.
+        ///
+        /// A key-up or a modifier change goes into the app's own queue, where
+        /// the walkthrough's key monitor meets it. A window that is never key
+        /// gets no key-down from the queue, so a key-down takes the shell key
+        /// monitor's route by hand: the walkthrough sees it first, then the
+        /// shortcuts, where Command-T opens the Command Bar as New Tab does.
         func postKey(_ arguments: [String: Any]) throws -> [String: Any] {
             let window = try targetWindow()
             let key = arguments["key"] as? String ?? ""
             let down = arguments["down"] as? Bool ?? true
-            let command = arguments["command"] as? Bool ?? false
+            let command = arguments["withCommand"] as? Bool ?? false
             guard let event = Self.keyEvent(key: key, down: down, command: command, in: window) else {
                 throw Failure(description: "No key named \(key)")
             }
             let postedAt = Date().timeIntervalSince1970
-            NSApp.postEvent(event, atStart: false)
+            if event.type == .keyDown {
+                try context().chrome.walkthrough?.observeKeyDown(event)
+                if key == "t", command {
+                    try commands().openNewTab()
+                } else if !shell.handleShortcut(event, at: .beforeOdeView) {
+                    window.sendEvent(event)
+                }
+            } else {
+                NSApp.postEvent(event, atStart: false)
+            }
             return ["postedAt": postedAt]
         }
 
