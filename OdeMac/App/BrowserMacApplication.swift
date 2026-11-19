@@ -290,7 +290,9 @@ final class BrowserMacApplication {
         let onboardingProgress = BrowserOnboardingProgressStore(
             core: core, environment: launchEnvironment.coreEnvironment,
             forcesSetup: launchEnvironment.forcesMacOnboardingSetup)
-        let startupBehavior = launch.startupBehavior { browser.startupBehavior(for: launchEnvironment) }
+        let startupBehavior = launch.startupBehavior {
+            BrowserMacHarness.storedStartup(of: browser) ?? browser.startupBehavior(for: launchEnvironment)
+        }
         // The core carries what each window showed into its own records once;
         // launch cleanup then keeps every tab a saved window will show.
         windowLayouts.adoptLegacyRecords(into: core)

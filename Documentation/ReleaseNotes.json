@@ -1507,6 +1507,10 @@
     "update-relaunch-reopens-as-left": {
       "category": "improved",
       "message": "After Ode updates and relaunches, every window opens on the tab it was showing instead of the Start Page."
+    },
+    "harness-update-relaunch": {
+      "category": "internal",
+      "message": "The test harness relaunches for a fixture update and reads each window's tabs."
     }
   }
 }

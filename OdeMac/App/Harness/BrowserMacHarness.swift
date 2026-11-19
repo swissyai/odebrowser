@@ -66,6 +66,10 @@ enum BrowserMacLaunchPhase: String, Sendable {
         /// `1` keeps first-run setup open on its page instead of finishing it,
         /// so a run can show and draw each page; `finishSetup` finishes it.
         static let holdSetupKey = "ODE_TEST_HARNESS_HOLD_SETUP"
+        /// `1` opens the launch's first window on what the session chose for
+        /// when Ode opens, as an installed launch does, rather than on the tab
+        /// it left, as every other isolated launch does.
+        static let storedStartupKey = "ODE_TEST_HARNESS_STORED_STARTUP"
         static let socketName = "harness.sock"
         static let phaseLogName = "harness-phases.log"
 
@@ -136,6 +140,13 @@ enum BrowserMacLaunchPhase: String, Sendable {
 
         static func phase(_ phase: BrowserMacLaunchPhase) {
             shared?.record(phase)
+        }
+
+        /// What `browser`'s session chose for when Ode opens, when the
+        /// harness runs and its launch asked for that choice; nil otherwise.
+        static func storedStartup(of browser: BrowserStore) -> StartupBehavior? {
+            guard isRunning, ProcessInfo.processInfo.environment[storedStartupKey] == "1" else { return nil }
+            return browser.workspaceModel?.appPreferences?.startup ?? AppPreferences.default.startup
         }
 
         /// First-run setup showed; the harness finishes it once the setup
@@ -217,6 +228,7 @@ enum BrowserMacLaunchPhase: String, Sendable {
         static var isRunning: Bool { false }
         static func attach(to shell: BrowserMacShell, launch: BrowserMacLaunchContext) {}
         static func phase(_ phase: BrowserMacLaunchPhase) {}
+        static func storedStartup(of browser: BrowserStore) -> StartupBehavior? { nil }
         static func onboardingShown(
             flow: BrowserOnboardingFlow, openOde: @escaping @MainActor () -> Void,
             skip: @escaping @MainActor () -> Void, complete: @escaping @MainActor () -> Void

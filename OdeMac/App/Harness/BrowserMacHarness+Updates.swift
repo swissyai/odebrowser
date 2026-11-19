@@ -29,6 +29,77 @@
             return ["phase": updates.model.phase.name, "fixture": updates.model.isFixture]
         }
 
+        /// Installs the update the sidebar offers, as its Restart button does,
+        /// then quits through `terminate:` once the reply is sent, as Sparkle
+        /// asks Ode to quit once its installer runs. The fixture installs
+        /// nothing; the next launch with the same session is the relaunch.
+        func restartToUpdate() throws -> [String: Any] {
+            guard let updates = shell.application?.softwareUpdates, !updates.isEnabled, updates.model.isFixture,
+                let version = updates.model.versionInstallingAtQuit
+            else { throw Failure(description: "No update fixture is ready to install") }
+            updates.model.installAndRelaunchNow()
+            quitSoon(clean: true)
+            return ["version": version, "reopensAfterQuit": updates.reopensAfterQuit]
+        }
+
+        /// Every window open now: its kind, its Space, the tab it shows and
+        /// the Space's pinned, saved and open tabs in order, a split as the
+        /// titles of its tabs; with the browser windows front to back as a
+        /// quit keeps them for the next launch.
+        func windowsState() throws -> [String: Any] {
+            guard let windows = shell.windows, let application = shell.application else {
+                throw Failure(description: "The browser is not running")
+            }
+            var described = windows.openWindowContexts.map { Self.describe($0.context, kind: $0.kind.name) }
+            if let privateWindow = windows.privateWindowContext {
+                described.append(Self.describe(privateWindow, kind: "private"))
+            }
+            return ["windows": described, "stacked": application.stackedWindowIDs.map(\.uuidString)]
+        }
+
+        /// Sends the commands that act on a window to the browser window
+        /// `index`, in the order they opened, or back to the last used one.
+        func targetBrowserWindow(index: Int?) throws -> [String: Any] {
+            guard let index else {
+                Self.targetedBrowserWindowID = nil
+                return ["targeted": false]
+            }
+            let open = shell.windows?.openWindowContexts.filter { $0.kind == .browser } ?? []
+            guard open.indices.contains(index) else { throw Failure(description: "No browser window \(index)") }
+            Self.targetedBrowserWindowID = open[index].context.windowID
+            return ["targeted": true, "windowID": open[index].context.windowID.uuidString]
+        }
+
+        private static func describe(_ context: BrowserMacWindowContext, kind: String) -> [String: Any] {
+            let browser = context.browser
+            var described: [String: Any] = ["kind": kind, "windowID": context.windowID.uuidString]
+            guard let space = browser.shownSpace else { return described }
+            func title(_ id: UUID) -> String { space.tabs.model(id)?.title ?? "" }
+            described["space"] = space.settings.name
+            described["tab"] = browser.shownTab?.title ?? ""
+            described["startPage"] = browser.shownTab?.surface == .startPage
+            described["sections"] = TabPlacement.all.map { placement -> [String: Any] in
+                let rows = space.sidebar.section(placement).rows.map { row -> String in
+                    row.members.count > 1
+                        ? row.kind.name + ": " + row.members.map(title).joined(separator: " | ")
+                        : title(row.id)
+                }
+                return ["placement": placement.name, "rows": rows]
+            }
+            return described
+        }
+
+        /// What this launch read from the one before and what its first window
+        /// opened on.
+        func launchState() throws -> [String: Any] {
+            guard let application = shell.application else { throw Failure(description: "The browser is not running") }
+            return [
+                "startupBehavior": application.startupBehavior.name,
+                "afterUpdate": shell.launchRecord?.previousLaunchEndedForUpdate ?? false,
+                "afterUncleanExit": shell.launchRecord?.previousLaunchEndedUncleanly ?? false,
+            ]
+        }
+
         /// Shows the earlier versions sheet in a window titled "Earlier
         /// versions": the list (`stage` "list") or a version ready to go back
         /// to with what it cannot keep ("ready").

@@ -313,6 +313,18 @@
                 "showEarlierVersions": { [self] arguments in
                     return showEarlierVersions(stage: arguments["stage"] as? String ?? "list")
                 },
+                "restartToUpdate": { [self] _ in
+                    return try restartToUpdate()
+                },
+                "launchState": { [self] _ in
+                    return try launchState()
+                },
+                "windowsState": { [self] _ in
+                    return try windowsState()
+                },
+                "targetBrowserWindow": { [self] arguments in
+                    return try targetBrowserWindow(index: arguments["index"] as? Int)
+                },
             ]
         }
 
@@ -709,6 +721,10 @@
         /// `targetBlankWindow` opened it.
         static var targetedBlankWindow: BrowserMacWindowContext?
 
+        /// The browser window keys, text and commands go to, as
+        /// `targetBrowserWindow` named it.
+        static var targetedBrowserWindowID: UUID?
+
         func context() throws -> BrowserMacWindowContext {
             if let blank = Self.targetedBlankWindow { return blank }
             if Self.targetsPrivateWindow {
@@ -716,6 +732,11 @@
                     throw Failure(description: "No private window is open")
                 }
                 return context
+            }
+            if let id = Self.targetedBrowserWindowID {
+                guard let context = shell.windows?.openWindowContexts.first(where: { $0.context.windowID == id })
+                else { throw Failure(description: "The targeted window is closed") }
+                return context.context
             }
             guard let context = shell.windows?.lastUsedContext else {
                 throw Failure(description: "No browser window is open")
@@ -811,7 +832,7 @@
         /// Quits once the reply is sent. A clean quit goes through
         /// `terminate:` from the run loop, as a menu's would: from inside a
         /// main-actor task it would wait on work that task holds back.
-        private func quitSoon(clean: Bool) {
+        func quitSoon(clean: Bool) {
             if clean {
                 NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0.05)
             } else {

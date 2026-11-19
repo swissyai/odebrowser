@@ -461,6 +461,18 @@ final class BrowserMacWindows {
             return application.windowCoordinator.existingModel(for: request.id).map(Self.context(of:))
         }
 
+        /// The stores of every browser and Blank Window open now, with each
+        /// one's kind, in the order they opened, for the harness to read and
+        /// type into.
+        var openWindowContexts: [(kind: BrowserMacWindowKind, context: BrowserMacWindowContext)] {
+            controllers.compactMap { controller in
+                guard controller.kind.hasWindowModel,
+                    let model = application.windowCoordinator.existingModel(for: controller.windowID)
+                else { return nil }
+                return (controller.kind, Self.context(of: model))
+            }
+        }
+
         /// The private window's stores while one is open, for the harness to
         /// type into.
         var privateWindowContext: BrowserMacWindowContext? {
