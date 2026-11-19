@@ -1531,6 +1531,10 @@
     "load-line-and-tab-spinner": {
       "category": "improved",
       "message": "Loading pages show a thin line in the Space's color across the top of the page, and the tab's icon turns into a spinner, instead of the address field filling."
+    },
+    "harness-page-load-state": {
+      "category": "internal",
+      "message": "The test harness reports the shown page's load state and load line."
     }
   }
 }

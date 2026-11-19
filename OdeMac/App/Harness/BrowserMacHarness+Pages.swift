@@ -13,6 +13,27 @@
         /// Runs `script`, the body of an async function that returns JSON
         /// text, in the shown page's main document, in a script world the
         /// page cannot see, through whichever engine shows it.
+        /// What the shown page's engine and the core say of its load: whether
+        /// the web view loads, how far, the address it is heading to, how
+        /// many navigations committed, any failure, whether the page's
+        /// loading indicators stand, and how its last load ended.
+        func pageLoadState() throws -> [String: Any] {
+            guard let page = try context().pages.activePage else { throw Failure(description: "No page is shown") }
+            return [
+                "engineLoading": page.webKitAdapter?.webView.isLoading ?? false,
+                "liveLoading": page.live.isLoading,
+                "pending": page.live.pendingNavigationURL?.absoluteString ?? "",
+                "committed": page.committedNavigationCount,
+                "progress": page.estimatedProgress,
+                "failure": page.live.failure != nil || page.webContentFailureMessage != nil,
+                "url": page.live.displayURL?.absoluteString ?? "",
+                "indicator": page.loadIndicator.frame(at: Date.timeIntervalSinceReferenceDate).isVisible,
+                "fraction": page.loadIndicator.frame(at: Date.timeIntervalSinceReferenceDate).fraction,
+                "phase": "\(page.loadIndicator.phase)",
+                "ending": page.loadEnding.map { "\($0)" } ?? "",
+            ]
+        }
+
         func probePage(_ script: String, timeout: Double) async throws -> [String: Any] {
             guard let page = try context().pages.activePage, let document = page.previewDocument else {
                 throw Failure(description: "The shown tab has no page that runs a reader")

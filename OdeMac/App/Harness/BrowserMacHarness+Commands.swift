@@ -543,6 +543,9 @@
         /// Commands that probe and drive pages, Quick Windows, extensions and shortcuts.
         private var pageCommands: [String: Command] {
             [
+                "pageLoadState": { [self] _ in
+                    return try pageLoadState()
+                },
                 "probePage": { [self] arguments in
                     return try await probePage(
                         arguments["script"] as? String ?? "", timeout: arguments["timeout"] as? Double ?? 5)
