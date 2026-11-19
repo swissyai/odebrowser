@@ -237,6 +237,8 @@ final class BrowserChromeState {
         }
         commandPaletteMode = nil
         startPageFocusRequest &+= 1
+        // The Start Page's own field is the Command Bar this opens.
+        walkthrough?.commandBarOpened()
     }
 
     func dismissCommandPalette() {

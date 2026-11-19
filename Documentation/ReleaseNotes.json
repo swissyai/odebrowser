@@ -1571,6 +1571,10 @@
     "harness-walkthrough": {
       "category": "internal",
       "message": "The test harness reads, restarts and skips the walkthrough and posts key events."
+    },
+    "start-page-chord": {
+      "category": "fixed",
+      "message": "Pressing ⌘T on a Start Page now completes the walkthrough's first step."
     }
   }
 }

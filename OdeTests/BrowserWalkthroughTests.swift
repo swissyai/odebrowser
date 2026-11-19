@@ -138,6 +138,19 @@ final class BrowserWalkthroughTests: XCTestCase {
         XCTAssertTrue(walkthrough.showsSurface)
     }
 
+    func testTheChordCompletesStepOneWhetherItOpensTheBarOrFocusesTheStartPagesField() {
+        for startPageFits in [false, true] {
+            let fixture = makeWalkthrough()
+            let walkthrough = fixture.walkthrough
+            fixture.chrome.startPageCommandBarFits(startPageFits)
+            walkthrough.restart()
+            walkthrough.mirror.modifiersChanged(command: true, option: false)
+            walkthrough.mirror.keyDown(.character("t"))
+            fixture.chrome.openNewTab(isStartPageSelected: true)
+            XCTAssertEqual(walkthrough.step, .goSomewhere, "Start Page fits the Command Bar: \(startPageFits)")
+        }
+    }
+
     func testStepsTwoToFourCompleteOnTheirOutcomesAndTheEndOpensGettingStarted() throws {
         let fixture = makeWalkthrough()
         let walkthrough = fixture.walkthrough
