@@ -459,6 +459,7 @@ final class BrowserMacApplication {
         .environment(\.browserSidebarWidgetRuntime, sidebarWidgets)
         .environment(\.browserSiteControlAnchor, siteControlAnchor)
         .environment(\.filterListUpdater, filterLists)
+        .environment(\.browserSpaceDataDeleter, pagePoolRegistry)
         .environment(gettingStartedMoves)
         .modifier(BrowserGettingStartedMoveObserver(model: model, moves: gettingStartedMoves))
         .modifier(BrowserGettingStartedTourPresentation(model: model))

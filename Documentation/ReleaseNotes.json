@@ -1547,6 +1547,10 @@
     "removed-space-tabs-archived": {
       "category": "improved",
       "message": "Removing a Space moves its tabs to the Archive of the Space that takes its place, where you can reopen them."
+    },
+    "space-quick-panel": {
+      "category": "new",
+      "message": "Right-click a Space at the bottom of the sidebar to rename it, change its color or icon, or remove it."
     }
   }
 }

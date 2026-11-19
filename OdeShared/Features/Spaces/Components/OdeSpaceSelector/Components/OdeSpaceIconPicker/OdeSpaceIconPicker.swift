@@ -20,6 +20,8 @@ struct OdeSpaceIconPicker<Space: BrowserSpaceIdentifying, SegmentContent: View>:
     @ViewBuilder let segmentContent: (Space) -> SegmentContent
 
     @State private var reorder = OdeSpacePickerReordering()
+    /// The Space whose quick panel is open, after a right-click on it.
+    @State private var panelSpaceID: UUID?
     @State private var frames: [UUID: CGRect] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -111,21 +113,10 @@ struct OdeSpaceIconPicker<Space: BrowserSpaceIdentifying, SegmentContent: View>:
                 #else
                     .accessibilityHint("Touch and hold for options to reorder Spaces")
                 #endif
-                .contextMenu {
-                    if let index = spaces.firstIndex(where: { $0.id == space.id }) {
-                        Group {
-                            Button("Move Left", systemImage: "arrow.left") {
-                                moveSpace(space.id, spaces[index - 1].id)
-                            }
-                            .disabled(index == 0)
-                            Button("Move Right", systemImage: "arrow.right") {
-                                moveSpace(space.id, spaces[index + 1].id)
-                            }
-                            .disabled(index == spaces.count - 1)
-                        }
-                        .odeMenuActionLabelStyle()
-                    }
-                }
+                .modifier(
+                    OdeSpaceIconPickerMenu(
+                        spaceID: space.id, spaceIDs: spaces.map(\.id), moveSpace: moveSpace,
+                        panelSpaceID: $panelSpaceID))
         } else {
             spaceButton(space)
         }
@@ -201,5 +192,59 @@ private struct OdeSpaceIconFramePreference: PreferenceKey {
         nextValue: () -> [UUID: Anchor<CGRect>]
     ) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// What a right-click on a Space offers: in a window that gives Spaces a
+/// quick panel, that panel, anchored to the Space's icon, which keeps moving
+/// the Space left and right; elsewhere, a menu that moves it.
+private struct OdeSpaceIconPickerMenu: ViewModifier {
+    let spaceID: UUID
+    let spaceIDs: [UUID]
+    let moveSpace: (UUID, UUID) -> Void
+    @Binding var panelSpaceID: UUID?
+
+    @Environment(\.browserSpaceQuickPanel) private var quickPanel
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+            if let quickPanel, let space = quickPanel.browser.spaceModel(spaceID) {
+                content
+                    .onSecondaryClick { panelSpaceID = spaceID }
+                    .popover(
+                        isPresented: Binding(
+                            get: { panelSpaceID == spaceID }, set: { if !$0 { panelSpaceID = nil } }),
+                        arrowEdge: .top
+                    ) {
+                        BrowserSpaceQuickPanel(
+                            space: space, host: quickPanel, moveLeft: move(by: -1), moveRight: move(by: 1),
+                            dismiss: { panelSpaceID = nil })
+                    }
+            } else {
+                menu(content)
+            }
+        #else
+            menu(content)
+        #endif
+    }
+
+    private func move(by offset: Int) -> (() -> Void)? {
+        guard let index = spaceIDs.firstIndex(of: spaceID), spaceIDs.indices.contains(index + offset) else {
+            return nil
+        }
+        let target = spaceIDs[index + offset]
+        return { moveSpace(spaceID, target) }
+    }
+
+    private func menu(_ content: Content) -> some View {
+        content.contextMenu {
+            Group {
+                Button("Move Left", systemImage: "arrow.left") { move(by: -1)?() }
+                    .disabled(move(by: -1) == nil)
+                Button("Move Right", systemImage: "arrow.right") { move(by: 1)?() }
+                    .disabled(move(by: 1) == nil)
+            }
+            .odeMenuActionLabelStyle()
+        }
     }
 }

@@ -31,6 +31,8 @@ struct BrowserRootSidebarContent: View {
         }
     }
 
+    @Environment(\.browserSpaceDataDeleter) private var spaceDataDeleter
+
     private var fullSidebar: some View {
         BrowserSidebar(
             browser: model.browser,
@@ -60,6 +62,11 @@ struct BrowserRootSidebarContent: View {
                 showsAddressChrome: !model.chrome.tabLayout.showsTopBar
             )
         }
+        .environment(
+            \.browserSpaceQuickPanel,
+            BrowserSpaceQuickPanelHost(
+                browser: model.browser, dataDeleter: spaceDataDeleter,
+                openEditor: { presentSpaceSettings(for: $0) }))
     }
 
     /// What this shell can do: a pointer rests over the chrome, nothing is aimed
