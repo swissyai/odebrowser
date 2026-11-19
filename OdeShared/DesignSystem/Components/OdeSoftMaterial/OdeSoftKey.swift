@@ -70,6 +70,7 @@ struct OdeSoftKey: View {
             }
         }
         .frame(width: side, height: side)
+        .zIndex(isDown ? 1 : 0)
         .animation(Timing.animation(down: isDown, reduceMotion: reduceMotion), value: isDown)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(name))
@@ -96,7 +97,7 @@ struct OdeSoftKey: View {
             OdeSoftInnerShadow(
                 cornerRadius: radius, color: palette.ground,
                 offset: CGSize(width: side * rim.x, height: side * rim.y),
-                blur: side * rim.blur, spread: side * rim.spread, blurScale: 0.5)
+                blur: side * rim.blur, spread: side * rim.spread)
         }
     }
 

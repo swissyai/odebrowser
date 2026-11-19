@@ -74,17 +74,21 @@ struct OdeSoftInnerShadow: View {
     /// The blur as a CSS box shadow states it.
     let blur: CGFloat
     let spread: CGFloat
-    /// The SwiftUI blur radius for each point of `blur`, set by measuring the
-    /// drawn pixels against the material's references: three quarters for the
-    /// broad lit and shade layers, a half for a pressed key's thin rim fade.
-    var blurScale: CGFloat = 0.75
+    /// The SwiftUI blur radius for each point of `blur`, matching CSS's blur
+    /// (twice the Gaussian standard deviation).
+    var blurScale: CGFloat = 0.5
 
     var body: some View {
-        GeometryReader { proxy in
-            let frame = CGRect(origin: .zero, size: proxy.size)
-            let margin = blur * 2 + abs(offset.width) + abs(offset.height) + spread + 4
-            let hole = frame.offsetBy(dx: offset.width, dy: offset.height).insetBy(dx: spread, dy: spread)
-            Path { path in
+        // Canvas applies the Gaussian blur inside Core Graphics so both the
+        // window server and offscreen layer renders draw the soft inner edge.
+        Canvas { context, size in
+            let frame = CGRect(origin: .zero, size: size)
+            context.clip(to: RoundedRectangle(cornerRadius: cornerRadius, style: .circular).path(in: frame))
+            context.drawLayer { layer in
+                layer.addFilter(.blur(radius: blur * blurScale))
+                let margin = blur * 2 + abs(offset.width) + abs(offset.height) + spread + 4
+                let hole = frame.offsetBy(dx: offset.width, dy: offset.height).insetBy(dx: spread, dy: spread)
+                var path = Path()
                 path.addRect(frame.insetBy(dx: -margin, dy: -margin))
                 if hole.width > 0, hole.height > 0 {
                     path.addRoundedRect(
@@ -93,11 +97,9 @@ struct OdeSoftInnerShadow: View {
                             width: max(0, cornerRadius - spread), height: max(0, cornerRadius - spread)),
                         style: .circular)
                 }
+                layer.fill(path, with: .color(color), style: FillStyle(eoFill: true))
             }
-            .fill(color, style: FillStyle(eoFill: true))
-            .blur(radius: blur * blurScale)
         }
-        .mask(RoundedRectangle(cornerRadius: cornerRadius, style: .circular))
         .allowsHitTesting(false)
     }
 }

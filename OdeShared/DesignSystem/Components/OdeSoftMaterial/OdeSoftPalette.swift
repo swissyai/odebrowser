@@ -81,7 +81,7 @@ struct OdeSoftPalette: Equatable {
         keyTint: Tint(
             face: Color(softHex: 0x7D4E4D), lit: Color(softHex: 0x905959), shade: Color(softHex: 0x6A4242),
             legend: Color(softHex: 0xDBCECE)),
-        rimFade: RimFade(x: 0.015, y: 0.03, blur: 0.06, spread: 0),
+        rimFade: RimFade(x: 0.015, y: 0.03, blur: 0.08, spread: 0.005),
         floatingShadow: Color.black.opacity(0.45),
         isDark: true
     )

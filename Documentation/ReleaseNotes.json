@@ -1603,6 +1603,10 @@
     "walkthrough-panel-floating": {
       "category": "fixed",
       "message": "Floating walkthrough panels no longer show a light upper-left halo."
+    },
+    "soft-key-inner-light": {
+      "category": "fixed",
+      "message": "Pressed soft keys keep their inner light catch when pressed alone in dark mode."
     }
   }
 }
