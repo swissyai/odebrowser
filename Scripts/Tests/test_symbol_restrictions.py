@@ -75,6 +75,9 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("OdeCore/src/OdeCore/Contracts/Downloads/DownloadTextField.cs", "message"): NOT_A_SYMBOL,
     ("OdeCore/src/OdeCore/Contracts/Search/BuiltInSearchProvider.cs", "translate"): NOT_A_SYMBOL,
     ("OdeMac/Infrastructure/WebKit/BrowserLinkContextContentBridge.swift", "video"): NOT_A_SYMBOL,
+    ("OdeCore/src/OdeCore/Domain/Palette/Finders/MediaFinder.cs", "video"): NOT_A_SYMBOL,
+    ("OdeShared/Application/MediaSessions/BrowserMediaSessionStore.swift", "video"): NOT_A_SYMBOL,
+    ("OdeShared/Infrastructure/WebKit/MediaSessions/MediaSessionContentBridge.swift", "video"): NOT_A_SYMBOL,
     ("OdeMac/Infrastructure/WebKit/BrowserPage+HostedWebNotifications.swift", "message"): NOT_A_SYMBOL,
     ("OdeShared/Infrastructure/WebKit/Geolocation/GeolocationCoordinator.swift", "message"): NOT_A_SYMBOL,
     ("OdeShared/Features/Chrome/Components/BrowserCommandPalette/BrowserCommandPalette.swift", "swift"):
