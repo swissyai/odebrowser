@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// How a soft shape sits in the ground: raised out of it, sunk into it, or
-/// flush, when it is the surface itself.
+/// How a soft shape sits in the ground: raised out of it, sunk into it, flush
+/// when it is the surface itself, or floating over another ground without a lit
+/// edge.
 enum OdeSoftRelief: Equatable {
     case raised
     case sunk
     case flush
+    case floating
 }
 
 /// One soft shape made of the ground: its shape exists only because one edge
@@ -53,6 +55,10 @@ struct OdeSoftSurface: View {
             }
         case .flush:
             shape.fill(face)
+        case .floating:
+            // An element draws the lit edge only when it sits on its own ground.
+            shape.fill(face)
+                .shadow(color: palette.floatingShadow, radius: 16, x: 0, y: 10)
         }
     }
 }

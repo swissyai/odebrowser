@@ -1599,6 +1599,10 @@
     "walkthrough-step1-chrome": {
       "category": "improved",
       "message": "Step 1 of the walkthrough now shows the Ode mark and progress dots."
+    },
+    "walkthrough-panel-floating": {
+      "category": "fixed",
+      "message": "Floating walkthrough panels no longer show a light upper-left halo."
     }
   }
 }

@@ -33,6 +33,8 @@ struct OdeSoftPalette: Equatable {
     /// How the tint fades into the ground at a pressed key's rim, which the
     /// two appearances draw differently.
     let rimFade: RimFade
+    /// Soft shade shadow for a surface floating over another ground.
+    let floatingShadow: Color
     let isDark: Bool
 
     /// The inner shadow that fades a pressed key's tint into the ground at
@@ -61,6 +63,7 @@ struct OdeSoftPalette: Equatable {
             face: Color(softHex: 0xF8C3BF), lit: Color(softHex: 0xFFE0DB), shade: Color(softHex: 0xD3A6A2),
             legend: Color(softHex: 0x6B5452)),
         rimFade: RimFade(x: 0, y: 0, blur: 0.07, spread: 0.012),
+        floatingShadow: Color(softHex: 0x14183C).opacity(0.18),
         isDark: false
     )
 
@@ -79,6 +82,7 @@ struct OdeSoftPalette: Equatable {
             face: Color(softHex: 0x7D4E4D), lit: Color(softHex: 0x905959), shade: Color(softHex: 0x6A4242),
             legend: Color(softHex: 0xDBCECE)),
         rimFade: RimFade(x: 0.015, y: 0.03, blur: 0.06, spread: 0),
+        floatingShadow: Color.black.opacity(0.45),
         isDark: true
     )
 

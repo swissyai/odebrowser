@@ -253,6 +253,11 @@ final class BrowserWalkthroughTests: XCTestCase {
         XCTAssertEqual(variation[NSNumber(value: 0x6F70_737A)], 46)
     }
 
+    func testFloatingSurfaceReliefIsDistinctFromRaised() {
+        XCTAssertNotEqual(OdeSoftRelief.floating, .raised)
+        XCTAssertNotEqual(OdeSoftPalette.light.floatingShadow, OdeSoftPalette.dark.floatingShadow)
+    }
+
     // MARK: - Fixtures
 
     private struct Fixture {

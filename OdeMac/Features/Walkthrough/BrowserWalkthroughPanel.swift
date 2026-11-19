@@ -57,7 +57,7 @@ struct BrowserWalkthroughPanel: View {
         .background {
             GeometryReader { proxy in
                 let short = min(proxy.size.width, proxy.size.height)
-                OdeSoftSurface(relief: .raised, cornerRadius: short * 0.21, shortSide: short)
+                OdeSoftSurface(relief: .floating, cornerRadius: short * 0.21, shortSide: short)
             }
         }
         .animation(reduceMotion ? .linear(duration: 0.1) : .easeOut(duration: 0.2), value: step)
