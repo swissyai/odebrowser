@@ -83,7 +83,7 @@ struct BrowserOnboardingStepContent: View, BrowserOnboardingPages {
             continueWithoutImporting: flow.continueWithoutImporting,
             continueImport: flow.continueImportQueue,
             cancelRead: flow.cancelImportRead,
-            back: back
+            back: flow.state?.backStep == .welcome ? nil : back
         )
         .id(flow.step)
     }

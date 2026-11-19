@@ -51,7 +51,7 @@ final class BrowserMacWindowModel {
         chrome = BrowserChromeState(
             sidebarIsPresented: windowState.sidebarIsPresented ?? true,
             utilityPresentation: BrowserUtilityPresentationState(defaults: utilityDefaults))
-        chrome.gettingStartedTour = BrowserGettingStartedTour(
+        chrome.walkthrough = BrowserWalkthrough(
             defaults: browser.isPrivateBrowsing ? nil : utilityDefaults, browser: browser, chrome: chrome)
     }
 }

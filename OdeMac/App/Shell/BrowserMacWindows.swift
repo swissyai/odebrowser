@@ -307,8 +307,7 @@ final class BrowserMacWindows {
             cascadingFrom: NSApp.keyWindow.flatMap { browserWindowID(of: $0) == nil ? nil : $0 },
             activation: activation,
             content: { window in
-                window.gettingStartedTour = model.chrome.gettingStartedTour
-                model.chrome.gettingStartedTour?.attach(to: window)
+                model.chrome.walkthrough?.attach(to: window)
                 return application.browserWindowContent(model)
             },
             closed: { [weak self] controller in

@@ -12,11 +12,6 @@ import SwiftUI
 struct BrowserCommandPaletteCard: View {
     // MARK: - Static Variables
 
-    #if os(macOS)
-        /// The result area below which the tour's cue takes its small size:
-        /// the medium one would leave less room than an answer card needs.
-        private static let roomForFullTourCue: CGFloat = 360
-    #endif
 
     // MARK: - Variables
 
@@ -24,7 +19,6 @@ struct BrowserCommandPaletteCard: View {
     @Environment(\.browserCommandPaletteTransitionPhase) private var transitionPhase
     @Environment(\.browserChromeAppearance) private var chromeAppearance
     #if os(macOS)
-        @Environment(BrowserGettingStartedTour.self) private var tour: BrowserGettingStartedTour?
         @Environment(BrowserGettingStartedMoves.self) private var moves: BrowserGettingStartedMoves?
         @Environment(\.browserNativeTabs) private var nativeTabs
     #endif
@@ -41,7 +35,7 @@ struct BrowserCommandPaletteCard: View {
     /// How much taller than its minimum the input line has grown at a larger
     /// text size.
     @State private var fieldExcessHeight: CGFloat = 0
-    @State private var tourCueHeight: CGFloat = 0
+    @State private var guideHintHeight: CGFloat = 0
     /// How tall the provider chips' row is, which a larger text size makes
     /// taller than its least height.
     @State private var chipRowHeight = BrowserCommandPaletteMetrics.providerChipRowHeight
@@ -135,31 +129,14 @@ struct BrowserCommandPaletteCard: View {
                     results
                 }
             }
-            tourCue
+            guideHint
         }
     }
 
     @ViewBuilder
-    private var tourCue: some View {
+    private var guideHint: some View {
         #if os(macOS)
-            if let tour, tour.isShowingGuide, tour.step == .answer {
-                VStack(spacing: OdeSpacing.small) {
-                    Divider()
-                    // A short Command Bar takes the smaller cue, so the
-                    // answer it points to stays in view above it.
-                    BrowserGettingStartedTourCue(
-                        tour: tour, runCommand: { model.commands?.perform($0).wasPerformed == true },
-                        size: maximumResultAreaHeight < Self.roomForFullTourCue ? .small : .medium,
-                        showsProgress: true)
-                }
-                .padding(OdeSpacing.medium)
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: {
-                    tourCueHeight = $0
-                }
-                .onDisappear { tourCueHeight = 0 }
-            } else if let state = savedGuideState, let moves, state.chapter.showsMoves,
+            if let state = savedGuideState, let moves, state.chapter.showsMoves,
                 let move = state.move ?? moves.next,
                 let hint = move.paletteHint(
                     for: model.query, provider: model.activeProvider, offer: model.providerOffer,
@@ -197,9 +174,9 @@ struct BrowserCommandPaletteCard: View {
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: {
-                    tourCueHeight = $0
+                    guideHintHeight = $0
                 }
-                .onDisappear { tourCueHeight = 0 }
+                .onDisappear { guideHintHeight = 0 }
             }
         #endif
     }
@@ -256,7 +233,7 @@ struct BrowserCommandPaletteCard: View {
     private var resultAreaHeight: CGFloat {
         let chips = model.providerChips.isEmpty ? 0 : chipRowHeight
         let grownField = presentation.growsFromField ? fieldExcessHeight : 0
-        return max(0, maximumResultAreaHeight - chips - grownField - tourCueHeight)
+        return max(0, maximumResultAreaHeight - chips - grownField - guideHintHeight)
     }
 
     /// The card's own outline at rest, and the field's while the card is

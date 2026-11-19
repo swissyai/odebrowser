@@ -905,7 +905,7 @@ extension BrowserRootModel {
     /// through the same native guide replay and page-selection route.
     private func didSelectPaletteTab() {
         pages.select()
-        if browser.shownTab?.nativeTabContent == .gettingStarted { chrome.gettingStartedTour?.replay() }
+        if browser.shownTab?.nativeTabContent == .gettingStarted { chrome.walkthrough?.restart() }
         address = browser.shownTab?.url ?? ""
     }
 

@@ -95,7 +95,7 @@ extension BrowserMacApplication {
         guard let host = hostWindow(window) else { return }
         host.browser.openGettingStarted()
         host.pages.select()
-        host.chrome.gettingStartedTour?.replay()
+        host.chrome.walkthrough?.restart()
     }
 
     // MARK: - Actions - Lifecycle

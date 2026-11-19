@@ -101,13 +101,13 @@ final class BrowserMacWindowCoordinator {
         }
         // Setup may finish before the held browser window exists. Its one-shot
         // presentation follows the copied selection into that window alone.
-        if let guide = source.gettingStartedTourRequest,
+        if let guide = source.walkthroughRequest,
             windowBrowser.shownSpace?.id == guide.spaceID,
             windowBrowser.shownSpace?.profileID == guide.profileID,
             windowBrowser.selectedTabID(in: guide.spaceID) == guide.tabID
         {
-            windowBrowser.gettingStartedTourRequest = guide
-            source.gettingStartedTourRequest = nil
+            windowBrowser.walkthroughRequest = guide
+            source.walkthroughRequest = nil
         }
         let transient = BrowserTransientBrowsingCoordinator()
         let windowPages = pages.makeWindowPool(

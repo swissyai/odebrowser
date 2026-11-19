@@ -63,10 +63,7 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
             reopenArchivedTab: reopenArchivedTab,
             copy: copy,
             copyInline: copyInline,
-            didCopyCard: { [chrome] kind in chrome.gettingStartedTour?.copiedCard(kind) },
-            didOfferQuickAnswer: { [chrome] copy, hasNumericAnswer in
-                chrome.gettingStartedTour?.offerAnswer(copy, hasNumericAnswer: hasNumericAnswer)
-            },
+            didGoSomewhere: { [chrome] in chrome.walkthrough?.wentSomewhereFromCommandBar() },
             currentTitle: menuTitle(of:)
         )
     }

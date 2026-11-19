@@ -203,7 +203,6 @@ final class BrowserCommandPaletteNativeEditingTests: XCTestCase {
                     initial.coordinator.perform(#selector(NSResponder.insertTab(_:)), in: initial.editor, modifiers: [])
                 )
                 XCTAssertEqual(NSPasteboard.general.string(forType: .string), "36")
-                XCTAssertEqual(fixture.tour.step, .save)
             } else {
                 // The real palette's Exit command calls this same bound action.
                 initial.coordinator.model.dismiss()
@@ -226,7 +225,6 @@ final class BrowserCommandPaletteNativeEditingTests: XCTestCase {
             }
             XCTAssertEqual(reopened.coordinator.model.tabCopyCandidate?.row.card?.value, "56")
             XCTAssertEqual(reopened.editor.string, "8 * 7")
-            if !copiesAnswer { XCTAssertTrue(fixture.tour.answerIsReady) }
         }
     }
 
@@ -345,7 +343,6 @@ private final class PaletteReopenFixture {
     )
 
     let root: BrowserRootModel
-    let tour: BrowserGettingStartedTour
     let commands: BrowserCommandPaletteCommandRegistry
     let host: NSHostingView<PaletteReopenSurface>
     private let window: NSWindow
@@ -368,9 +365,6 @@ private final class PaletteReopenFixture {
             browser: browser, pages: pages, chrome: BrowserChromeState(),
             spaceAccess: BrowserSpaceAccessController(), windowState: nil,
             startupBehavior: .lastActiveTab, persistedSidebarWidth: 260)
-        tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: root.chrome)
-        root.chrome.gettingStartedTour = tour
-        tour.start(try XCTUnwrap(browser.shownTabAssignment), automatically: false)
         commands = root.paletteRegistry(windows: nil, layoutDirection: .leftToRight, shortcuts: nil)
         host = NSHostingView(rootView: PaletteReopenSurface(model: root))
         window = NSWindow(

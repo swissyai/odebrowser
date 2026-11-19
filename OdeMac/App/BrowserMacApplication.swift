@@ -462,7 +462,7 @@ final class BrowserMacApplication {
         .environment(\.browserSpaceDataDeleter, pagePoolRegistry)
         .environment(gettingStartedMoves)
         .modifier(BrowserGettingStartedMoveObserver(model: model, moves: gettingStartedMoves))
-        .modifier(BrowserGettingStartedTourPresentation(model: model))
+        .modifier(BrowserWalkthroughPresentation(model: model))
         #if DEBUG || ODE_REVIEW_BUILD
             .modifier(BrowserMacHarnessActiveAppearanceModifier())
         #endif

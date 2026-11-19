@@ -55,6 +55,9 @@ struct BrowserCommandPaletteCommandRegistry {
     let didCopyCard: (PaletteCardKind) -> Void
     /// Tab-eligible copy action and whether a numeric answer exists, without query or value.
     let didOfferQuickAnswer: (_ copy: (@MainActor () -> Bool)?, _ hasNumericAnswer: Bool) -> Void
+    /// Reports that a chosen row took the person somewhere and closed the
+    /// palette, without the query or the row.
+    let didGoSomewhere: () -> Void
     var canCopy: Bool { inlineCopier != nil || copier != nil }
     /// What a command is called now, where that follows what the window
     /// shows, such as Show Tabs on Top; nil for its own title.
@@ -81,6 +84,7 @@ struct BrowserCommandPaletteCommandRegistry {
         copyInline: ((String) -> Bool)? = nil,
         didCopyCard: @escaping (PaletteCardKind) -> Void = { _ in },
         didOfferQuickAnswer: @escaping ((@MainActor () -> Bool)?, Bool) -> Void = { _, _ in },
+        didGoSomewhere: @escaping () -> Void = {},
         currentTitle: @escaping (ShortcutCommand) -> LocalizedStringResource? = { _ in nil }
     ) {
         self.commands = commands
@@ -109,6 +113,7 @@ struct BrowserCommandPaletteCommandRegistry {
         inlineCopier = copyInline
         self.didCopyCard = didCopyCard
         self.didOfferQuickAnswer = didOfferQuickAnswer
+        self.didGoSomewhere = didGoSomewhere
         self.currentTitle = currentTitle
     }
 

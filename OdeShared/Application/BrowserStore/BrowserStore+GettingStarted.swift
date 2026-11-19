@@ -29,12 +29,12 @@ extension BrowserStore {
             BrowserSpaceRuntimeAssignment(space: firstSpace) == assignment
         else { return nil }
         selectSpace(firstSpace.id)
-        // The guide setup opens is an open tab; saving it is the tour's last
-        // step, and the tour leaves it saved however it ends.
+        // The guide setup opens is an open tab; the walkthrough leaves it
+        // saved however it ends.
         guard let tabID = openGettingStarted(placement: .current) else { return nil }
         let guide = BrowserTabRuntimeAssignment(
             tabID: tabID, spaceID: assignment.spaceID, profileID: assignment.profileID)
-        gettingStartedTourRequest = guide
+        walkthroughRequest = guide
         return guide
     }
 

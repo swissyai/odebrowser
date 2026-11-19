@@ -11,7 +11,7 @@
         var practiceSplit: () -> Void = {}
         var compact = false
 
-        @Environment(BrowserGettingStartedTour.self) private var tour: BrowserGettingStartedTour?
+        @Environment(BrowserWalkthrough.self) private var walkthrough: BrowserWalkthrough?
         @State private var couldNotRun = false
 
         private var shown: BrowserGettingStartedMove? { selection ?? moves.next }
@@ -73,7 +73,7 @@
                     Button {
                         couldNotRun = !runCommand(command)
                     } label: {
-                        if let shortcut = tour?.shortcut(for: command) {
+                        if let shortcut = walkthrough?.shortcut(for: command) {
                             BrowserGettingStartedTourKeycaps(
                                 keys: shortcut.keycapLabels, confirmed: moves.done.contains(move), small: compact,
                                 spokenDescription: shortcut.spokenDescription)

@@ -459,12 +459,6 @@
                 "showKeychainPage": { [self] arguments in
                     return showKeychainPage(arguments)
                 },
-                "completeTourAnswer": { [self] _ in
-                    return try completeTourAnswer()
-                },
-                "finishTour": { [self] arguments in
-                    return try finishTour(arguments)
-                },
             ]
         }
 

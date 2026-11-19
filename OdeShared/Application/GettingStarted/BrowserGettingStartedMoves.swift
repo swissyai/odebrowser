@@ -219,6 +219,11 @@ final class BrowserGettingStartedMoves {
     /// The launch's record, which the features report to.
     static var current: BrowserGettingStartedMoves?
 
+    /// Posted each time the person makes a move, done before or not, with
+    /// the move's raw value under "move". The walkthrough's site search step
+    /// completes on it.
+    static let moveMade = Notification.Name("BrowserGettingStartedMoves.moveMade")
+
     // MARK: - Variables
 
     private(set) var done: Set<BrowserGettingStartedMove>
@@ -250,6 +255,7 @@ final class BrowserGettingStartedMoves {
 
     /// Records that the person did `move`.
     func record(_ move: BrowserGettingStartedMove) {
+        NotificationCenter.default.post(name: Self.moveMade, object: self, userInfo: ["move": move.rawValue])
         guard done.insert(move).inserted else { return }
         defaults?.set(done.map(\.rawValue).sorted(), forKey: Self.defaultsKey)
     }

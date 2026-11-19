@@ -18,7 +18,8 @@ struct BrowserOnboardingImportPage: View {
     let continueImport: () -> Void
     /// Stops reading the chosen browser, leaving the choice as it was.
     let cancelRead: () -> Void
-    let back: BrowserOnboardingBackAction
+    /// What Back does, or nil when the step before shows nothing to go back to.
+    let back: BrowserOnboardingBackAction?
 
     private var hasSelection: Bool { sources.contains(where: isSelected) }
 

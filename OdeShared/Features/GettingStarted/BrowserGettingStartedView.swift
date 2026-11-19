@@ -11,7 +11,7 @@
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(BrowserGettingStartedMoves.self) private var moves: BrowserGettingStartedMoves?
         @Environment(\.browserNativeTabActions) private var actions
-        @Environment(BrowserGettingStartedTour.self) private var tour: BrowserGettingStartedTour?
+        @Environment(BrowserWalkthrough.self) private var walkthrough: BrowserWalkthrough?
 
         init(
             state: BrowserGettingStartedState = BrowserGettingStartedState(),
@@ -28,44 +28,31 @@
 
         var body: some View {
             GeometryReader { geometry in
-                if let tour, tour.isShowingGuide {
-                    VStack(spacing: OdeSpacing.large) {
+                ScrollView {
+                    VStack(spacing: OdeSpacing.extraExtraLarge) {
                         masthead
-                        BrowserGettingStartedTourView(tour: tour, runCommand: actions.runCommand) {
-                            tour.dismiss(completed: true)
-                            state.chapter = .moves
+                        if state.chapter.showsMoves, let moves {
+                            BrowserGettingStartedMovesStage(
+                                moves: moves, selection: $state.move, runCommand: actions.runCommand,
+                                context: guideContext(), openSearchSettings: openSearchSettings,
+                                practiceSplit: { selectChapter(.splitView) },
+                                compact: geometry.size.height < 500
+                            )
+                            .frame(minHeight: max(260, geometry.size.height - 140))
+                        } else {
+                            practiceStage(wide: geometry.size.width >= 820, height: geometry.size.height)
                         }
                     }
                     .padding(geometry.size.width < 600 ? OdeSpacing.large : 30)
-                    .background(OdeBrandTheme.canvas)
-                } else {
-                    ScrollView {
-                        VStack(spacing: OdeSpacing.extraExtraLarge) {
-                            masthead
-                            if state.chapter.showsMoves, let moves {
-                                BrowserGettingStartedMovesStage(
-                                    moves: moves, selection: $state.move, runCommand: actions.runCommand,
-                                    context: guideContext(), openSearchSettings: openSearchSettings,
-                                    practiceSplit: { selectChapter(.splitView) },
-                                    compact: geometry.size.height < 500
-                                )
-                                .frame(minHeight: max(260, geometry.size.height - 140))
-                            } else {
-                                practiceStage(wide: geometry.size.width >= 820, height: geometry.size.height)
-                            }
-                        }
-                        .padding(geometry.size.width < 600 ? OdeSpacing.large : 30)
-                        .frame(maxWidth: 1080).frame(maxWidth: .infinity)
-                    }
-                    .browserNativeScrollState(state.scroll)
-                    .background(OdeBrandTheme.canvas)
+                    .frame(maxWidth: 1080).frame(maxWidth: .infinity)
                 }
+                .browserNativeScrollState(state.scroll)
+                .background(OdeBrandTheme.canvas)
             }
             .environment(practice.sidebarInteraction)
             .onDisappear { practice.sidebarInteraction.cancel() }
             .onChange(of: moves?.requestedMove, initial: true) { _, requested in
                 guard let requested else { return }
-                tour?.dismiss()
                 state.chapter = .moves
                 state.move = requested
                 moves?.requestedMove = nil
@@ -78,18 +65,16 @@
                 OdeMark().frame(width: 22, height: 22)
                 Text("Getting Started").font(OdeTypography.sans(13, weight: .semibold))
                 Spacer()
-                if tour?.isRunning != true {
-                    topics
-                    Button("Browse", systemImage: "arrow.right", action: browse).buttonStyle(.odeSecondary)
-                }
+                topics
+                Button("Browse", systemImage: "arrow.right", action: browse).buttonStyle(.odeSecondary)
             }
         }
 
         private var topics: some View {
             Menu {
                 Group {
-                    if let tour {
-                        Button("Take the quick tour", systemImage: "play") { tour.replay() }
+                    if let walkthrough {
+                        Button("Start the walkthrough", systemImage: "play") { walkthrough.restart() }
                     }
                     Menu("Everyday moves", systemImage: "command") {
                         ForEach(BrowserGettingStartedMove.allCases) { move in

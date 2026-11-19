@@ -12,12 +12,12 @@ final class BrowserMacWindowCoordinatorTests: XCTestCase {
             fixture.browser.openGettingStartedAfterSetup(matching: BrowserSpaceRuntimeAssignment(space: space)))
         let initial = try XCTUnwrap(fixture.coordinator.model(for: .initial))
         defer { fixture.coordinator.closeWindow(initial.id) }
-        XCTAssertEqual(initial.browser.gettingStartedTourRequest, guide)
-        XCTAssertNil(fixture.browser.gettingStartedTourRequest)
+        XCTAssertEqual(initial.browser.walkthroughRequest, guide)
+        XCTAssertNil(fixture.browser.walkthroughRequest)
         let second = try XCTUnwrap(fixture.coordinator.model(for: .normal(sourceWindowID: nil)))
         defer { fixture.coordinator.closeWindow(second.id) }
-        XCTAssertNil(second.browser.gettingStartedTourRequest)
-        XCTAssertFalse(try XCTUnwrap(second.chrome.gettingStartedTour).isRunning)
+        XCTAssertNil(second.browser.walkthroughRequest)
+        XCTAssertFalse(try XCTUnwrap(second.chrome.walkthrough).isRunning)
     }
 
     func testQuickWindowPromotionReusesAHiddenWindowAndRevealsThePromotedTab() throws {

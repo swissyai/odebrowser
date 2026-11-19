@@ -712,6 +712,7 @@ final class BrowserCommandPaletteModel {
         guard let result = BrowserCommandPaletteActivation.of(activation)?.run(row, self),
             result.wasPerformed, activation.closesPalette
         else { return }
+        commands?.didGoSomewhere()
         if !keepsQueryPrivate {
             try? browser.core.send(
                 RecordPaletteChoice(

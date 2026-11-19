@@ -7,8 +7,8 @@ final class BrowserChromeState {
     // MARK: - Variables
 
     let utilityPresentation: BrowserUtilityPresentationState
-    /// This window alone owns a running first-run tour.
-    var gettingStartedTour: BrowserGettingStartedTour?
+    /// This window's welcome walkthrough.
+    var walkthrough: BrowserWalkthrough?
     /// Which pinned or saved tab's preview card the window shows.
     let tabPreviewHover = BrowserTabPreviewHover()
     /// The title the sidebar as icons shows beside the icon under the pointer.
@@ -190,7 +190,7 @@ final class BrowserChromeState {
         commandPaletteDraft = ""
         commandPaletteFocusRequest &+= 1
         commandPaletteMode = .newTab
-        gettingStartedTour?.commandBarOpened()
+        walkthrough?.commandBarOpened()
     }
 
     /// Opens the Command Bar over the window with `draft`, what was typed on

@@ -1559,6 +1559,10 @@
     "soft-material": {
       "category": "internal",
       "message": "Ode has soft raised, sunk and flush surfaces and keys that follow a pressed key, for the new welcome."
+    },
+    "welcome-walkthrough": {
+      "category": "new",
+      "message": "A new welcome: press ⌘T, then try the Command Bar, saving a tab and searching a site in your own window, with keys that follow yours."
     }
   }
 }

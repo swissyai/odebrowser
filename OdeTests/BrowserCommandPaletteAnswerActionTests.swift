@@ -423,7 +423,7 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
         XCTAssertGreaterThan(named, 50)
     }
 
-    func testExactGettingStartedQueriesReplayThroughRealPaletteSelection() async throws {
+    func testExactGettingStartedQueriesRestartTheWalkthroughThroughRealPaletteSelection() async throws {
         for query in ["get started", "getting started"] {
             let browser = BrowserStore(seed: .preview)
             let source = try XCTUnwrap(browser.shownTabAssignment)
@@ -431,8 +431,8 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
             browser.selectTab(source.tabID)
             let root = makeRoot(browser: browser)
             defer { root.pages.reconcile(validTabIDs: []) }
-            let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: root.chrome)
-            root.chrome.gettingStartedTour = tour
+            let walkthrough = BrowserWalkthrough(defaults: nil, browser: browser, chrome: root.chrome)
+            root.chrome.walkthrough = walkthrough
             let action = BrowserMacApplicationAction.gettingStarted.name
             let commands = BrowserCommandPaletteCommandRegistry(
                 commands: [], applicationActions: [action],
@@ -440,7 +440,7 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
                     guard name == action else { return false }
                     browser.openGettingStarted()
                     root.pages.select()
-                    tour.replay()
+                    walkthrough.restart()
                     return true
                 })
             let model = BrowserCommandPaletteModel(
@@ -463,14 +463,15 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
                 "Unexpected lead for \(query): \(lead.kind.name), \(lead.title)")
             model.pressReturn()
             XCTAssertEqual(browser.shownTab?.id, guideID)
-            XCTAssertTrue(tour.isShowingGuide)
-            XCTAssertEqual(tour.step, .commandBar)
+            XCTAssertTrue(walkthrough.isRunning)
+            XCTAssertEqual(walkthrough.step, .pressCommandT)
+            XCTAssertEqual(walkthrough.state.done, 0)
             XCTAssertFalse(root.chrome.isCommandPalettePresented)
             XCTAssertEqual(browser.shownSpace?.tabs.models.filter { $0.nativeTabContent == .gettingStarted }.count, 1)
         }
     }
 
-    func testEmptySelectionPaletteReplaysSavedGuideThroughProductionActionsAndPreservesOrdinaryTabs() async throws {
+    func testEmptySelectionPaletteRestartsTheWalkthroughOnTheSavedGuideAndPreservesOrdinaryTabs() async throws {
         for query in ["get started", "getting started", "Tour regression notes"] {
             let other = TabState.Seed(
                 title: "Tour regression notes", url: URL(string: "https://example.com/notes"), placement: .current)
@@ -482,10 +483,10 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
             let guideID = try XCTUnwrap(browser.openGettingStarted())
             let root = makeRoot(browser: browser)
             defer { root.pages.reconcile(validTabIDs: []) }
-            let tour = BrowserGettingStartedTour(defaults: nil, browser: browser, chrome: root.chrome)
-            root.chrome.gettingStartedTour = tour
-            tour.start(try XCTUnwrap(browser.shownTabAssignment), automatically: false)
-            tour.finishBrowsing(completed: false)
+            let walkthrough = BrowserWalkthrough(defaults: nil, browser: browser, chrome: root.chrome)
+            root.chrome.walkthrough = walkthrough
+            walkthrough.restart()
+            walkthrough.skip()
             browser.clearPresentedTabSelection(in: space.id)
             XCTAssertNil(browser.shownTab)
             let destination = try XCTUnwrap(root.emptySelectionPaletteActions)
@@ -509,9 +510,8 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
             guard lead.tabID == targetID else { return XCTFail("Expected the saved tab to lead for \(query)") }
             model.pressReturn()
             XCTAssertEqual(browser.shownTab?.id, targetID)
-            XCTAssertEqual(tour.isShowingGuide, expectsReplay)
-            XCTAssertEqual(tour.isRunning, expectsReplay)
-            XCTAssertEqual(tour.step, .commandBar)
+            XCTAssertEqual(walkthrough.isRunning, expectsReplay)
+            XCTAssertEqual(walkthrough.step, expectsReplay ? .pressCommandT : nil)
             XCTAssertFalse(root.chrome.isCommandPalettePresented)
             XCTAssertEqual(browser.shownSpace?.tabs.models.filter { $0.nativeTabContent == .gettingStarted }.count, 1)
         }
