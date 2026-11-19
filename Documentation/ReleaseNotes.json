@@ -1555,6 +1555,10 @@
     "harness-space-panel": {
       "category": "internal",
       "message": "The test harness shows the Space panel and removes a Space as the panel does."
+    },
+    "soft-material": {
+      "category": "internal",
+      "message": "Ode has soft raised, sunk and flush surfaces and keys that follow a pressed key, for the new welcome."
     }
   }
 }
