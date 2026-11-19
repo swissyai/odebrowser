@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Ode
@@ -173,6 +174,38 @@ final class BrowserWalkthroughTests: XCTestCase {
         XCTAssertFalse(walkthrough.isRunning)
         XCTAssertEqual(walkthrough.disposition, .finished)
         XCTAssertEqual(browser.shownTab?.nativeTabContent, .gettingStarted)
+    }
+
+    func testASiteSearchCountsOnlyWhenItIsMadeInThisWindow() {
+        let fixture = makeWalkthrough()
+        let walkthrough = fixture.walkthrough
+        // A window that is not key, as another window's search finds it.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        walkthrough.attach(to: window)
+        walkthrough.restart()
+        walkthrough.mirror.modifiersChanged(command: true, option: false)
+        walkthrough.mirror.keyDown(.character("t"))
+        walkthrough.commandBarOpened()
+        walkthrough.wentSomewhereFromCommandBar()
+        walkthrough.mirror.releaseAll()
+        let space = fixture.browser.shownSpace
+        if let space, let tab = space.tabs.models.first(where: { $0.placement == .current }) {
+            _ = fixture.browser.moveSessionTab(tab.id, in: space.id, to: .saved)
+        }
+        walkthrough.sessionChanged()
+        XCTAssertEqual(walkthrough.step, .searchSite)
+        fixture.chrome.dismissCommandPalette()
+        walkthrough.moveMade(.siteSearch)
+        XCTAssertEqual(walkthrough.step, .searchSite, "Made with this window's Command Bar closed")
+        fixture.chrome.presentCommandPalette()
+        walkthrough.moveMade(.siteSearch)
+        XCTAssertFalse(walkthrough.isRunning)
+        XCTAssertEqual(walkthrough.disposition, .finished)
+        walkthrough.skip()
+        window.close()
     }
 
     func testSkipEndsWithoutOpeningAnythingAndARestartBeginsAtStepOne() {

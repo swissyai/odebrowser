@@ -1579,6 +1579,10 @@
     "harness-key-down": {
       "category": "internal",
       "message": "The test harness sends a posted key-down through the shortcuts as the app does."
+    },
+    "site-search-window": {
+      "category": "fixed",
+      "message": "The walkthrough's site search step completes however the window got its keys."
     }
   }
 }

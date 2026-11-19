@@ -162,9 +162,13 @@ final class BrowserWalkthrough {
         savedTabs = now
     }
 
-    /// An everyday move was made somewhere in Ode; only one in this window counts.
+    /// An everyday move was made somewhere in Ode; only one made in this
+    /// window counts: a site search is entered in this window's open Command
+    /// Bar, or in the key window when that is this one.
     func moveMade(_ move: BrowserGettingStartedMove) {
-        guard move == .siteSearch, hostWindow == nil || NSApp.keyWindow === hostWindow else { return }
+        guard move == .siteSearch,
+            hostWindow == nil || chrome?.isCommandPalettePresented == true || NSApp.keyWindow === hostWindow
+        else { return }
         receive(.siteSearchEntered)
     }
 
