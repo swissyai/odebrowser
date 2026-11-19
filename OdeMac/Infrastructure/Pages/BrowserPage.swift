@@ -71,7 +71,25 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     /// loading, history, security, failure and media. Presentation that
     /// changes constantly, such as progress, find and zoom, stays here.
     var live: PageLiveState { corePage.live }
-    var estimatedProgress = 0.0
+    var estimatedProgress = 0.0 {
+        didSet { loadIndicator.progressed(estimatedProgress) }
+    }
+    /// Whether the page's engine loads it now, as the engine itself says:
+    /// what the loading indicators follow, so none outlasts the load.
+    var isEngineLoading = false {
+        didSet { if isEngineLoading != oldValue { engineLoadingChanged() } }
+    }
+    /// How the page's last load ended, once the engine said; nil while one
+    /// runs or before the first. An ending the engine says after it stopped
+    /// closes the load line at once.
+    var loadEnding: BrowserLoadIndicator.Ending? {
+        didSet {
+            guard !isEngineLoading, let loadEnding else { return }
+            endLoadIndicator(loadEnding)
+        }
+    }
+    /// The line along the top of the page while it loads.
+    private(set) var loadIndicator = BrowserLoadIndicator()
     /// Covers the page's view until its document draws; see
     /// `BrowserPage+PaintCover`.
     let paintHold = BrowserPagePaintHold()
@@ -1339,6 +1357,38 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         guard !pageEngine.reportsNavigationState else { return }
         synchronizeNavigationHistory()
         engineAdapter.reporter?.stateChanged()
+    }
+
+    // MARK: - Actions - Load line
+
+    /// How long a load waits, once its engine stops, for the engine to say
+    /// how it ended before the line closes as a stopped load.
+    private static let loadEndingWait: Duration = .milliseconds(48)
+
+    private func engineLoadingChanged() {
+        let now = Date.timeIntervalSinceReferenceDate
+        guard !isEngineLoading else {
+            loadIndicator.started(at: now)
+            loadIndicator.progressed(estimatedProgress)
+            return
+        }
+        if let loadEnding {
+            endLoadIndicator(loadEnding)
+            return
+        }
+        // The engine stops loading a moment before it says how the load
+        // ended; a load it says nothing of was stopped.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.loadEndingWait)
+            guard let self, !self.isEngineLoading else { return }
+            self.endLoadIndicator(self.loadEnding ?? .cancelled)
+        }
+    }
+
+    private func endLoadIndicator(_ ending: BrowserLoadIndicator.Ending) {
+        loadIndicator.ended(
+            ending, at: Date.timeIntervalSinceReferenceDate,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     /// The reporter that tells the core what the page's engine shows.

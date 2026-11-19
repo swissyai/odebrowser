@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The address field's own surface: the band it occupies, the tint that fills
-/// from the leading edge as a page loads, and the ring that says it is being
-/// edited.
+/// The address field's own surface: the band it occupies, its tint, and the
+/// ring that says it is being edited. A page's load shows on the page itself,
+/// not here.
 ///
 /// It is a modifier rather than a container because the sidebar field is not
 /// its only wearer — the Quick Window dresses its own address row in the same
@@ -10,15 +10,12 @@ import SwiftUI
 struct BrowserSidebarAddressFieldSurface: ViewModifier {
     var metrics = BrowserSidebarAddressFieldMetrics.pointer
     var leadingPadding: CGFloat? = nil
-    let progress: Double
-    let isLoading: Bool
     let isEditing: Bool
     var branding: SpaceBranding? = nil
     /// Whether the field stands on Liquid Glass, as the command palette it
     /// grows into does, rather than the device's surface material.
     var isGlass = false
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.browserChromeAppearance) private var chromeAppearance
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -43,14 +40,6 @@ struct BrowserSidebarAddressFieldSurface: ViewModifier {
                     fieldShape.fill(
                         accent.opacity(BrowserTabAppearance.intensity(appearance.fill) * Self.maximumFillOpacity))
                 }
-                fieldShape
-                    .fill(accent.opacity(isLoading ? BrowserSidebarAddressFieldMetrics.loadingFillOpacity : 0))
-                    .scaleEffect(x: loadingProgress, anchor: .leading)
-                    .mask(fieldShape)
-                    .animation(
-                        OdeMotion.loadingProgress.unlessReducingMotion(reduceMotion),
-                        value: loadingProgress
-                    )
             }
         }
         .modifier(GlassLayer(isGlass: isGlass, shape: fieldShape))
@@ -75,13 +64,6 @@ struct BrowserSidebarAddressFieldSurface: ViewModifier {
             // A pointer shell's band narrows with a compact layout.
             content.frame(height: min(metrics.height, chromeAppearance.density.addressHeight))
         }
-    }
-
-    private var loadingProgress: CGFloat {
-        BrowserPageSurfacePresentation.loadingProgress(
-            estimatedProgress: progress,
-            isNavigating: isLoading
-        )
     }
 
     private var appearance: BrowserAddressAppearance { BrowserDeviceAppearanceStore.shared.address }
@@ -113,8 +95,6 @@ extension View {
     func browserAddressFieldSurface(
         metrics: BrowserSidebarAddressFieldMetrics = .pointer,
         leadingPadding: CGFloat? = nil,
-        progress: Double,
-        isLoading: Bool,
         isEditing: Bool,
         branding: SpaceBranding? = nil,
         isGlass: Bool = false
@@ -123,8 +103,6 @@ extension View {
             BrowserSidebarAddressFieldSurface(
                 metrics: metrics,
                 leadingPadding: leadingPadding,
-                progress: progress,
-                isLoading: isLoading,
                 isEditing: isEditing,
                 branding: branding,
                 isGlass: isGlass

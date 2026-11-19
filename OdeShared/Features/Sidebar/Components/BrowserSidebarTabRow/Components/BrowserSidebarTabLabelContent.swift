@@ -37,11 +37,13 @@ struct BrowserSidebarTabLabelContent: View {
                 .opacity(titleOpacity)
         } icon: {
             HStack(spacing: 3) {
-                BrowserSidebarTabFaviconContent(
-                    tab: tab, favicons: favicons, profileID: profileID, metrics: metrics,
-                    isProminent: isSelected,
-                    iconScale: textScale
-                )
+                BrowserTabLoadingIcon(size: metrics.faviconSlot?.glyphSize ?? 16) {
+                    BrowserSidebarTabFaviconContent(
+                        tab: tab, favicons: favicons, profileID: profileID, metrics: metrics,
+                        isProminent: isSelected,
+                        iconScale: textScale
+                    )
+                }
                 #if os(macOS)
                     .simultaneousGesture(
                         TapGesture().onEnded { faviconPrimaryClick?() },

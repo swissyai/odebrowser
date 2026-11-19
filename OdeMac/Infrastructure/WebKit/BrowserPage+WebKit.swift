@@ -54,9 +54,10 @@ extension BrowserPage {
         paintHold.loadEnded()
         // A load that ends here commits no entry to take the core's identity.
         navigationHistory.expectEntry(nil)
-        if let failure = PageFailure(
+        let failure = PageFailure(
             error: error, replacedDocument: replacedDocument, fallbackURL: reporter.pendingURL ?? webKitView?.url)
-        {
+        loadEnding = BrowserLoadIndicator.Ending(failure: failure)
+        if let failure {
             reporter.failed(failure)
         } else {
             reporter.interrupted()

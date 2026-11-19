@@ -1527,6 +1527,10 @@
     "former-names-boost-zap": {
       "category": "improved",
       "message": "Typing boost or zap in the Command Bar offers Style This Site or the new Hide Parts of This Site command."
+    },
+    "load-line-and-tab-spinner": {
+      "category": "improved",
+      "message": "Loading pages show a thin line in the Space's color across the top of the page, and the tab's icon turns into a spinner, instead of the address field filling."
     }
   }
 }

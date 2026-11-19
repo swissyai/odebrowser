@@ -67,8 +67,6 @@ enum OdeMotion {
     static let hoverTransition: TimeInterval = 0.14
     /// Expanding or collapsing a sidebar disclosure group.
     static let disclosureTransition: TimeInterval = 0.20
-    /// Updating an address field's determinate loading fill.
-    static let loadingProgressTransition: TimeInterval = 0.22
     /// The mark's flap settling once, heavy and with almost no bounce.
     static let markDipTransition: TimeInterval = 0.64
     /// Selecting a choice within an onboarding flow.
@@ -155,9 +153,6 @@ enum OdeMotion {
     static var dismissal: Animation { .easeOut(duration: dismissalTransition) }
     static var hover: Animation { .easeInOut(duration: hoverTransition) }
     static var disclosure: Animation { .snappy(duration: disclosureTransition) }
-    static var loadingProgress: Animation {
-        .smooth(duration: loadingProgressTransition)
-    }
     static var markDip: Animation { .spring(duration: markDipTransition, bounce: 0.06) }
     static var selection: Animation { .easeInOut(duration: selectionTransition) }
     static var dragSource: Animation { .snappy(duration: dragSourceTransition) }

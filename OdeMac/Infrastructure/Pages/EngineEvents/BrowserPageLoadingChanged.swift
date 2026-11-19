@@ -8,7 +8,10 @@ struct BrowserPageLoadingChanged: BrowserPageEngineEvent {
     // MARK: - Actions - Page
 
     func apply(to page: BrowserPage) {
+        page.isEngineLoading = isLoading
+        if !isLoading, page.loadEnding == nil { page.loadEnding = page.live.failure == nil ? .finished : .failed }
         guard !isLoading else {
+            page.loadEnding = nil
             page.navigationStarted()
             return
         }

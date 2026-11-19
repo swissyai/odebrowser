@@ -394,8 +394,9 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
             MainActor.assumeIsolated { self?.page?.receive(BrowserPageProgressChanged(progress: value)) }
         }
         .store(in: &observations)
-        webView.publisher(for: \.isLoading, options: [.initial, .new]).sink { [weak self] _ in
+        webView.publisher(for: \.isLoading, options: [.initial, .new]).sink { [weak self] isLoading in
             MainActor.assumeIsolated {
+                self?.page?.isEngineLoading = isLoading
                 self?.page?.receive(BrowserPageHistoryChanged())
                 self?.page?.refreshMediaActivity()
             }

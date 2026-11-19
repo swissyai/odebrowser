@@ -125,15 +125,6 @@ enum BrowserPageSurfacePresentation {
         committedNavigationCount > 0
     }
 
-    /// How far along the loading bar draws for a page's `estimatedProgress`.
-    nonisolated static func loadingProgress(
-        estimatedProgress: Double,
-        isNavigating: Bool
-    ) -> CGFloat {
-        guard isNavigating else { return 0 }
-        return CGFloat(min(max(estimatedProgress, 0.04), 1))
-    }
-
     /// The slot a drag in flight would drop a card into, for this Space.
     private static func placeholderIndex(resolvedTarget: BrowserSidebarReorderTarget?, spaceID: UUID) -> Int? {
         guard case .splitInsert(let assignment, let index) = resolvedTarget?.kind, assignment.spaceID == spaceID

@@ -115,6 +115,12 @@ struct BrowserSidebarListContext {
         pageAccess.mediaSession(runtimeAssignment(of: tabID))
     }
 
+    /// Whether the tab's page is loading now. Reading it observes the page's
+    /// engine.
+    @MainActor func isLoading(_ tabID: UUID) -> Bool {
+        pageAccess.isLoading(runtimeAssignment(of: tabID))
+    }
+
     /// Whether the tab's page stopped answering the person. Reading it
     /// observes the page's responsiveness.
     @MainActor func isUnresponsive(_ tabID: UUID) -> Bool {

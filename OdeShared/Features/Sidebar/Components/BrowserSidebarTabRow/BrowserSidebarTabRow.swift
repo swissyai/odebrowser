@@ -49,6 +49,7 @@ struct BrowserSidebarTabRow: View {
                 hasPreview: tab.placement.isDurable && !isRenaming && context.tabPreview(of: tab.id) != nil)
         )
         .environment(\.browserInteractionCapabilities, context.capabilities)
+        .environment(\.browserTabIsLoading, context.isLoading(tab.id))
         .sidebarShownRowReporting(tabID: tab.id, isShown: configuration.isSelected)
         .onChange(of: runtimeAssignment) { _, assignment in
             guard renameRequest != assignment else { return }

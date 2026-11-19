@@ -76,6 +76,10 @@ struct BrowserSidebarPageAccess {
     /// nil where its engine does not measure it.
     var audioSpectrum: @MainActor (BrowserTabRuntimeAssignment) -> BrowserAudioSpectrumFeed? = { _ in nil }
 
+    /// Whether the page a tab holds is loading now, as its engine says. A
+    /// shell that does not watch its pages answers no.
+    var isLoading: @MainActor (BrowserTabRuntimeAssignment) -> Bool = { _ in false }
+
     /// Whether the page a tab holds stopped answering the person. A shell
     /// that does not watch its pages answers no.
     var isUnresponsive: @MainActor (BrowserTabRuntimeAssignment) -> Bool = { _ in false }

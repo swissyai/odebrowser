@@ -23,6 +23,7 @@ extension BrowserPage: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
+        loadEnding = nil
         BrowserMoments.shared.end(.commandBarReturn, within: BrowserMoments.returnReach)
         blockedLoads.reset()
         translation.reset()
@@ -269,6 +270,7 @@ extension BrowserPage: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard isCurrentNavigation(navigation) else { return }
+        loadEnding = .finished
         activeNavigation = nil
         let committedNavigation = committedNavigationCount
         guard let adapter = webKitAdapter else { return }

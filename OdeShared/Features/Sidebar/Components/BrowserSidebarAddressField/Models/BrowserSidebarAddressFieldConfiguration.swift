@@ -17,8 +17,6 @@ struct BrowserSidebarAddressFieldConfiguration {
     var showsSummaryRoute = true
     var focusRequest = 0
     let isSecure: Bool
-    let progress: Double
-    let isLoading: Bool
     /// Whether the selected tab is actually holding a page right now. A tab
     /// that has an address but no page behind it keeps the placeholder glyph
     /// away, so a restored-but-unloaded tab does not read as a live site.

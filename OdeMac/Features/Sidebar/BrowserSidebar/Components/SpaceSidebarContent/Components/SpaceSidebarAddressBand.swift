@@ -58,8 +58,6 @@ struct SpaceSidebarAddressBand: View {
             showsSummaryRoute: showsSummaryRoute,
             focusRequest: addressFocusRequest,
             isSecure: isSecure,
-            progress: displayedPage?.estimatedProgress ?? 0,
-            isLoading: displayedPage?.live.isLoading == true,
             hasResidentPage: displayedPage != nil,
             hasActiveSite: siteControl != nil,
             capabilities: capabilities,

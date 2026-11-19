@@ -22,6 +22,9 @@ extension BrowserSidebarPageAccess {
         audioSpectrum = { assignment in
             pages.audioSpectrum(matching: assignment)
         }
+        isLoading = { assignment in
+            pages.residentPage(matching: assignment)?.isEngineLoading ?? false
+        }
         isUnresponsive = { assignment in
             pages.residentPage(matching: assignment)?.responsiveness.isFrozen ?? false
         }

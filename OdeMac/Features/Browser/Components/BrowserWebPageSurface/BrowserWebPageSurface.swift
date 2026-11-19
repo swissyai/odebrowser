@@ -50,6 +50,7 @@ struct BrowserWebPageSurface: View {
             )
 
             BrowserPageLoadingPresentation(page: page)
+                .spaceColorRolesAvailable(for: browser.spaceModel(page.spaceID)?.settings.look)
 
             if let hover = page.linkHover { BrowserLinkHoverPreview(hover: hover) }
 
@@ -198,29 +199,15 @@ private struct BrowserPageLoadingPresentation: View {
     /// opening. A load that finishes sooner goes straight from the page
     /// before to the page, as a browser's does, with nothing in between.
     private static let initialLoadingStatusDelay: Duration = .milliseconds(400)
-    /// A load that finishes within this never shows the bar.
-    private static let loadBarDelay: Duration = .milliseconds(150)
-    /// How long a finished load's bar takes to reach the end and fade.
-    private static let loadBarFinish: Duration = .milliseconds(420)
-    private static let loadBarFade = Animation.easeOut(duration: 0.24)
-    private static let loadBarFadeDelay: TimeInterval = 0.12
-
-    /// The load bar's phase: hidden until a load has run a moment, then
-    /// following the engine's progress, then filling to the end and fading
-    /// when the load finishes rather than vanishing part-way.
-    private enum LoadBar {
-        case hidden, showing, finishing
-    }
-
-    /// The load bar's height along the top of the page.
-    private static let loadBarHeight: CGFloat = 2
+    /// The line's height along the top of the page.
+    private static let lineHeight: CGFloat = 2
 
     let page: BrowserPage
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.spaceColorRoles) private var spaceColorRoles
+    @Environment(\.colorScheme) private var colorScheme
     /// Whether the first load has run long enough to say the page is opening.
     @State private var initialStatusIsDue = false
-    @State private var loadBar = LoadBar.hidden
 
     var body: some View {
         Color.clear
@@ -237,23 +224,16 @@ private struct BrowserPageLoadingPresentation: View {
                 guard !Task.isCancelled else { return }
                 initialStatusIsDue = true
             }
-            .task(id: isNavigating) {
-                if isNavigating {
-                    loadBar = .hidden
-                    try? await Task.sleep(for: Self.loadBarDelay)
-                    guard !Task.isCancelled, isNavigating else { return }
-                    loadBar = .showing
-                } else if loadBar == .showing {
-                    loadBar = .finishing
-                    try? await Task.sleep(for: Self.loadBarFinish)
-                    guard !Task.isCancelled else { return }
-                    loadBar = .hidden
-                }
-            }
             .overlay(alignment: .top) {
-                loadingProgress
+                BrowserPageLoadLine(indicator: page.loadIndicator, color: lineColor, height: Self.lineHeight)
             }
             .allowsHitTesting(false)
+    }
+
+    /// The Space's solid accent, the color its window's own controls fill
+    /// with, else Ode's.
+    private var lineColor: Color {
+        spaceColorRoles?.applying(in: colorScheme)?.accentSolid.color ?? OdeBrandTheme.accent
     }
 
     private var initialStatus: some View {
@@ -269,23 +249,6 @@ private struct BrowserPageLoadingPresentation: View {
         .accessibilityIdentifier("browser-initial-loading-status")
     }
 
-    private var loadingProgress: some View {
-        Rectangle()
-            .fill(.tint)
-            .frame(height: Self.loadBarHeight)
-            .scaleEffect(x: loadBar == .finishing ? 1 : progress, anchor: .leading)
-            .opacity(loadBar == .showing ? 1 : 0)
-            .animation(
-                OdeMotion.loadingProgress.unlessReducingMotion(reduceMotion),
-                value: progress
-            )
-            .animation(
-                loadBar == .finishing ? Self.loadBarFade.delay(Self.loadBarFadeDelay) : Self.loadBarFade,
-                value: loadBar
-            )
-            .accessibilityHidden(true)
-    }
-
     private var openingLabel: Text {
         guard let host = page.live.displayURL?.host(), !host.isEmpty else {
             return Text(
@@ -299,24 +262,50 @@ private struct BrowserPageLoadingPresentation: View {
         )
     }
 
-    private var isNavigating: Bool {
-        // Same-document destinations can remain pending without a WebKit load.
-        // Only use the destination to bridge a fresh page's initial loading gap.
-        page.live.isLoading || (page.live.pendingNavigationURL != nil && page.committedNavigationCount == 0)
-    }
-
     private var hasFailure: Bool {
         page.live.failure != nil || page.webContentFailureMessage != nil
     }
 
+    /// A first load the engine is running, which no failure has ended.
     private var showsInitialStatus: Bool {
-        isNavigating && page.committedNavigationCount == 0 && !hasFailure
+        page.isEngineLoading && page.committedNavigationCount == 0 && !hasFailure
     }
+}
 
-    private var progress: CGFloat {
-        BrowserPageSurfacePresentation.loadingProgress(
-            estimatedProgress: page.estimatedProgress,
-            isNavigating: isNavigating
-        )
+/// The 2 pt line along the top of a loading page, drawn from its indicator
+/// at each display frame while it has something to draw: the line in the
+/// Space's color, with a soft highlight travelling along it.
+private struct BrowserPageLoadLine: View {
+    let indicator: BrowserLoadIndicator
+    let color: Color
+    let height: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: !indicator.isActive)) { context in
+            let frame = indicator.frame(at: context.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
+            GeometryReader { geometry in
+                let width = geometry.size.width * frame.fraction
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(color).frame(width: width)
+                    if let highlight = frame.highlight, width > 0 {
+                        LinearGradient(
+                            colors: [.white.opacity(0), .white.opacity(0.55), .white.opacity(0)],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                        .frame(width: min(width, 96))
+                        .offset(x: (width - min(width, 96)) * highlight)
+                        .blendMode(.plusLighter)
+                    }
+                }
+                .frame(width: width, height: height, alignment: .leading)
+                .clipped()
+                .opacity(frame.opacity)
+            }
+            .frame(height: height)
+        }
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("browser-page-load-line")
     }
 }
