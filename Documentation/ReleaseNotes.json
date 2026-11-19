@@ -1519,6 +1519,10 @@
     "harness-demo-import-gate": {
       "category": "internal",
       "message": "The test harness's demo import sits inside the same build gate as the rest of the harness."
+    },
+    "hide-eraser-symbol": {
+      "category": "improved",
+      "message": "Hide in the Style bar shows an eraser."
     }
   }
 }

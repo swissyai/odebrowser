@@ -52,7 +52,7 @@ struct BrowserBoostBar: View {
             .accessibilityIdentifier("boost-enabled")
             divider
             BrowserBoostBarButton(
-                title: "Hide", systemImage: "bolt", showsTitle: showsTitles, isActive: boost.isHiding,
+                title: "Hide", systemImage: "eraser", showsTitle: showsTitles, isActive: boost.isHiding,
                 help: boost.isHiding ? "Stop hiding elements" : "Click elements on the page to hide them"
             ) {
                 boost.setHiding(!boost.isHiding)
