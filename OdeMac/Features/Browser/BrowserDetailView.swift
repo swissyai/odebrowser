@@ -8,7 +8,7 @@ struct BrowserDetailView: View {
     let tabPromotionNamespace: Namespace.ID
     let chrome: BrowserChromeState
     /// The window's commands, for the Start Page's palette.
-    let commands: BrowserCommandPaletteCommandRegistry
+    let makeCommands: @MainActor () -> BrowserCommandPaletteCommandRegistry
     var previewsStartPage = false
 
     var body: some View {
@@ -27,7 +27,7 @@ struct BrowserDetailView: View {
             spaceAccess: spaceAccess,
             tabPromotionNamespace: tabPromotionNamespace,
             chrome: chrome,
-            commands: commands
+            makeCommands: makeCommands
         )
     }
 }

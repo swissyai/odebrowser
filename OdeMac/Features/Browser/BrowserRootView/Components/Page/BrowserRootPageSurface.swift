@@ -205,9 +205,11 @@ struct BrowserRootPageSurface: View, @MainActor Equatable {
                             spaceAccess: model.spaceAccess,
                             tabPromotionNamespace: tabPromotionNamespace,
                             chrome: model.chrome,
-                            commands: model.paletteRegistry(
-                                windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts,
-                                settings: settings),
+                            makeCommands: {
+                                model.paletteRegistry(
+                                    windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts,
+                                    settings: settings)
+                            },
                             previewsStartPage: previewsStartPage
                         )
                     }

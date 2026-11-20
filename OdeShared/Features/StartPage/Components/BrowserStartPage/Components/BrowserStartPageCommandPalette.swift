@@ -51,7 +51,7 @@ struct BrowserStartPageCommandPalette: View {
             selectedTabID: page.selectedTabID,
             query: page.query,
             focus: page.queryFocus,
-            commands: page.commands,
+            commands: page.makeCommands?() ?? page.commands,
             offersRestingCommands: false,
             isSourceAvailable: page.isSourceAvailable,
             selectTab: page.selectTab,

@@ -16,7 +16,7 @@ struct BrowserDetailContent: View {
     /// opens the one over the window.
     let chrome: BrowserChromeState
     /// The window's commands, for the Start Page's palette.
-    let commands: BrowserCommandPaletteCommandRegistry
+    let makeCommands: @MainActor () -> BrowserCommandPaletteCommandRegistry
 
     var body: some View {
         if let tab, let space, !spaceAccess.isLocked(space), pages.isMirroringPage(for: tab.id) {
@@ -36,7 +36,7 @@ struct BrowserDetailContent: View {
                     .environment(
                         \.browserNativeTabActions,
                         BrowserNativeTabActions(
-                            browser: browser, spaceAccess: spaceAccess, commands: commands,
+                            browser: browser, spaceAccess: spaceAccess, commands: makeCommands(),
                             didOpenURL: { pages.select() }))
             }
         case .startPage:
@@ -48,7 +48,7 @@ struct BrowserDetailContent: View {
                 spaceAccess: spaceAccess,
                 tabPromotionNamespace: tabPromotionNamespace,
                 chrome: chrome,
-                commands: commands
+                makeCommands: makeCommands
             )
         case .livePage, .navigationFailure, .processFailure:
             BrowserLivePageContent(

@@ -20,7 +20,7 @@ struct BrowserStartPageContent: View {
     let chrome: BrowserChromeState
     /// The window's commands, which the page's palette offers once what is
     /// typed matches one. They run exactly as they do from the overlay.
-    let commands: BrowserCommandPaletteCommandRegistry
+    let makeCommands: @MainActor () -> BrowserCommandPaletteCommandRegistry
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Whether the page leaves its own palette room to read.
@@ -54,7 +54,7 @@ struct BrowserStartPageContent: View {
                         id: BrowserTabPromotionID.value(for: tab.id)
                     )
                 },
-                commands: commands,
+                makeCommands: { makeCommands() },
                 opensPaletteOverWindow: fitsCommandBar ? nil : { chrome.presentCommandPalette() }
             )
             .id(handoffs)

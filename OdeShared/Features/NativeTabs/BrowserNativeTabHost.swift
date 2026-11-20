@@ -59,7 +59,8 @@ struct BrowserNativeTabActions {
     @MainActor
     init(
         browser: BrowserStore, spaceAccess: BrowserSpaceAccessController,
-        commands: BrowserCommandPaletteCommandRegistry? = nil, didOpenURL: @escaping @MainActor () -> Void
+        commands: @autoclosure @escaping @MainActor () -> BrowserCommandPaletteCommandRegistry? = nil,
+        didOpenURL: @escaping @MainActor () -> Void
     ) {
         let ownsGuide: @MainActor (BrowserTabRuntimeAssignment) -> Bool = { source in
             let assignment = BrowserSpaceRuntimeAssignment(spaceID: source.spaceID, profileID: source.profileID)
@@ -72,11 +73,11 @@ struct BrowserNativeTabActions {
             ownsGuide(source) ? BrowserGettingStartedGuideContext(browser: browser) : nil
         }
         openSearchSettings = { source in
-            guard ownsGuide(source), let commands else { return false }
+            guard ownsGuide(source), let commands = commands() else { return false }
             return commands.openSettings(BrowserSettingsDestination.search.name).wasPerformed
         }
         runCommand = { command in
-            guard let commands else { return false }
+            guard let commands = commands() else { return false }
             return commands.perform(command).wasPerformed
         }
         dismiss = { source, content in

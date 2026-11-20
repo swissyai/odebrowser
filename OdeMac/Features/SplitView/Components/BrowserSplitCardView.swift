@@ -39,7 +39,7 @@ struct BrowserSplitCardView: View {
     let tabPromotionNamespace: Namespace.ID
     let chrome: BrowserChromeState
     /// The window's commands, for a Start Page card's palette.
-    let commands: BrowserCommandPaletteCommandRegistry
+    let makeCommands: @MainActor () -> BrowserCommandPaletteCommandRegistry
     /// Where this card records its bounds for the surface's click monitor.
     let cardFrames: BrowserSplitCardFrameRegistry
     /// Asked when the pointer enters the card, never during layout, so the guards
@@ -64,7 +64,7 @@ struct BrowserSplitCardView: View {
             spaceAccess: spaceAccess,
             tabPromotionNamespace: tabPromotionNamespace,
             chrome: chrome,
-            commands: commands
+            makeCommands: makeCommands
         )
         .overlay {
             BrowserSplitCardHoverTracker { isHovering in

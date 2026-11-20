@@ -42,7 +42,17 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     /// The Space the palette speaks for, or nil when the window shows none.
     let space: SpaceModel?
     let selectedTabID: UUID?
-    let commands: BrowserCommandPaletteCommandRegistry?
+    @ObservationIgnored private let commandsProvider: () -> BrowserCommandPaletteCommandRegistry?
+    @ObservationIgnored private var loadedCommands: BrowserCommandPaletteCommandRegistry?
+    @ObservationIgnored private var hasLoadedCommands = false
+
+    var commands: BrowserCommandPaletteCommandRegistry? {
+        if !hasLoadedCommands {
+            loadedCommands = commandsProvider()
+            hasLoadedCommands = true
+        }
+        return loadedCommands
+    }
     /// Whether the palette offers the platform's resting commands before
     /// anything is typed. The Start Page's palette offers commands only once
     /// what is typed matches one.
@@ -249,7 +259,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
         space: SpaceModel?,
         selectedTabID: UUID?,
         initialQuery: String,
-        commands: BrowserCommandPaletteCommandRegistry?,
+        commands: @autoclosure @escaping () -> BrowserCommandPaletteCommandRegistry?,
         offersRestingCommands: Bool = true,
         selectsQueryOnFocus: Bool = true,
         presentation: BrowserCommandPalettePresentation = .overlay,
@@ -264,7 +274,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
         self.browser = browser
         self.space = space
         self.selectedTabID = selectedTabID
-        self.commands = commands
+        self.commandsProvider = commands
         self.offersRestingCommands = offersRestingCommands
         self.selectsQueryOnFocus = selectsQueryOnFocus
         self.presentation = presentation
@@ -525,7 +535,11 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     private func reportQuickAnswer() {
         let hasNumericAnswer = items.contains(where: isTourQuickAnswer)
         guard let candidate = tabCopyCandidate, isTourQuickAnswer(candidate) else {
-            commands?.didOfferQuickAnswer(nil, hasNumericAnswer)
+            if hasNumericAnswer {
+                commands?.didOfferQuickAnswer(nil, true)
+            } else {
+                clearQuickAnswerOffer()
+            }
             return
         }
         commands?.didOfferQuickAnswer(
@@ -533,6 +547,10 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
                 guard let self, let item = self.tabCopyCandidate, self.isTourQuickAnswer(item) else { return false }
                 return self.copyCard(item)
             }, true)
+    }
+
+    private func clearQuickAnswerOffer() {
+        loadedCommands?.didOfferQuickAnswer(nil, false)
     }
 
     private func isTourQuickAnswer(_ item: BrowserCommandPaletteItem) -> Bool {
@@ -747,7 +765,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     }
 
     private func cancelPendingWork() {
-        commands?.didOfferQuickAnswer(nil, false)
+        clearQuickAnswerOffer()
         resetCopiedFeedback()
         sequence &+= 1
         waitingKey = nil
@@ -760,7 +778,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     /// A temporary source loss revokes work but does not tear down a mounted
     /// editor. If its assignment becomes usable again, answer its current text.
     func sourceAvailabilityChanged(_ available: Bool) {
-        commands?.didOfferQuickAnswer(nil, false)
+        clearQuickAnswerOffer()
         resetCopiedFeedback()
         invalidateURLCompletion()
         cachedCommands = nil
@@ -779,7 +797,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     /// Ends this presentation, including work a provider might not cancel
     /// cooperatively. No query-bearing answer survives closing the palette.
     func stop() {
-        commands?.didOfferQuickAnswer(nil, false)
+        clearQuickAnswerOffer()
         resetCopiedFeedback()
         isFieldFocused = false
         isActive = false
@@ -907,12 +925,18 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     /// window offers, the suggestions fetched for the same text, the scope
     /// the person narrowed to, and whether the field may complete inline.
     private func question(for text: String, remote: [String] = []) -> PaletteSuggestions {
-        PaletteSuggestions(
-            windowID: browser.windowID, text: text, commands: offeredCommands(for: text),
-            settingsPages: commands?.settingsPages ?? [], remote: remote, provider: activeProvider?.seed,
+        let includesCommands = offersCommands(for: text)
+        return PaletteSuggestions(
+            windowID: browser.windowID, text: text, commands: includesCommands ? resolvedCommands : [],
+            settingsPages: includesCommands ? (commands?.settingsPages ?? []) : [], remote: remote,
+            provider: activeProvider?.seed,
             scope: activeScope, allowsCompletion: completionEditing.canPropose(for: text),
             pasteboard: text.isEmpty || text == openedWith ? pasteboard : nil, definition: nil, webSummary: nil,
             spaceID: destination?.paletteSpaceID, translation: nil, generative: nil)
+    }
+
+    private func offersCommands(for text: String) -> Bool {
+        offersRestingCommands || !text.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// The commands the core may rank for `text`. A palette without resting
@@ -925,11 +949,6 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
         return resolved
     }
 
-    private func offeredCommands(for text: String) -> [PaletteCommand] {
-        guard offersRestingCommands || !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        return resolvedCommands
-    }
-
     /// Asks the core for the current query's answer off the main thread,
     /// then for the definition the device's dictionary holds for the word the
     /// answer names, then, after a pause, for the search suggestions and the
@@ -938,7 +957,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     /// selected.
     private func requestAnswer() {
         guard isActive else { return }
-        commands?.didOfferQuickAnswer(nil, false)
+        clearQuickAnswerOffer()
         isCopySessionActive = true
         resetCopiedFeedback()
         cancelGenerativeAnswer()

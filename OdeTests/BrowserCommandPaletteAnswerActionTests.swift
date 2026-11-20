@@ -642,4 +642,50 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
         cardModel.stop()
         XCTAssertEqual(BrowserCommandPaletteCardImages.shared.cachedImageCount, 0)
     }
+
+    func testEmbeddedPaletteDefersCommandRegistryConstructionUntilFirstQuery() async {
+        let browser = BrowserStore(seed: .preview)
+        let pages = BrowserPagePool(browser: browser, usesEphemeralWebsiteDataStores: true)
+        let chrome = BrowserChromeState()
+        let actions = BrowserCommandActions(browser: browser, pages: pages, chrome: chrome, windows: nil)
+        var registryEvaluations = 0
+        func makeRegistry() -> BrowserCommandPaletteCommandRegistry {
+            registryEvaluations += 1
+            return actions.paletteRegistry(shortcuts: nil)
+        }
+        let model = BrowserCommandPaletteModel(
+            browser: browser, space: browser.shownSpace, selectedTabID: browser.shownTab?.id,
+            initialQuery: "", commands: makeRegistry(), offersRestingCommands: false,
+            presentation: .embedded,
+            lookups: BrowserCommandPaletteLookups(
+                fetchSuggestions: { _ in [] }, lookUpDefinition: { _ in nil }, fetchWebSummary: { _ in nil }),
+            isSourceAvailable: { _ in true }, selectTab: { _, _ in false },
+            openURL: { _, _, _ in false }, dismiss: {})
+        defer { model.stop() }
+
+        XCTAssertEqual(
+            registryEvaluations, 0,
+            "An embedded palette with no resting commands must not build the registry while empty.")
+
+        model.query = "new tab"
+        await model.waitForPendingResults()
+        XCTAssertEqual(registryEvaluations, 1)
+    }
+
+    func testExtensionSidePanelFocusSkipsNoOpPanelMutations() {
+        let host = BrowserExtensionSidePanelHost()
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+        let invalidations = Counter()
+        withObservationTracking {
+            _ = host.panel
+        } onChange: {
+            invalidations.value += 1
+        }
+        host.focus(on: UUID())
+        host.focus(on: UUID())
+        host.focus(on: nil)
+        XCTAssertEqual(invalidations.value, 0, "Focusing tabs without panels must not fire panel mutations.")
+    }
 }

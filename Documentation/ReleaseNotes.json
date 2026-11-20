@@ -1691,6 +1691,10 @@
     "defer-menubar-dock-and-unnavigated-pip": {
       "category": "improved",
       "message": "Defer menu bar installation and Dock tile updates until after first window presentation, and skip Picture-in-Picture JavaScript probes on unnavigated web views."
+    },
+    "lazy-palette-registry-and-noop-side-panel-focus": {
+      "category": "improved",
+      "message": "Defer building command palette action registries until a palette opens or receives input, and avoid redundant side-panel observations on focus switches without an active panel."
     }
   }
 }

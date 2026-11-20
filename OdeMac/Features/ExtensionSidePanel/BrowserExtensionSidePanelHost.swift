@@ -114,11 +114,16 @@ final class BrowserExtensionSidePanelHost {
         focusedPageID = pageID
         guard let pageID else {
             carried = previous
-            panel = nil
+            if panel != nil { panel = nil }
             return
         }
         carried = nil
-        panel = panels[pageID] ?? previous.flatMap { $0.follows(pageID) ? $0 : nil }
+        let next = panels[pageID] ?? previous.flatMap { $0.follows(pageID) ? $0 : nil }
+        if next != nil {
+            panel = next
+        } else if panel != nil {
+            panel = nil
+        }
     }
 
     // MARK: - Mutators

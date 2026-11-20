@@ -84,8 +84,10 @@ struct BrowserSplitPageSurface: View {
                     spaceAccess: model.spaceAccess,
                     tabPromotionNamespace: tabPromotionNamespace,
                     chrome: model.chrome,
-                    commands: model.paletteRegistry(
-                        windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts),
+                    makeCommands: {
+                        model.paletteRegistry(
+                            windows: windows, layoutDirection: layoutDirection, shortcuts: shortcuts)
+                    },
                     cardFrames: cardFrames,
                     focusesOnHover: { focusesOnHover(member.id) },
                     onFocusRequest: { if isSelectedSpace { model.focusSplitCard(member.id) } }
