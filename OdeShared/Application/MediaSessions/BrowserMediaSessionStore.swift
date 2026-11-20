@@ -36,6 +36,9 @@ struct BrowserMediaSessionPageEvent: Equatable, Sendable {
     /// Whether the person started or controlled what plays, with a click, tap
     /// or key on it since it loaded; nil for an engine that does not say.
     var isEngaged: Bool? = nil
+    /// Whether the page bridge omitted unchanged artwork bytes since the prior
+    /// report for this document.
+    var artworkUnchanged: Bool = false
 }
 
 /// Where a session's playback stands: how far in, how long it is, and how
@@ -110,6 +113,11 @@ enum BrowserMediaSessionPageEventDecoder {
             BrowserMediaSessionPlaybackState(
                 rawValue: body["playbackState"] as? String ?? ""
             ) ?? .none
+        let artworkUnchanged = body["artworkUnchanged"] as? Bool == true && body["artworkDataURL"] == nil
+        let decodedArtwork =
+            artworkUnchanged
+            ? nil
+            : artworkData(fromDataURL: body["artworkDataURL"] as? String)
         return BrowserMediaSessionPageEvent(
             documentIdentifier: documentIdentifier,
             sequence: sequenceNumber.uint64Value,
@@ -119,16 +127,15 @@ enum BrowserMediaSessionPageEventDecoder {
             title: boundedString(body["title"], maximum: maximumTextLength),
             artist: boundedString(body["artist"], maximum: maximumTextLength),
             album: boundedString(body["album"], maximum: maximumTextLength),
-            artworkData: artworkData(
-                fromDataURL: body["artworkDataURL"] as? String
-            ),
+            artworkData: decodedArtwork,
             playbackState: playbackState,
             isAudible: body["audible"] as? Bool == true,
             isMuted: body["muted"] as? Bool == true,
             availableActions: actions,
             position: BrowserMediaSessionPosition.decode(body["position"], at: date),
             isVideo: (body["kind"] as? String).flatMap { ["video": true, "audio": false][$0] },
-            isEngaged: body["engaged"] as? Bool == true
+            isEngaged: body["engaged"] as? Bool == true,
+            artworkUnchanged: artworkUnchanged
         )
     }
 
@@ -169,11 +176,32 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
         }
     }
 
+    fileprivate struct TabAudioStatus: Equatable {
+        let playbackState: BrowserMediaSessionPlaybackState
+        let isAudible: Bool
+        let isMuted: Bool
+    }
+
+    @Observable
+    @MainActor
+    fileprivate final class TabStatusSlot {
+        var status: TabAudioStatus?
+        @ObservationIgnored var snapshot: BrowserMediaSessionSnapshot?
+    }
+
+    fileprivate struct ArbitrationKey: Equatable {
+        let id: BrowserMediaSessionID
+        let ordinal: UInt64
+        let playbackState: BrowserMediaSessionPlaybackState
+        let isAudible: Bool
+    }
+
     let kindID = BrowserSidebarWidgetKindID.nowPlaying
     /// Published sessions in the core's display order.
     private(set) var sessions: [BrowserMediaSessionSnapshot] = []
 
     @ObservationIgnored private var snapshotsByID: [BrowserMediaSessionID: BrowserMediaSessionSnapshot] = [:]
+    @ObservationIgnored private var cachedArtworkByID: [BrowserMediaSessionID: Data] = [:]
     @ObservationIgnored private var endpointsByID: [BrowserMediaSessionID: WeakEndpoint] = [:]
     @ObservationIgnored private var ownersByID: [BrowserMediaSessionID: BrowserTabRuntimeAssignment] = [:]
     @ObservationIgnored private var lastSequenceByID: [BrowserMediaSessionID: UInt64] = [:]
@@ -188,6 +216,11 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
     /// reporting; only its card is withheld until the tab plays again.
     @ObservationIgnored private var dismissedIDs: Set<BrowserMediaSessionID> = []
     @ObservationIgnored private var publishedInstances: [BrowserSidebarWidgetInstance] = []
+    @ObservationIgnored private var tabStatusSlots: [BrowserTabRuntimeAssignment: TabStatusSlot] = [:]
+    @ObservationIgnored private var lastArbitration:
+        (keys: [ArbitrationKey], orderedIDs: [BrowserMediaSessionID], nowPlayingID: BrowserMediaSessionID?)?
+    @ObservationIgnored private(set) var reportCoreCallCountForTesting = 0
+    @ObservationIgnored private(set) var arbitrationCoreCallCountForTesting = 0
 
     /// Applies one page report. Which reports count, what they do to the
     /// session, the ordinal it is shown by, the remembered-identity window and
@@ -204,6 +237,11 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
             tabID: owner.tabID,
             documentIdentifier: event.documentIdentifier
         )
+        if isMateriallyUnchanged(event, id: id, owner: owner, fallbackTitle: fallbackTitle) {
+            lastSequenceByID[id] = event.sequence
+            endpointsByID[id] = WeakEndpoint(endpoint)
+            return
+        }
         guard let decision = decision(for: event, id: id) else { return }
         recordSequence(event.sequence, for: id, evictingOldest: decision.evictOldest)
         endpointsByID[id] = WeakEndpoint(endpoint)
@@ -215,6 +253,53 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
         )
     }
 
+    private func isMateriallyUnchanged(
+        _ event: BrowserMediaSessionPageEvent,
+        id: BrowserMediaSessionID,
+        owner: BrowserTabRuntimeAssignment,
+        fallbackTitle: String?
+    ) -> Bool {
+        guard !retiredIDs.contains(id),
+            let lastSequence = lastSequenceByID[id],
+            event.sequence > lastSequence,
+            !event.isInvalidated,
+            event.hasActiveSession,
+            ownersByID[id] == owner,
+            let existing = snapshotsByID[id]
+        else { return false }
+        return existing.ownerTitle == Self.boundedFallbackTitle(fallbackTitle)
+            && existing.title == event.title
+            && existing.artist == event.artist
+            && existing.album == event.album
+            && (event.artworkUnchanged || existing.artworkData == event.artworkData)
+            && existing.playbackState == event.playbackState
+            && existing.isAudible == event.isAudible
+            && existing.isMuted == event.isMuted
+            && existing.availableActions == event.availableActions
+            && existing.location == event.location
+            && existing.isVideo == event.isVideo
+            && existing.isEngaged == event.isEngaged
+            && Self.positionsAreEquivalent(existing.position, event.position)
+    }
+
+    private static func positionsAreEquivalent(
+        _ lhs: BrowserMediaSessionPosition?,
+        _ rhs: BrowserMediaSessionPosition?
+    ) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return true
+        case (let lhs?, let rhs?):
+            guard lhs.duration == rhs.duration, lhs.rate == rhs.rate else { return false }
+            if lhs.rate == 0 {
+                return abs(lhs.elapsed - rhs.elapsed) < 0.05
+            }
+            return abs(rhs.elapsed - lhs.elapsed(at: rhs.reportedAt)) < 0.5
+        default:
+            return false
+        }
+    }
+
     /// The core's decision for one report against what the store remembers
     /// of its session. Nil when the report is stale, from a retired document,
     /// or the core cannot answer; the store then keeps its state exactly as it
@@ -222,6 +307,7 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
     private func decision(
         for event: BrowserMediaSessionPageEvent, id: BrowserMediaSessionID
     ) -> MediaSessionEventDecision? {
+        reportCoreCallCountForTesting += 1
         let question = MediaSessionReport(
             event: MediaSessionEvent(
                 sequence: event.sequence, isInvalidated: event.isInvalidated, hasActiveSession: event.hasActiveSession,
@@ -314,9 +400,24 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
 
     /// The session the tab's page publishes, or nil while it publishes none.
     /// The core keeps one session per tab, and hiding its card does not hide
-    /// it. Reading it observes the published sessions.
+    /// it. Reading it observes only that tab's audio status slot.
     func session(of owner: BrowserTabRuntimeAssignment) -> BrowserMediaSessionSnapshot? {
-        sessions.first { $0.owner == owner }
+        let slot = tabStatusSlot(for: owner)
+        _ = slot.status
+        return slot.snapshot
+    }
+
+    func cachedNowPlayingSession(in candidateSessions: [BrowserMediaSessionSnapshot]) -> (
+        matched: Bool, session: BrowserMediaSessionSnapshot?
+    ) {
+        guard let lastArbitration else { return (false, nil) }
+        guard Self.arbitrationKeys(for: candidateSessions) == lastArbitration.keys else {
+            return (false, nil)
+        }
+        let owner = lastArbitration.nowPlayingID.flatMap { id in
+            candidateSessions.first { $0.id == id }
+        }
+        return (true, owner)
     }
 
     /// Mutes or unmutes the tab's session, where Ode has observed its
@@ -372,6 +473,7 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
 
     private func retire(_ id: BrowserMediaSessionID) {
         snapshotsByID[id] = nil
+        cachedArtworkByID[id] = nil
         endpointsByID[id] = nil
         ownersByID[id] = nil
         ordinalByID[id] = nil
@@ -392,6 +494,7 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
             lastSequenceByID[expiredID] = nil
             retiredIDs.remove(expiredID)
             if snapshotsByID[expiredID] == nil {
+                cachedArtworkByID[expiredID] = nil
                 endpointsByID[expiredID] = nil
                 ownersByID[expiredID] = nil
                 ordinalByID[expiredID] = nil
@@ -399,6 +502,50 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
             }
         }
         sequenceOrder.removeFirst(overflow)
+    }
+
+    private func tabStatusSlot(for owner: BrowserTabRuntimeAssignment) -> TabStatusSlot {
+        if let existing = tabStatusSlots[owner] {
+            return existing
+        }
+        let created = TabStatusSlot()
+        tabStatusSlots[owner] = created
+        return created
+    }
+
+    private func syncTabStatusSlots() {
+        var snapshotByOwner: [BrowserTabRuntimeAssignment: BrowserMediaSessionSnapshot] = [:]
+        for session in sessions where snapshotByOwner[session.owner] == nil {
+            snapshotByOwner[session.owner] = session
+        }
+        for owner in snapshotByOwner.keys {
+            _ = tabStatusSlot(for: owner)
+        }
+        for (owner, slot) in tabStatusSlots {
+            let snapshot = snapshotByOwner[owner]
+            slot.snapshot = snapshot
+            let nextStatus = snapshot.map {
+                TabAudioStatus(
+                    playbackState: $0.playbackState,
+                    isAudible: $0.isAudible,
+                    isMuted: $0.isMuted
+                )
+            }
+            if slot.status != nextStatus {
+                slot.status = nextStatus
+            }
+        }
+    }
+
+    private static func arbitrationKeys(for sessions: [BrowserMediaSessionSnapshot]) -> [ArbitrationKey] {
+        sessions.map {
+            ArbitrationKey(
+                id: $0.id,
+                ordinal: $0.orderingOrdinal,
+                playbackState: $0.playbackState,
+                isAudible: $0.isAudible
+            )
+        }.sorted { ($0.ordinal, $0.id.id) < ($1.ordinal, $1.id.id) }
     }
 
     /// `sessions` stays the truth of what Ode observes; the widget stream is
@@ -410,20 +557,39 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
     /// ones follow in the order they arrived.
     private func publishIfChanged() {
         let current = Array(snapshotsByID.values)
-        let next =
-            MediaSessionOrder.arbitration(of: current)?.order
-            ?? {
+        let keys = Self.arbitrationKeys(for: current)
+        let next: [BrowserMediaSessionSnapshot]
+        if current.isEmpty {
+            next = []
+            lastArbitration = (keys: [], orderedIDs: [], nowPlayingID: nil)
+        } else if let lastArbitration, lastArbitration.keys == keys {
+            next = lastArbitration.orderedIDs.compactMap { snapshotsByID[$0] }
+        } else {
+            arbitrationCoreCallCountForTesting += 1
+            if let arbitration = MediaSessionOrder.arbitration(of: current) {
+                next = arbitration.order
+                lastArbitration = (
+                    keys: keys,
+                    orderedIDs: arbitration.order.map(\.id),
+                    nowPlayingID: arbitration.nowPlaying?.id
+                )
+            } else {
+                lastArbitration = nil
                 let placed = sessions.compactMap { snapshotsByID[$0.id] }
                 let placedIDs = Set(placed.map(\.id))
                 let arrivals = current.filter { !placedIDs.contains($0.id) }
                     .sorted { $0.orderingOrdinal < $1.orderingOrdinal }
-                return placed + arrivals
-            }()
+                next = placed + arrivals
+            }
+        }
         if next != sessions {
             sessions = next
+            syncTabStatusSlots()
             for continuation in sessionSubscribers.values {
                 continuation.yield(next)
             }
+        } else {
+            syncTabStatusSlots()
         }
         let instances = widgetInstances
         guard instances != publishedInstances else { return }
@@ -494,6 +660,13 @@ extension BrowserMediaSessionStore: BrowserMediaSessionDispositionPerformer {
         if decision.clearsDismissal {
             dismissedIDs.remove(id)
         }
+        let resolvedArtworkData: Data?
+        if event.artworkUnchanged {
+            resolvedArtworkData = snapshotsByID[id]?.artworkData ?? cachedArtworkByID[id]
+        } else {
+            resolvedArtworkData = event.artworkData
+            cachedArtworkByID[id] = event.artworkData
+        }
         snapshotsByID[id] = BrowserMediaSessionSnapshot(
             id: id,
             owner: report.owner,
@@ -501,7 +674,7 @@ extension BrowserMediaSessionStore: BrowserMediaSessionDispositionPerformer {
             title: event.title,
             artist: event.artist,
             album: event.album,
-            artworkData: event.artworkData,
+            artworkData: resolvedArtworkData,
             playbackState: event.playbackState,
             isAudible: event.isAudible,
             isMuted: event.isMuted,

@@ -19,6 +19,7 @@ final class BrowserSystemNowPlayingCoordinator {
     private let driver: any BrowserSystemNowPlayingDriving
     private var selectedSession: BrowserMediaSessionSnapshot?
     private var task: Task<Void, Never>?
+    private(set) var arbitrationCoreCallCountForTesting = 0
 
     init(
         store: BrowserMediaSessionStore,
@@ -59,11 +60,17 @@ final class BrowserSystemNowPlayingCoordinator {
         from sessions: [BrowserMediaSessionSnapshot]
     ) {
         let next: BrowserMediaSessionSnapshot?
-        if let arbitration = MediaSessionOrder.arbitration(of: sessions) {
-            next = arbitration.nowPlaying
+        let cached = store.cachedNowPlayingSession(in: sessions)
+        if cached.matched {
+            next = cached.session
         } else {
-            next = selectedSession.flatMap { selected in
-                sessions.first { $0.id == selected.id && $0.playbackState != .none }
+            arbitrationCoreCallCountForTesting += 1
+            if let arbitration = MediaSessionOrder.arbitration(of: sessions) {
+                next = arbitration.nowPlaying
+            } else {
+                next = selectedSession.flatMap { selected in
+                    sessions.first { $0.id == selected.id && $0.playbackState != .none }
+                }
             }
         }
         guard next != selectedSession else { return }
@@ -96,17 +103,25 @@ final class BrowserMediaPlayerNowPlayingDriver: NSObject,
 
     private let infoCenter: MPNowPlayingInfoCenter
     private let commandCenter: MPRemoteCommandCenter
+    private let artworkBuilder: (Data) -> MPMediaItemArtwork?
     private var commandHandler: ((MediaSessionAction) -> Bool)?
     private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
     /// Whether the published session plays, which the play-pause key flips.
     private var isPlaying = false
+    private var cachedArtworkData: Data?
+    private var cachedArtwork: MPMediaItemArtwork?
+    private(set) var artworkDecodeCountForTesting = 0
 
     init(
         infoCenter: MPNowPlayingInfoCenter = .default(),
-        commandCenter: MPRemoteCommandCenter = .shared()
+        commandCenter: MPRemoteCommandCenter = .shared(),
+        artworkBuilder: @escaping (Data) -> MPMediaItemArtwork? = {
+            BrowserMediaPlayerNowPlayingDriver.artwork(from: $0)
+        }
     ) {
         self.infoCenter = infoCenter
         self.commandCenter = commandCenter
+        self.artworkBuilder = artworkBuilder
         super.init()
         install(commandCenter.playCommand, action: .play)
         install(commandCenter.pauseCommand, action: .pause)
@@ -131,6 +146,8 @@ final class BrowserMediaPlayerNowPlayingDriver: NSObject,
     func publish(_ session: BrowserMediaSessionSnapshot?) {
         isPlaying = session?.playbackState == .playing
         guard let session else {
+            cachedArtworkData = nil
+            cachedArtwork = nil
             infoCenter.nowPlayingInfo = nil
             infoCenter.playbackState = .stopped
             setEnabledActions([])
@@ -150,10 +167,20 @@ final class BrowserMediaPlayerNowPlayingDriver: NSObject,
         }
         if let artist = session.artist { info[MPMediaItemPropertyArtist] = artist }
         if let album = session.album { info[MPMediaItemPropertyAlbumTitle] = album }
-        if let artworkData = session.artworkData,
-            let artwork = Self.artwork(from: artworkData)
-        {
-            info[MPMediaItemPropertyArtwork] = artwork
+        if let artworkData = session.artworkData {
+            if let cachedArtwork, cachedArtworkData == artworkData {
+                info[MPMediaItemPropertyArtwork] = cachedArtwork
+            } else {
+                artworkDecodeCountForTesting += 1
+                if let artwork = artworkBuilder(artworkData) {
+                    cachedArtworkData = artworkData
+                    cachedArtwork = artwork
+                    info[MPMediaItemPropertyArtwork] = artwork
+                }
+            }
+        } else {
+            cachedArtworkData = nil
+            cachedArtwork = nil
         }
         infoCenter.nowPlayingInfo = info
         infoCenter.playbackState =

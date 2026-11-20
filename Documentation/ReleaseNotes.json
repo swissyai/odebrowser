@@ -1659,6 +1659,10 @@
     "lock-free-cosmetic-filtering": {
       "category": "improved",
       "message": "Run cosmetic filter and scriptlet queries outside OdeApp's global lock, cache per-URL page cosmetic resources across incremental batches, and execute cosmetic bridge queries off the main actor."
+    },
+    "media-session-bridge-dedup": {
+      "category": "improved",
+      "message": "Scope the media-session DOM observer to player elements and controls, omit unchanged artwork across bridge updates, deduplicate store arbitration calls, isolate per-tab status observation, and cache decoded Now Playing artwork."
     }
   }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import os
 
 @testable import Ode
 
@@ -395,6 +396,140 @@ final class BrowserMediaSessionTests: XCTestCase {
                 fromDataURL: "https://private.example/artwork.png"
             ),
             "Ode must not refetch page artwork across WebKit security boundaries."
+        )
+    }
+
+    func testUnchangedArtworkAndEquivalentTicksSkipCoreCallsAndPreserveArtwork() throws {
+        let store = BrowserMediaSessionStore()
+        let endpoint = FakeMediaSessionEndpoint()
+        let owner = assignment()
+        let artwork = Data(repeating: 9, count: 64)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let first = try XCTUnwrap(
+            BrowserMediaSessionPageEventDecoder.decode(
+                [
+                    "version": 1,
+                    "documentIdentifier": "doc-1",
+                    "sequence": 1,
+                    "location": "https://fixture.invalid/media",
+                    "active": true,
+                    "title": "Track",
+                    "artworkDataURL": "data:image/png;base64,\(artwork.base64EncodedString())",
+                    "playbackState": "playing",
+                    "audible": true,
+                    "muted": false,
+                    "actions": ["play", "pause"],
+                    "position": ["elapsed": 10.0, "duration": 120.0, "rate": 1.0],
+                ],
+                at: start
+            )
+        )
+        store.receive(first, owner: owner, fallbackTitle: nil, endpoint: endpoint)
+        XCTAssertEqual(store.reportCoreCallCountForTesting, 1)
+        XCTAssertEqual(store.arbitrationCoreCallCountForTesting, 1)
+        XCTAssertEqual(store.sessions.first?.artworkData, artwork)
+
+        // Materially unchanged tick with advancing elapsed within drift tolerance skips all core calls.
+        let second = try XCTUnwrap(
+            BrowserMediaSessionPageEventDecoder.decode(
+                [
+                    "version": 1,
+                    "documentIdentifier": "doc-1",
+                    "sequence": 2,
+                    "location": "https://fixture.invalid/media",
+                    "active": true,
+                    "title": "Track",
+                    "artworkUnchanged": true,
+                    "playbackState": "playing",
+                    "audible": true,
+                    "muted": false,
+                    "actions": ["play", "pause"],
+                    "position": ["elapsed": 10.2, "duration": 120.0, "rate": 1.0],
+                ],
+                at: start.addingTimeInterval(0.2)
+            )
+        )
+        store.receive(second, owner: owner, fallbackTitle: nil, endpoint: endpoint)
+        XCTAssertEqual(store.reportCoreCallCountForTesting, 1)
+        XCTAssertEqual(store.arbitrationCoreCallCountForTesting, 1)
+        XCTAssertEqual(store.sessions.first?.artworkData, artwork)
+
+        // Title change with unchanged artwork preserves artwork and skips arbitration core call.
+        let third = try XCTUnwrap(
+            BrowserMediaSessionPageEventDecoder.decode(
+                [
+                    "version": 1,
+                    "documentIdentifier": "doc-1",
+                    "sequence": 3,
+                    "location": "https://fixture.invalid/media",
+                    "active": true,
+                    "title": "Next Track",
+                    "artworkUnchanged": true,
+                    "playbackState": "playing",
+                    "audible": true,
+                    "muted": false,
+                    "actions": ["play", "pause"],
+                    "position": ["elapsed": 10.3, "duration": 120.0, "rate": 1.0],
+                ],
+                at: start.addingTimeInterval(0.3)
+            )
+        )
+        store.receive(third, owner: owner, fallbackTitle: nil, endpoint: endpoint)
+        XCTAssertEqual(store.reportCoreCallCountForTesting, 2)
+        XCTAssertEqual(store.arbitrationCoreCallCountForTesting, 1)
+        XCTAssertEqual(store.sessions.first?.title, "Next Track")
+        XCTAssertEqual(store.sessions.first?.artworkData, artwork)
+    }
+
+    func testTabStatusObservationIsolatesUnrelatedTabs() {
+        let store = BrowserMediaSessionStore()
+        let endpoint = FakeMediaSessionEndpoint()
+        let ownerA = assignment()
+        let ownerB = assignment()
+
+        let ownerBInvalidations = OSAllocatedUnfairLock(initialState: 0)
+        let ownerAInvalidations = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking {
+            _ = store.session(of: ownerB)
+        } onChange: {
+            ownerBInvalidations.withLock { $0 += 1 }
+        }
+        withObservationTracking {
+            _ = store.session(of: ownerA)
+        } onChange: {
+            ownerAInvalidations.withLock { $0 += 1 }
+        }
+
+        store.receive(
+            event(document: "doc-a", sequence: 1, title: "Title A", playback: .playing, audible: true),
+            owner: ownerA,
+            fallbackTitle: nil,
+            endpoint: endpoint
+        )
+        XCTAssertEqual(ownerAInvalidations.withLock { $0 }, 1)
+        XCTAssertEqual(
+            ownerBInvalidations.withLock { $0 },
+            0,
+            "Publishing ownerA must not invalidate ownerB's row."
+        )
+
+        let ownerATitleChangeInvalidations = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking {
+            _ = store.session(of: ownerA)
+        } onChange: {
+            ownerATitleChangeInvalidations.withLock { $0 += 1 }
+        }
+        store.receive(
+            event(document: "doc-a", sequence: 2, title: "Title A2", playback: .playing, audible: true),
+            owner: ownerA,
+            fallbackTitle: nil,
+            endpoint: endpoint
+        )
+        XCTAssertEqual(
+            ownerATitleChangeInvalidations.withLock { $0 },
+            0,
+            "Title-only updates with identical audio status must not redraw tab-status badges."
         )
     }
 

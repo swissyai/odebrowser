@@ -62,6 +62,8 @@ enum BrowserMediaSessionContentBridge {
           let shown = { title: null, artist: null, album: null };
           let shownArtworkGeneration = 0;
           let shownArtworkDataURL = null;
+          let lastPostedArtwork = undefined;
+          let lastPostedState = null;
           \#(BrowserMediaPlayerPolicyScript.source)
           let artworkGeneration = 0;
           let artworkSource = null;
@@ -329,7 +331,18 @@ enum BrowserMediaSessionContentBridge {
             }
           };
 
-          const post = extra => {
+          const positionsMatch = (nextPos, priorState) => {
+            const priorPos = priorState.pos;
+            if ((nextPos === null) !== (priorPos === null)) return false;
+            if (!nextPos) return true;
+            if (nextPos.duration !== priorPos.duration || nextPos.rate !== priorPos.rate) return false;
+            if (nextPos.rate === 0) return Math.abs(nextPos.elapsed - priorPos.elapsed) < 0.05;
+            const moved = Math.max(0, performance.now() - priorState.at) / 1000 * priorPos.rate;
+            const expected = Math.min(Math.max(priorPos.elapsed + moved, 0), priorPos.duration);
+            return Math.abs(nextPos.elapsed - expected) < 0.5;
+          };
+
+          const post = (extra, force = false) => {
             const players = currentPlayers();
             const explicit = hasExplicitNonElementPlayback();
             const active = pageActive && (players.length > 0 || explicit);
@@ -338,28 +351,70 @@ enum BrowserMediaSessionContentBridge {
               : (explicit ? session.playbackState : "none");
             const actions = new Set(actionHandlers.keys());
             if (players.length) { actions.add("play"); actions.add("pause"); }
+            const actionsList = Array.from(actions).sort();
+            const actionsKey = actionsList.join(",");
+            const location = String(globalThis.location.href).slice(0, 4096);
+            const audible = isAudible(players);
+            const muted = players.length > 0 && players.every(element => element.muted);
+            const pos = position(players);
+            const kind = players.length === 0 ? null
+              : ((players.find(element => !element.paused) ?? players[0]) instanceof HTMLVideoElement ? "video" : "audio");
+            const isEngaged = players.some(element => !element.paused && engaged.has(element));
+            const hasExtra = extra && Object.keys(extra).length > 0;
+            const artworkUnchanged = !hasExtra && active && lastPostedArtwork !== undefined
+              && shownArtworkDataURL === lastPostedArtwork;
+            if (!force && !hasExtra && lastPostedState !== null
+                && location === lastPostedState.location
+                && active === lastPostedState.active
+                && shown.title === lastPostedState.title
+                && shown.artist === lastPostedState.artist
+                && shown.album === lastPostedState.album
+                && (artworkUnchanged || (shownArtworkDataURL === null && lastPostedArtwork === null))
+                && playbackState === lastPostedState.playbackState
+                && audible === lastPostedState.audible
+                && muted === lastPostedState.muted
+                && actionsKey === lastPostedState.actionsKey
+                && kind === lastPostedState.kind
+                && isEngaged === lastPostedState.engaged
+                && positionsMatch(pos, lastPostedState)) {
+              return;
+            }
+            const payload = {
+              version: 1,
+              documentIdentifier,
+              sequence: ++sequence,
+              location,
+              invalidated: false,
+              active,
+              title: shown.title,
+              artist: shown.artist,
+              album: shown.album,
+              playbackState,
+              audible,
+              muted,
+              actions: actionsList,
+              position: pos,
+              kind,
+              engaged: isEngaged,
+              ...extra
+            };
+            if (artworkUnchanged) {
+              payload.artworkUnchanged = true;
+            } else {
+              payload.artworkDataURL = shownArtworkDataURL;
+            }
             try {
-              messageHandler.postMessage({
-                version: 1,
-                documentIdentifier,
-                sequence: ++sequence,
-                location: String(globalThis.location.href).slice(0, 4096),
-                invalidated: false,
-                active,
-                title: shown.title,
-                artist: shown.artist,
-                album: shown.album,
-                artworkDataURL: shownArtworkDataURL,
-                playbackState,
-                audible: isAudible(players),
-                muted: players.length > 0 && players.every(element => element.muted),
-                actions: Array.from(actions),
-                position: position(players),
-                kind: players.length === 0 ? null
-                  : ((players.find(element => !element.paused) ?? players[0]) instanceof HTMLVideoElement ? "video" : "audio"),
-                engaged: players.some(element => !element.paused && engaged.has(element)),
-                ...extra
-              });
+              messageHandler.postMessage(payload);
+              if (payload.invalidated || !payload.active) {
+                lastPostedArtwork = undefined;
+              } else {
+                lastPostedArtwork = shownArtworkDataURL;
+              }
+              lastPostedState = payload.invalidated ? null : {
+                location, active, title: shown.title, artist: shown.artist, album: shown.album,
+                playbackState, audible, muted, actionsKey, kind, engaged: isEngaged,
+                pos, at: performance.now()
+              };
             } catch (_) {}
           };
 
@@ -458,17 +513,29 @@ enum BrowserMediaSessionContentBridge {
             }
             claim(media, event.type);
             if (knownElements.size < 32 || knownElements.has(media)) knownElements.add(media);
-            post({});
+            post({}, event.type === "seeked");
           };
           const observerOptions = { childList:true, subtree:true, attributes:true,
             attributeFilter:["controls", "src", "hidden", "inert", "aria-hidden", "role", "class", "style"] };
+          const pruneDisconnected = () => {
+            for (const element of knownElements) {
+              if (!element.isConnected) {
+                knownElements.delete(element);
+                qualifiedElements.delete(element);
+              }
+            }
+          };
           const discover = root => {
-            if (!root.querySelectorAll) return;
-            currentPlayers();
+            if (!root.querySelectorAll) return false;
+            if (knownElements.size >= 32) pruneDisconnected();
+            let foundNewMedia = false;
             const inspect = element => {
-              if (element instanceof HTMLMediaElement && knownElements.size < 32) {
-                knownElements.add(element);
-                if (!observedElements.has(element)) {
+              if (element instanceof HTMLMediaElement) {
+                if (!knownElements.has(element) && knownElements.size < 32) {
+                  knownElements.add(element);
+                  foundNewMedia = true;
+                }
+                if (knownElements.has(element) && !observedElements.has(element)) {
                   observedElements.add(element);
                   for (const type of mediaEvents) element.addEventListener(type, observeMedia);
                 }
@@ -476,7 +543,7 @@ enum BrowserMediaSessionContentBridge {
               if (element.shadowRoot && !observedRoots.has(element.shadowRoot)) {
                 observedRoots.add(element.shadowRoot);
                 observer.observe(element.shadowRoot, observerOptions);
-                discover(element.shadowRoot);
+                if (discover(element.shadowRoot)) foundNewMedia = true;
               }
             };
             inspect(root);
@@ -485,11 +552,88 @@ enum BrowserMediaSessionContentBridge {
               if (++visited > 10000) break;
               inspect(element);
             }
+            return foundNewMedia;
+          };
+          const controlSelector = 'button, [role="button"], input[type="range"], [role="slider"], progress';
+          const isControlOrContainsControl = node =>
+            node instanceof Element && (node.matches(controlSelector) || Boolean(node.querySelector(controlSelector)));
+          const isKnownOrAncestor = node => {
+            if (!node) return false;
+            for (const media of knownElements) {
+              if (media === node) return true;
+              for (let parent = parentOf(media); parent; parent = parentOf(parent)) {
+                if (parent === node) return true;
+              }
+            }
+            return false;
+          };
+          const playerContainers = () => {
+            const containers = new Set();
+            for (const media of knownElements) {
+              let container = parentOf(media);
+              for (let depth = 0; container && depth < 6; depth++, container = parentOf(container)) {
+                if (container === document.body || container === document.documentElement) break;
+                containers.add(container);
+              }
+            }
+            return containers;
+          };
+          const isWithinPlayerContainer = (node, containers) => {
+            if (!node || containers.size === 0) return false;
+            for (let current = node; current && current !== document.body && current !== document.documentElement;
+                current = parentOf(current)) {
+              if (containers.has(current)) return true;
+            }
+            return false;
           };
           const observer = new MutationObserver(records => {
-            const hadMedia = knownElements.size > 0 || qualifiedElements.size > 0;
-            for (const record of records) for (const node of record.addedNodes) discover(node);
-            if (hadMedia || knownElements.size || qualifiedElements.size) schedule();
+            let relevant = false;
+            for (const media of knownElements) {
+              if (!media.isConnected) {
+                relevant = true;
+                break;
+              }
+            }
+            let cachedContainers = null;
+            const containers = () => (cachedContainers ??= playerContainers());
+            for (const record of records) {
+              if (record.type === "childList") {
+                for (const node of record.addedNodes) {
+                  if ((node.nodeType === 1 || node.nodeType === 9 || node.nodeType === 11) && discover(node)) {
+                    relevant = true;
+                  }
+                }
+                if (!relevant && knownElements.size > 0) {
+                  const target = record.target;
+                  if (isKnownOrAncestor(target) || isWithinPlayerContainer(target, containers())) {
+                    for (const node of record.addedNodes) {
+                      if (isControlOrContainsControl(node)) { relevant = true; break; }
+                    }
+                    if (!relevant) {
+                      for (const node of record.removedNodes) {
+                        if (isControlOrContainsControl(node)) { relevant = true; break; }
+                      }
+                    }
+                  }
+                }
+              } else if (record.type === "attributes") {
+                const target = record.target;
+                if (target instanceof HTMLMediaElement
+                    && (record.attributeName === "src" || record.attributeName === "controls")) {
+                  if (!knownElements.has(target)) discover(target);
+                  relevant = true;
+                } else if (!relevant && knownElements.size > 0) {
+                  if (isKnownOrAncestor(target)) {
+                    relevant = true;
+                  } else if (isWithinPlayerContainer(target, containers())) {
+                    if (record.attributeName === "role" || isControlOrContainsControl(target)) {
+                      relevant = true;
+                    }
+                  }
+                }
+              }
+            }
+            if (relevant) schedule();
           });
           observer.observe(document, observerOptions);
           discover(document);
@@ -535,11 +679,13 @@ enum BrowserMediaSessionContentBridge {
               if (documentIdentifier !== identifier) {
                 documentIdentifier = identifier;
                 sequence = 0;
+                lastPostedArtwork = undefined;
+                lastPostedState = null;
               }
               pageActive = true;
-              post({});
+              post({}, true);
             },
-            emit() { post({}); },
+            emit() { post({}, true); },
             perform(action, expectedDocumentIdentifier) {
               if (expectedDocumentIdentifier !== documentIdentifier) return false;
               const players = currentPlayers();

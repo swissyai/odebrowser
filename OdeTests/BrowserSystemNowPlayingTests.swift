@@ -76,6 +76,101 @@ final class BrowserSystemNowPlayingTests: XCTestCase {
                 for: paused, isPlaying: false, at: reported.addingTimeInterval(20)),
             0.25, accuracy: 0.0001)
     }
+
+    nonisolated private static func makeTestArtwork() -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: NSSize(width: 64, height: 64)) { _ in
+            NSImage(size: NSSize(width: 64, height: 64))
+        }
+    }
+
+    func testDriverCachesDecodedArtworkAndCoordinatorReusesStoreArbitration() async throws {
+        let store = BrowserMediaSessionStore()
+        let endpoint = SystemNowPlayingFakeEndpoint()
+        let driver = BrowserMediaPlayerNowPlayingDriver(
+            infoCenter: .default(),
+            commandCenter: .shared(),
+            artworkBuilder: { _ in Self.makeTestArtwork() }
+        )
+        let coordinator = BrowserSystemNowPlayingCoordinator(store: store, driver: driver)
+        coordinator.start()
+        defer { coordinator.stop() }
+
+        let owner = BrowserTabRuntimeAssignment(tabID: UUID(), spaceID: UUID(), profileID: UUID())
+        let artworkOne = Data(repeating: 1, count: 64)
+        let artworkTwo = Data(repeating: 2, count: 64)
+
+        store.receive(
+            BrowserMediaSessionPageEvent(
+                documentIdentifier: "doc",
+                sequence: 1,
+                location: "https://fixture.invalid/media",
+                isInvalidated: false,
+                hasActiveSession: true,
+                title: "Track 1",
+                artist: "Artist",
+                album: nil,
+                artworkData: artworkOne,
+                playbackState: .playing,
+                isAudible: true,
+                isMuted: false,
+                availableActions: [.pause]
+            ),
+            owner: owner,
+            fallbackTitle: nil,
+            endpoint: endpoint
+        )
+        try await waitUntil("initial publish") { driver.artworkDecodeCountForTesting == 1 }
+        XCTAssertEqual(coordinator.arbitrationCoreCallCountForTesting, 0)
+
+        // State change with identical artwork bytes must reuse cached MPMediaItemArtwork.
+        store.receive(
+            BrowserMediaSessionPageEvent(
+                documentIdentifier: "doc",
+                sequence: 2,
+                location: "https://fixture.invalid/media",
+                isInvalidated: false,
+                hasActiveSession: true,
+                title: "Track 1",
+                artist: "Artist",
+                album: nil,
+                artworkData: artworkOne,
+                playbackState: .paused,
+                isAudible: false,
+                isMuted: false,
+                availableActions: [.play]
+            ),
+            owner: owner,
+            fallbackTitle: nil,
+            endpoint: endpoint
+        )
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(driver.artworkDecodeCountForTesting, 1)
+        XCTAssertEqual(coordinator.arbitrationCoreCallCountForTesting, 0)
+
+        // New artwork bytes trigger one new decode.
+        store.receive(
+            BrowserMediaSessionPageEvent(
+                documentIdentifier: "doc",
+                sequence: 3,
+                location: "https://fixture.invalid/media",
+                isInvalidated: false,
+                hasActiveSession: true,
+                title: "Track 2",
+                artist: "Artist",
+                album: nil,
+                artworkData: artworkTwo,
+                playbackState: .playing,
+                isAudible: true,
+                isMuted: false,
+                availableActions: [.pause]
+            ),
+            owner: owner,
+            fallbackTitle: nil,
+            endpoint: endpoint
+        )
+        try await waitUntil("new artwork decode") { driver.artworkDecodeCountForTesting == 2 }
+        XCTAssertEqual(coordinator.arbitrationCoreCallCountForTesting, 0)
+    }
 }
 
 @MainActor

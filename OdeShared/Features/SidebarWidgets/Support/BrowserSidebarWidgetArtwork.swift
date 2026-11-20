@@ -1,8 +1,18 @@
+import Foundation
 import ImageIO
 import SwiftUI
 
 /// Reduces oversized artwork before decoding it for SwiftUI.
+@MainActor
 enum BrowserSidebarWidgetArtwork {
+    private final class CachedImageBox: @unchecked Sendable {
+        let image: Image
+
+        init(_ image: Image) {
+            self.image = image
+        }
+    }
+
     // MARK: - Static Variables
 
     /// Native rendering keeps ordinary source pixels intact. These limits are
@@ -10,9 +20,24 @@ enum BrowserSidebarWidgetArtwork {
     static let maximumPixelDimension = 4_096
     static let maximumPixelCount = 16 * 1_024 * 1_024
 
+    private static let cache: NSCache<NSData, CachedImageBox> = {
+        let cache = NSCache<NSData, CachedImageBox>()
+        cache.countLimit = 16
+        cache.totalCostLimit = 16 * 1_024 * 1_024
+        return cache
+    }()
+
+    static func removeAllCachedImages() {
+        cache.removeAllObjects()
+    }
+
     // MARK: - Actions - Decoding
 
     static func image(from data: Data) -> Image? {
+        let cacheKey = data as NSData
+        if let cached = cache.object(forKey: cacheKey) {
+            return cached.image
+        }
         guard
             let source = CGImageSourceCreateWithData(
                 data as CFData,
@@ -42,7 +67,9 @@ enum BrowserSidebarWidgetArtwork {
                     ] as CFDictionary
                 )
             else { return nil }
-            return Image(decorative: image, scale: 1, orientation: .up)
+            let rendered = Image(decorative: image, scale: 1, orientation: .up)
+            cache.setObject(CachedImageBox(rendered), forKey: cacheKey, cost: data.count)
+            return rendered
         }
         guard
             let image = CGImageSourceCreateImageAtIndex(
@@ -51,11 +78,13 @@ enum BrowserSidebarWidgetArtwork {
                 [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
             )
         else { return nil }
-        return Image(
+        let rendered = Image(
             decorative: image,
             scale: 1,
             orientation: properties.orientation
         )
+        cache.setObject(CachedImageBox(rendered), forKey: cacheKey, cost: data.count)
+        return rendered
     }
 
     private static func properties(
