@@ -150,6 +150,13 @@ internal sealed class FilterLibrary {
     private string? engineKey;
     private string? buildingEngineKey;
     private bool engineRebuildWanted;
+    private const int PageResourcesCacheCapacity = 512;
+    private ContentFilter? pageResourcesEngine;
+    private readonly Dictionary<string, ContentFilter.PageResources> pageResourcesCache = new(StringComparer.Ordinal);
+    private readonly Queue<string> pageResourcesOrder = new();
+    private int pageResourcesLookups;
+
+    internal int PageResourcesLookupsForTest => Volatile.Read(ref pageResourcesLookups);
 
     #endregion
 
@@ -369,9 +376,20 @@ internal sealed class FilterLibrary {
                 heldTexts.Remove(gone);
                 if (folder is not null) File.Delete(Path.Combine(folder, "lists", gone + ".txt"));
             }
+            InvalidatePageResourcesLocked();
             SaveState();
         }
         Rebuild();
+    }
+
+    internal void InvalidatePageResources() {
+        lock (gate) InvalidatePageResourcesLocked();
+    }
+
+    private void InvalidatePageResourcesLocked() {
+        pageResourcesEngine = null;
+        pageResourcesCache.Clear();
+        pageResourcesOrder.Clear();
     }
 
     /// Converts the lists again once no download handed out moments ago is
@@ -619,18 +637,24 @@ internal sealed class FilterLibrary {
         return Reading(current => CosmeticsWith(current, url, first, classes, ids, resources));
     }
 
-    private static CosmeticFilters CosmeticsWith(ContentFilter? current, string url, bool first, IReadOnlyList<string> classes,
+    private CosmeticFilters CosmeticsWith(ContentFilter? current, string url, bool first, IReadOnlyList<string> classes,
         IReadOnlyList<string> ids, IReadOnlyList<PageResource> resources) {
         if (current is null) return new(true, "", [], []);
-        var page = current.ResourcesFor(url);
-        IEnumerable<string> site = first ? page.HideSelectors : [];
+        var page = PageResourcesFor(current, url);
+        var site = first ? page.HideSelectors : [];
         var generic = page.GenericHide || classes.Count + ids.Count == 0 ? [] : current.HiddenSelectors(classes, ids, page.Exceptions);
-        var style = new StringBuilder();
-        foreach (var selector in site.Concat(generic).Distinct())
-            style.Append(selector).Append("{display:none!important}\n");
-        var collapse = resources.Where(resource => current.Blocks(new ContentFilter.Request(resource.Url, url, KindOf(resource.Kind))))
-            .Select(resource => resource.Url).Distinct();
-        return new(true, style.ToString(), first ? page.ProceduralActions : [], [.. collapse]);
+        string style = "";
+        if (site.Count > 0 || generic.Count > 0) {
+            var builder = new StringBuilder();
+            foreach (var selector in site.Concat(generic).Distinct())
+                builder.Append(selector).Append("{display:none!important}\n");
+            style = builder.ToString();
+        }
+        IReadOnlyList<string> collapse = resources.Count == 0
+            ? []
+            : [.. resources.Where(resource => current.Blocks(new ContentFilter.Request(resource.Url, url, KindOf(resource.Kind))))
+                .Select(resource => resource.Url).Distinct()];
+        return new(true, style, first ? page.ProceduralActions : [], collapse);
     }
 
     /// The scriptlets the filter runs in a page's own world at `url`, before
@@ -640,8 +664,32 @@ internal sealed class FilterLibrary {
     /// it too, in a function of its own that keeps their names off the page.
     public string Scriptlets(string url) {
         ArgumentNullException.ThrowIfNull(url);
-        var script = Reading(current => current?.ResourcesFor(url).InjectedScript ?? "");
+        var script = Reading(current => current is null ? "" : PageResourcesFor(current, url).InjectedScript);
         return script.Length == 0 ? "" : $"(function () {{\nconst scriptletGlobals = {{}};\n{script}\n}})();\n";
+    }
+
+    private ContentFilter.PageResources PageResourcesFor(ContentFilter current, string url) {
+        lock (gate) {
+            if (ReferenceEquals(pageResourcesEngine, current) && pageResourcesCache.TryGetValue(url, out var cached))
+                return cached;
+        }
+        Interlocked.Increment(ref pageResourcesLookups);
+        var computed = current.ResourcesFor(url);
+        lock (gate) {
+            if (!ReferenceEquals(engine, current)) return computed;
+            if (!ReferenceEquals(pageResourcesEngine, current)) {
+                pageResourcesCache.Clear();
+                pageResourcesOrder.Clear();
+                pageResourcesEngine = current;
+            }
+            if (!pageResourcesCache.ContainsKey(url)) {
+                while (pageResourcesCache.Count >= PageResourcesCacheCapacity && pageResourcesOrder.TryDequeue(out var oldest))
+                    pageResourcesCache.Remove(oldest);
+                pageResourcesCache[url] = computed;
+                pageResourcesOrder.Enqueue(url);
+            }
+            return computed;
+        }
     }
 
     /// What `use` answers from the engine in force, which a rebuild that
@@ -750,6 +798,7 @@ internal sealed class FilterLibrary {
                     }
                     engine = built;
                     engineKey = key;
+                    InvalidatePageResourcesLocked();
                 } else {
                     built?.Dispose();
                     again |= built is not null;

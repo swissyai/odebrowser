@@ -28,6 +28,8 @@ public sealed record DocumentCosmetics(Guid SpaceId, string SiteUrl, string Docu
         init => field = [.. value];
     } = [.. Resources];
 
+    internal override bool AnsweredUnderLock => false;
+
     #endregion
 
     #region Actions - Answering

@@ -11,7 +11,10 @@ public sealed record SetSiteContentBlocking(Guid SpaceId, SiteOrigin Origin, boo
     #region Actions - Content blocking
 
     internal override IReadOnlyList<Change> Route(OdeApp app) =>
-        app.Turn(changes => app.Device.SetBlocking(SpaceId, Origin, Blocks, changes));
+        app.Turn(changes => {
+            app.Device.SetBlocking(SpaceId, Origin, Blocks, changes);
+            app.Filters.InvalidatePageResources();
+        });
 
     #endregion
 }

@@ -124,6 +124,63 @@ final class BrowserContentBlockingTests: XCTestCase {
         XCTAssertEqual(blocked.sites.count, 0)
     }
 
+    private final class CosmeticQueryRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var queryOnMain: [Bool] = []
+
+        func recordQuery(onMain: Bool) {
+            lock.withLock {
+                queryOnMain.append(onMain)
+            }
+        }
+    }
+
+    nonisolated private static func isMainThreadNow() -> Bool {
+        Thread.isMainThread
+    }
+
+    func testCosmeticFilterSessionQueriesOffMainActorAndPreservesApplyOrder() async throws {
+        let core = OdeCore()
+        let picker = BrowserElementPicker()
+        let site = URL(string: "https://news.example/article")!
+        let frame = BrowserContentFrame(
+            isMainFrame: true, securityProtocol: "https", host: "news.example", port: 443, handle: NSObject())
+
+        let recorder = CosmeticQueryRecorder()
+        var evaluated: [(onMain: Bool, style: String)] = []
+
+        let session = BrowserCosmeticFilterSession(
+            core: core, spaceID: UUID(), picker: picker, siteURL: { site },
+            evaluate: { _, arguments, _ in
+                MainActor.assertIsolated()
+                let answer = arguments["answer"] as? [String: Any]
+                let style = answer?["style"] as? String ?? ""
+                evaluated.append((Self.isMainThreadNow(), style))
+                return nil
+            },
+            runQuery: { query in
+                recorder.recordQuery(onMain: Self.isMainThreadNow())
+                if query.first {
+                    Thread.sleep(forTimeInterval: 0.03)
+                }
+                let tag = query.classes.first ?? "none"
+                return CosmeticFilters(blocks: true, style: ".\(tag){}", procedural: [], collapse: [])
+            })
+
+        session.receive(["url": site.absoluteString, "first": true, "classes": ["first-cls"]], from: frame)
+        session.receive(["url": site.absoluteString, "first": false, "classes": ["second-cls"]], from: frame)
+        session.receive(["url": site.absoluteString, "first": false, "classes": ["third-cls"]], from: frame)
+
+        for _ in 0..<200 where evaluated.count < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertEqual(evaluated.count, 3)
+        XCTAssertEqual(recorder.queryOnMain, [false, false, false], "core.query must run off @MainActor")
+        XCTAssertEqual(evaluated.map(\.onMain), [true, true, true], "evaluate must run on @MainActor")
+        XCTAssertEqual(evaluated.map(\.style), [".first-cls{}", ".second-cls{}", ".third-cls{}"])
+    }
+
     func testTurningOffOdeProtectionPreservesAnotherInstalledRuleList() async throws {
         let odeIdentifier = "com.odebrowser.ode.tests.owned-rules.\(UUID().uuidString)"
         let extensionIdentifier = "com.odebrowser.ode.tests.extension-rules.\(UUID().uuidString)"

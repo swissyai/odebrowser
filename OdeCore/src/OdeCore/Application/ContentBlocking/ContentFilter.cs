@@ -1,7 +1,7 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using static OdeCore.Application.ContentFilterLibrary;
 
@@ -212,24 +212,33 @@ internal sealed class ContentFilter : IDisposable {
     /// leaving out what the page's `exceptions` exempt.
     public unsafe IReadOnlyList<string> HiddenSelectors(IEnumerable<string> classes, IEnumerable<string> ids,
         IEnumerable<string> exceptions) {
-        var query = new JsonObject {
-            ["classes"] = Array(classes),
-            ["ids"] = Array(ids),
-            ["exceptions"] = Array(exceptions)
-        }.ToJsonString();
-        var json = LendText(query, text => {
-            Allocation buffer = default;
-            Require(crest_content_filter_hidden_selectors(Handle, text, &buffer), "find a page's hidden selectors");
-            return Take(ref buffer);
-        });
+        var buffer = new ArrayBufferWriter<byte>(512);
+        using (var writer = new Utf8JsonWriter(buffer)) {
+            writer.WriteStartObject();
+            WriteStringArray(writer, "classes", classes);
+            WriteStringArray(writer, "ids", ids);
+            WriteStringArray(writer, "exceptions", exceptions);
+            writer.WriteEndObject();
+        }
+        Allocation result = default;
+        fixed (byte* lent = buffer.WrittenSpan) {
+            Require(crest_content_filter_hidden_selectors(Handle,
+                new Text { Bytes = lent, Length = (nuint)buffer.WrittenCount }, &result),
+                "find a page's hidden selectors");
+        }
+        var json = Take(ref result);
         using var selectors = JsonDocument.Parse(json);
         return Strings(selectors.RootElement);
     }
 
+    private static void WriteStringArray(Utf8JsonWriter writer, string propertyName, IEnumerable<string> items) {
+        writer.WriteStartArray(propertyName);
+        foreach (var item in items) writer.WriteStringValue(item);
+        writer.WriteEndArray();
+    }
+
     private static IReadOnlyList<string> Strings(JsonElement array) =>
         [.. array.EnumerateArray().Select(item => item.GetString() ?? "")];
-
-    private static JsonArray Array(IEnumerable<string> names) => [.. names.Select(name => (JsonNode?)name)];
 
     #endregion
 

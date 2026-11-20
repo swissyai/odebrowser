@@ -397,4 +397,106 @@ public sealed partial class FilterLibraryTests {
     private static string DigestOf(string text) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
 
+    [Fact]
+    public async Task DocumentCosmeticsAndPageScriptletsAnswerConcurrentlyWhileAppLockIsHeld() {
+        using var app = new OdeApp();
+        var workspaceId = app.Send(new OpenWorkspace(WorkspaceKind.Private, Seed: null)).OfType<WorkspaceOpened>().Single().WorkspaceId;
+        var space = app.Workspace(workspaceId).Current.Spaces[0].Id;
+        var due = app.Query(new DueFilterDownloads());
+        app.Send(new FilterDownloadFetched(FilterLibrary.IdOf(FilterList.EasyList), "news.example##.promo\n##.generic-ad", null, null));
+        _ = app.ContentFilterSlot();
+
+        var compileDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < compileDeadline) {
+            if (app.Query(new DocumentCosmetics(space, "https://news.example/", "https://news.example/", true, [], [], [])).Style
+                .Contains(".promo", StringComparison.Ordinal)) break;
+            await Task.Delay(20);
+        }
+
+        using var lockHeld = new ManualResetEventSlim(false);
+        using var releaseLock = new ManualResetEventSlim(false);
+        var holder = Task.Run(() => {
+            lock (app.Gate) {
+                lockHeld.Set();
+                releaseLock.Wait(TimeSpan.FromSeconds(10));
+            }
+        });
+
+        Assert.True(lockHeld.Wait(TimeSpan.FromSeconds(5)));
+        try {
+            var answers = new CosmeticFilters[8];
+            var scripts = new string[4];
+            Parallel.For(0, 8, i => {
+                answers[i] = app.Query(new DocumentCosmetics(space, "https://news.example/", "https://news.example/article",
+                    First: i == 0, ["generic-ad"], [], []));
+                if (i < 4) scripts[i] = app.Query(new PageScriptlets(space, "https://news.example/article"));
+            });
+            Assert.Contains(".promo{display:none!important}", answers[0].Style);
+            Assert.All(answers, a => {
+                Assert.True(a.Blocks);
+                Assert.Contains(".generic-ad{display:none!important}", a.Style);
+            });
+            Assert.All(scripts, s => Assert.Equal("", s));
+        } finally {
+            releaseLock.Set();
+            await holder;
+        }
+    }
+
+    [Fact]
+    public void PageResourcesAreCachedAcrossIncrementalBatchesAndInvalidatedByFilterChanges() {
+        using var app = new OdeApp();
+        var workspaceId = app.Send(new OpenWorkspace(WorkspaceKind.Private, Seed: null)).OfType<WorkspaceOpened>().Single().WorkspaceId;
+        var space = app.Workspace(workspaceId).Current.Spaces[0].Id;
+        app.Send(new FilterDownloadFetched(FilterLibrary.IdOf(FilterList.EasyList), "news.example##.site-ad\n##.generic-ad", null, null));
+        _ = app.ContentFilterSlot();
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < deadline) {
+            if (app.Query(new DocumentCosmetics(space, "https://news.example/", "https://news.example/warmup", true, [], [], [])).Style
+                .Contains(".site-ad", StringComparison.Ordinal)) break;
+            Thread.Sleep(20);
+        }
+
+        const string articleUrl = "https://news.example/story/cached";
+        int before = app.Filters.PageResourcesLookupsForTest;
+        _ = app.Query(new PageScriptlets(space, articleUrl));
+        _ = app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, true, ["generic-ad"], [], []));
+        for (int i = 0; i < 5; i++) {
+            var inc = app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, false, ["generic-ad"], [], []));
+            Assert.Contains(".generic-ad{display:none!important}", inc.Style);
+            Assert.DoesNotContain(".site-ad", inc.Style);
+        }
+        Assert.Equal(before + 1, app.Filters.PageResourcesLookupsForTest);
+
+        // BlockElement invalidates cached PageResources and rebuilds with the new rule.
+        app.Send(new BlockElement(articleUrl, "div.blocked-box"));
+        deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < deadline) {
+            var res = app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, true, [], [], []));
+            if (res.Style.Contains("div.blocked-box", StringComparison.Ordinal)) break;
+            Thread.Sleep(20);
+        }
+        int afterBlock = app.Filters.PageResourcesLookupsForTest;
+        Assert.True(afterBlock > before + 1);
+        Assert.Contains("div.blocked-box",
+            app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, true, [], [], [])).Style);
+
+        // SetFilterList invalidates cached PageResources too.
+        app.Send(new FilterDownloadFetched(FilterLibrary.IdOf(FilterList.EasyListCookie), "news.example##.cookie-banner", null, null));
+        app.Send(new SetFilterList(FilterList.EasyListCookie, IsOn: true));
+        deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < deadline) {
+            var res = app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, true, [], [], []));
+            if (res.Style.Contains(".cookie-banner", StringComparison.Ordinal)) break;
+            Thread.Sleep(20);
+        }
+        Assert.True(app.Filters.PageResourcesLookupsForTest > afterBlock);
+
+        // Turning blocking off for the site returns CosmeticFilters.None immediately.
+        app.Send(new SetSiteContentBlocking(space, new SiteOrigin("https", "news.example", 443), Blocks: false));
+        Assert.Equal(CosmeticFilters.None,
+            app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, true, ["generic-ad"], [], [])));
+    }
+
 }

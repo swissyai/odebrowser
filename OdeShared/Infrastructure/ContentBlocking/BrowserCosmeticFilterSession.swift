@@ -13,6 +13,7 @@ final class BrowserCosmeticFilterSession {
 
     typealias Evaluate =
         @MainActor (_ body: String, _ arguments: [String: Any], _ frame: BrowserContentFrame) async throws -> Any?
+    typealias QueryRunner = @Sendable (_ query: DocumentCosmetics) throws -> CosmeticFilters
 
     // MARK: - Static Variables
 
@@ -25,10 +26,14 @@ final class BrowserCosmeticFilterSession {
     private let spaceID: UUID
     private let siteURL: @MainActor () -> URL?
     private let evaluate: Evaluate
+    private let runQuery: QueryRunner
     /// The page's element picker, which the bridge's reports update.
     private let picker: BrowserElementPicker
     /// The top document that last posted, where the picker runs.
     private var mainFrame: BrowserContentFrame?
+    /// Serializes cosmetic query + apply per session while keeping `core.query`
+    /// off `@MainActor`.
+    private var pendingApply: Task<Void, Never>?
 
     /// Whether Ode blocks at all, so a rule the picker writes would apply.
     var blocksContent: Bool { core.state.filterLists.level.blocksContent }
@@ -40,13 +45,15 @@ final class BrowserCosmeticFilterSession {
         spaceID: UUID,
         picker: BrowserElementPicker,
         siteURL: @escaping @MainActor () -> URL?,
-        evaluate: @escaping Evaluate
+        evaluate: @escaping Evaluate,
+        runQuery: QueryRunner? = nil
     ) {
         self.core = core
         self.spaceID = spaceID
         self.picker = picker
         self.siteURL = siteURL
         self.evaluate = evaluate
+        self.runQuery = runQuery ?? { query in try core.query(query) }
         picker.send = { [weak self] command in self?.perform(command) }
     }
 
@@ -57,10 +64,11 @@ final class BrowserCosmeticFilterSession {
         guard let message = body as? [String: Any], let documentURL = message["url"] as? String,
             let site = siteURL(), ["http", "https"].contains(site.scheme?.lowercased() ?? "")
         else { return }
+        let first = message["first"] as? Bool ?? false
         if frame.isMainFrame {
             mainFrame = frame
             // A new top document has no picker running.
-            if message["first"] as? Bool == true { picker.end() }
+            if first { picker.end() }
             if let report = message["picker"] as? [String: Any] { return picker.apply(report) }
             if let selector = message["block"] as? String {
                 // Only what the running picker holds, as the bar shows it.
@@ -72,22 +80,28 @@ final class BrowserCosmeticFilterSession {
         let resources = (message["resources"] as? [[String: Any]] ?? []).compactMap(Self.resource)
         let query = DocumentCosmetics(
             spaceID: spaceID, siteURL: site.absoluteString, documentURL: documentURL,
-            first: message["first"] as? Bool ?? false,
+            first: first,
             classes: message["classes"] as? [String] ?? [], ids: message["ids"] as? [String] ?? [],
             resources: resources)
-        guard let answer = try? core.query(query) else { return }
-        // A blocking document with nothing new to hide needs no answer.
-        if answer.blocks, answer.style.isEmpty, answer.procedural.isEmpty, answer.collapse.isEmpty,
-            !(message["first"] as? Bool ?? false)
-        {
-            return
-        }
-        let reply: [String: Any] = [
-            "blocks": answer.blocks, "style": answer.style,
-            "procedural": answer.procedural, "collapse": answer.collapse,
-        ]
+        let previous = pendingApply
+        let runQuery = runQuery
         let evaluate = evaluate
-        Task { _ = try? await evaluate(BrowserCosmeticFilterContentBridge.applyBody, ["answer": reply], frame) }
+        pendingApply = Task { @MainActor in
+            _ = await previous?.value
+            let answer = await Task.detached(priority: .userInitiated) {
+                try? runQuery(query)
+            }.value
+            guard let answer else { return }
+            // A blocking document with nothing new to hide needs no answer.
+            if answer.blocks, answer.style.isEmpty, answer.procedural.isEmpty, answer.collapse.isEmpty, !first {
+                return
+            }
+            let reply: [String: Any] = [
+                "blocks": answer.blocks, "style": answer.style,
+                "procedural": answer.procedural, "collapse": answer.collapse,
+            ]
+            _ = try? await evaluate(BrowserCosmeticFilterContentBridge.applyBody, ["answer": reply], frame)
+        }
     }
 
     /// An element the bridge named, or nil for one it named oddly.

@@ -271,11 +271,27 @@ internal sealed partial class Device {
     /// without the device lock, since it reads the sessions.
     internal bool Blocks(Guid spaceId, SiteOrigin? origin) {
         if (!ContentBlockingLevel.BlocksContent) return false;
-        KeyValuePair<Guid, NativeSessionAuthority>[] attached;
-        lock (gate) attached = [.. workspaces];
-        if (!attached.Any(entry => entry.Value.Current.Space(spaceId) is not null)) return false;
-        if (origin is null) return true;
-        lock (gate) return !keptBlockingSites.Concat(passingBlockingSites).Any(site => site.Origin == origin);
+        NativeSessionAuthority? single = null;
+        KeyValuePair<Guid, NativeSessionAuthority>[]? attached = null;
+        lock (gate) {
+            if (origin is not null && (ContainsOrigin(keptBlockingSites, origin) || ContainsOrigin(passingBlockingSites, origin)))
+                return false;
+            if (workspaces.Count == 0) return false;
+            if (workspaces.Count == 1) {
+                foreach (var entry in workspaces.Values) single = entry;
+            } else {
+                attached = [.. workspaces];
+            }
+        }
+        return single is not null
+            ? single.Current.Space(spaceId) is not null
+            : attached!.Any(entry => entry.Value.Current.Space(spaceId) is not null);
+    }
+
+    private static bool ContainsOrigin(List<SiteContentBlocking> sites, SiteOrigin origin) {
+        for (int i = 0; i < sites.Count; i++)
+            if (sites[i].Origin == origin) return true;
+        return false;
     }
 
     /// The level a device that never chose one starts at: Off when every
