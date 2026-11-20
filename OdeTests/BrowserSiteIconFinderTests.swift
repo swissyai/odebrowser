@@ -86,6 +86,38 @@ final class BrowserSiteIconFinderTests: XCTestCase {
         XCTAssertEqual(finding.relation, .defaultIcon)
     }
 
+    func testRemoveAllCachesEvictsFoundIconsAndReloadsOnDemand() async throws {
+        let server = try BrowserPrivacyHTTPServer()
+        server.overrideResponse = { request in
+            if request.path == "/favicon.ico" {
+                return ("200 OK", "Content-Type: image/png\r\n", SiteIconFixture.png(side: 32, red: 0.4))
+            }
+            return ("200 OK", "Content-Type: text/html\r\n", Data("<html><head></head></html>".utf8))
+        }
+        try await server.start()
+        defer { server.stop() }
+        let finder = BrowserSiteIconFinder()
+        let pageURL = server.url(host: "127.0.0.1", path: "/article")
+        let profileID = UUID()
+
+        let firstIcon = await finder.icon(for: pageURL, profileID: profileID)
+        XCTAssertNotNil(firstIcon)
+        let countAfterFirst = server.requests.count
+        let secondIcon = await finder.icon(for: pageURL, profileID: profileID)
+        XCTAssertNotNil(secondIcon)
+        XCTAssertEqual(server.requests.count, countAfterFirst, "second fetch hits cache")
+        let cachedBefore = await finder.cachedEntryCount
+        XCTAssertEqual(cachedBefore, 1)
+
+        await finder.removeAllCaches()
+        let cachedAfter = await finder.cachedEntryCount
+        XCTAssertEqual(cachedAfter, 0)
+
+        let reloadedIcon = await finder.icon(for: pageURL, profileID: profileID)
+        XCTAssertNotNil(reloadedIcon)
+        XCTAssertGreaterThan(server.requests.count, countAfterFirst, "eviction triggers lazy reload on next ask")
+    }
+
     private func attach(_ text: String, name: String) {
         let attachment = XCTAttachment(string: text)
         attachment.name = name

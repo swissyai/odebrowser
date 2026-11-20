@@ -110,16 +110,36 @@ enum BrowserEmojiPlatformSupport {
 }
 
 enum BrowserTabEmojiChoices {
+    private struct LoadedCache {
+        let catalog: BrowserEmojiCatalogDocument
+        let maximumVersion: Double
+        let all: [BrowserTabEmojiChoice]
+        let groupedSections: [BrowserEmojiCategory: [BrowserTabEmojiChoice]]
+    }
+
+    private static let cacheLock = NSLock()
+    nonisolated(unsafe) private static var cache: LoadedCache?
+
+    static var isCacheLoaded: Bool {
+        cacheLock.withLock { cache != nil }
+    }
+
+    static func releaseCache() {
+        cacheLock.withLock { cache = nil }
+    }
+
     /// Every fully-qualified sequence supported by the running platform.
     /// Browsing groups tone variations in the Apple keyboard style, while
     /// search returns these exact choices so no composed sequence is hidden.
-    static let all = flatChoices(maximumVersion: currentMaximumVersion)
+    static var all: [BrowserTabEmojiChoice] {
+        loadedCache().all
+    }
 
     static func choices(
         in category: BrowserEmojiCategory,
         matching query: String = ""
     ) -> [BrowserTabEmojiChoice] {
-        currentGroupedSections[category, default: []]
+        loadedCache().groupedSections[category, default: []]
             .filter { $0.matches(query) }
     }
 
@@ -128,7 +148,7 @@ enum BrowserTabEmojiChoices {
         matching query: String = "",
         maximumVersion: Double
     ) -> [BrowserTabEmojiChoice] {
-        groupedChoices(in: category, maximumVersion: maximumVersion)
+        groupedChoices(in: category, catalog: loadedCache().catalog, maximumVersion: maximumVersion)
             .filter { $0.matches(query) }
     }
 
@@ -140,12 +160,51 @@ enum BrowserTabEmojiChoices {
         _ query: String,
         maximumVersion: Double
     ) -> [BrowserTabEmojiChoice] {
-        flatChoices(maximumVersion: maximumVersion)
+        flatChoices(catalog: loadedCache().catalog, maximumVersion: maximumVersion)
             .filter { $0.matches(query) }
     }
 
-    /// The catalog `Scripts/generate-emoji-catalog.py` bundles, read once.
-    private static let catalog: BrowserEmojiCatalogDocument = {
+    private static func loadedCache() -> LoadedCache {
+        cacheLock.lock()
+        if let existing = cache {
+            cacheLock.unlock()
+            return existing
+        }
+        cacheLock.unlock()
+
+        let loadedCatalog = decodeCatalog()
+        let maximumVersion = BrowserEmojiPlatformSupport.maximumVersion(
+            for: ProcessInfo.processInfo.operatingSystemVersion,
+            catalogVersion: Double(loadedCatalog.metadata.unicodeVersion) ?? 17
+        )
+        let all = flatChoices(catalog: loadedCatalog, maximumVersion: maximumVersion)
+        let groupedSections = Dictionary(
+            uniqueKeysWithValues: BrowserEmojiCategory.all.map { category in
+                (
+                    category,
+                    groupedChoices(
+                        in: category,
+                        catalog: loadedCatalog,
+                        maximumVersion: maximumVersion
+                    )
+                )
+            }
+        )
+        let built = LoadedCache(
+            catalog: loadedCatalog,
+            maximumVersion: maximumVersion,
+            all: all,
+            groupedSections: groupedSections
+        )
+        cacheLock.lock()
+        let resolved = cache ?? built
+        cache = resolved
+        cacheLock.unlock()
+        return resolved
+    }
+
+    /// The catalog `Scripts/generate-emoji-catalog.py` bundles, read on demand.
+    private static func decodeCatalog() -> BrowserEmojiCatalogDocument {
         guard let url = Bundle.main.url(forResource: "EmojiCatalog", withExtension: "json"),
             let data = try? Data(contentsOf: url)
         else {
@@ -161,27 +220,10 @@ enum BrowserTabEmojiChoices {
             assertionFailure("Cannot decode the generated emoji catalog: \(error)")
             return .empty
         }
-    }()
-
-    private static let currentMaximumVersion =
-        BrowserEmojiPlatformSupport.maximumVersion(
-            for: ProcessInfo.processInfo.operatingSystemVersion,
-            catalogVersion: Double(catalog.metadata.unicodeVersion) ?? 17
-        )
-
-    private static let currentGroupedSections = Dictionary(
-        uniqueKeysWithValues: BrowserEmojiCategory.all.map { category in
-            (
-                category,
-                groupedChoices(
-                    in: category,
-                    maximumVersion: currentMaximumVersion
-                )
-            )
-        }
-    )
+    }
 
     private static func flatChoices(
+        catalog: BrowserEmojiCatalogDocument,
         maximumVersion: Double
     ) -> [BrowserTabEmojiChoice] {
         catalog.entries.compactMap { entry in
@@ -197,6 +239,7 @@ enum BrowserTabEmojiChoices {
 
     private static func groupedChoices(
         in category: BrowserEmojiCategory,
+        catalog: BrowserEmojiCatalogDocument,
         maximumVersion: Double
     ) -> [BrowserTabEmojiChoice] {
         var entryGroups: [[BrowserEmojiCatalogEntry]] = []

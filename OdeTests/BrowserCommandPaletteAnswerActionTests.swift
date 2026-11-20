@@ -558,4 +558,88 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
         model.query = query
         return model
     }
+
+    func testCommandPaletteKeystrokeCommandResolutionBenchmark() async throws {
+        let browser = BrowserStore(seed: .preview)
+        var currentTitleCalls = 0
+        let sampleCommands = makeRoot(browser: browser)
+            .paletteRegistry(windows: nil, layoutDirection: .leftToRight, shortcuts: nil)
+            .commands
+        let registry = BrowserCommandPaletteCommandRegistry(
+            commands: sampleCommands,
+            perform: { _ in },
+            currentTitle: { _ in
+                currentTitleCalls += 1
+                return nil
+            })
+        let model = BrowserCommandPaletteModel(
+            browser: browser, space: browser.shownSpace, selectedTabID: browser.shownTab?.id,
+            initialQuery: "", commands: registry,
+            lookups: BrowserCommandPaletteLookups(answer: { _ in nil }),
+            isSourceAvailable: { _ in true }, selectTab: { _, _ in false },
+            openURL: { _, _, _ in false }, dismiss: {})
+
+        // Initial query resolves once per command.
+        XCTAssertEqual(currentTitleCalls, sampleCommands.count)
+        currentTitleCalls = 0
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        for i in 1...1_000 {
+            model.query = "q\(i)"
+        }
+        let elapsed = start.duration(to: clock.now)
+        let ms = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) / 1e15
+        print(
+            "PALETTE_CMD_BENCH: queries=1000 commandCount=\(sampleCommands.count) "
+                + "currentTitleCalls=\(currentTitleCalls) elapsedMs=\(String(format: "%.2f", ms))"
+        )
+        XCTAssertEqual(currentTitleCalls, 0, "typing must reuse cached resolved commands")
+
+        // Preference or source-availability changes invalidate the cached commands cleanly.
+        model.preferencesChanged()
+        XCTAssertEqual(currentTitleCalls, sampleCommands.count)
+        model.sourceAvailabilityChanged(true)
+        XCTAssertEqual(currentTitleCalls, sampleCommands.count * 2)
+
+        // Card images stay cached while a palette displays a card image and are evicted when it closes.
+        model.stop()
+        BrowserCommandPaletteCardImages.shared.removeAll()
+        let tinyPNG = try XCTUnwrap(
+            Data(
+                base64Encoded:
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            ))
+        let cardAddress = "https://example.test/card.png"
+        let card = PaletteCard(
+            kind: .conversion, title: "Example", subtitle: "",
+            body: nil, value: nil, address: nil, term: nil, clock: nil,
+            image: PaletteCardImage(address: cardAddress, credit: "", creditAddress: ""),
+            credit: nil, creditAddress: nil, license: nil)
+        let cardRow = PaletteRow(
+            kind: .answer, title: "Example", subtitle: "", symbol: "doc.text",
+            subjectID: nil, tabID: nil, address: nil, command: nil, provider: nil,
+            settingsPage: nil, scope: nil, reason: nil,
+            answer: nil, topResult: nil, card: card, emphasis: nil, continuesMedia: false,
+            searchesDefault: false)
+        let cardAnswer = PaletteAnswer(
+            groups: [PaletteGroup(section: .answer, rows: [cardRow])], completion: nil, suggestionAddress: nil,
+            offeredSearch: nil, offeredScope: nil, matchingProviders: [], entry: nil, definitionTerm: nil,
+            webLookup: nil, translationLookup: nil, generativeLookup: nil, keepsQueryPrivate: false)
+        let cardModel = BrowserCommandPaletteModel(
+            browser: browser, space: browser.shownSpace, selectedTabID: browser.shownTab?.id,
+            initialQuery: "", commands: nil,
+            lookups: BrowserCommandPaletteLookups(answer: { _ in cardAnswer }),
+            isSourceAvailable: { _ in true }, selectTab: { _, _ in false },
+            openURL: { _, _, _ in false }, dismiss: {})
+        cardModel.query = "example"
+        await cardModel.waitForPendingResults()
+
+        XCTAssertTrue(BrowserCommandPaletteCardImages.shared.keep(tinyPNG, for: cardAddress))
+        BrowserCommandPaletteCardImages.shared.relieveMemoryPressure()
+        XCTAssertEqual(BrowserCommandPaletteCardImages.shared.cachedImageCount, 1)
+
+        cardModel.stop()
+        XCTAssertEqual(BrowserCommandPaletteCardImages.shared.cachedImageCount, 0)
+    }
 }

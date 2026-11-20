@@ -266,6 +266,37 @@ final class BrowserSharedPageRuntimeTests: XCTestCase {
         XCTAssertEqual(restored.webView.backForwardList.backList.map(\.url), [firstURL])
     }
 
+    func testMemoryPressureClearsUnmirroredRuntimeSnapshots() throws {
+        let first = TabState.Seed.startPage()
+        let second = TabState.Seed.startPage()
+        let space = makeSpace(tabs: [first, second])
+        let browserA = hosting(space)
+        let browserB = browserA.makeWindowStore()
+        let runtimeStore = BrowserPageRuntimeStore()
+        let poolA = BrowserPagePool(
+            browser: browserA, runtimeStore: runtimeStore, usesEphemeralWebsiteDataStores: true)
+        let poolB = BrowserPagePool(
+            browser: browserB, runtimeStore: runtimeStore, usesEphemeralWebsiteDataStores: true)
+        defer {
+            poolA.releaseWindowPresentation()
+            poolB.releaseWindowPresentation()
+        }
+
+        poolA.present(tab: first.id, in: space.id)
+        poolB.present(tab: first.id, in: space.id)
+        let snapshotImage = NSImage(size: NSSize(width: 24, height: 24))
+        runtimeStore.runtimes[first.id]?.snapshot = snapshotImage
+
+        // While mirrored across two windows, memory pressure preserves the snapshot.
+        poolA.relieveMemoryPressure(MemoryPressureLevel.warning)
+        XCTAssertNotNil(runtimeStore.runtimes[first.id]?.snapshot)
+
+        // Once poolB switches to another tab, first is unmirrored and pressure clears its snapshot.
+        poolB.present(tab: second.id, in: space.id)
+        poolA.relieveMemoryPressure(MemoryPressureLevel.warning)
+        XCTAssertNil(runtimeStore.runtimes[first.id]?.snapshot)
+    }
+
     /// A window over a session holding `space`, on `core` when another
     /// workspace of the test already hosts pages there.
     private func hosting(_ space: SpaceState.Seed, on core: OdeCore = .hostingPages()) -> BrowserStore {

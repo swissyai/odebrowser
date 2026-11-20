@@ -1069,8 +1069,11 @@ final class BrowserPagePool:
     /// decide, and the tab previews this window keeps; see
     /// `BrowserPageHost.relieveMemoryPressure`.
     func relieveMemoryPressure(_ level: MemoryPressureLevel) {
-        host.relieveMemoryPressure(level, presenting: Array(presentedTabIDsAcrossWindows))
+        let presented = presentedTabIDsAcrossWindows
+        host.relieveMemoryPressure(level, presenting: Array(presented))
         runtimeStore.tabPreviews.relieveMemoryPressure(level)
+        runtimeStore.clearUnmirroredSnapshots()
+        browser.core.state.favicons.relieveMemoryPressure(keepingPresented: presented)
     }
 
     // MARK: - Actions - Sleeping tabs

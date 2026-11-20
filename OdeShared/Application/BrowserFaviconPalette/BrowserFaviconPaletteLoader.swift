@@ -42,4 +42,11 @@ actor BrowserFaviconPaletteLoader {
         }
         return palette
     }
+
+    var cachedEntryCount: Int { cache.count }
+
+    func removeAll() {
+        cache.removeAll(keepingCapacity: false)
+        cacheOrder.removeAll(keepingCapacity: false)
+    }
 }

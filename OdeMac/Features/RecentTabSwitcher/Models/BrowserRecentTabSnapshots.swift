@@ -105,6 +105,13 @@ final class BrowserRecentTabSnapshots {
         lastCaptures = lastCaptures.filter { listed.contains($0.key) }
     }
 
+    /// Lets go of pictures for tabs that are not currently shown in the window.
+    func removeUnshown() {
+        let shown = Set(context.browser.shownCards.map(\.id))
+        images = images.filter { shown.contains($0.key) }
+        lastCaptures = lastCaptures.filter { shown.contains($0.key) }
+    }
+
     /// Lets go of every picture, as when the preference goes off.
     func removeAll() {
         images = [:]

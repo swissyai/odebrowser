@@ -12,6 +12,7 @@ final class BrowserMemoryPressureMonitor {
     private weak var core: OdeCore?
     /// Every page owner alive now, in every window and browsing mode.
     private let owners: @MainActor () -> [any BrowserPageOwner]
+    private var auxiliaryHandlers: [@MainActor (MemoryPressureLevel) -> Void] = []
     private var source: (any DispatchSourceMemoryPressure)?
     private var coalescer = BrowserMemoryPressureCoalescer()
 
@@ -20,6 +21,10 @@ final class BrowserMemoryPressureMonitor {
     init(core: OdeCore, owners: @escaping @MainActor () -> [any BrowserPageOwner]) {
         self.core = core
         self.owners = owners
+    }
+
+    func addHandler(_ handler: @escaping @MainActor (MemoryPressureLevel) -> Void) {
+        auxiliaryHandlers.append(handler)
     }
 
     // MARK: - Actions - Monitoring
@@ -53,6 +58,11 @@ final class BrowserMemoryPressureMonitor {
     func relieve(_ level: MemoryPressureLevel, at time: Date = .now) {
         guard coalescer.shouldHandle(level, at: time) else { return }
         for owner in owners() { owner.relieveMemoryPressure(level) }
+        for handler in auxiliaryHandlers { handler(level) }
+        Self.relieveSharedCachesSync()
+        Task { @MainActor in
+            await Self.relieveSharedActorCaches()
+        }
         let changes = (try? core?.send(ReportMemoryPressure(level: level))) ?? []
         let unloaded = changes.compactMap { change -> UUID? in
             guard case .pageUnloaded(let unloaded) = change else { return nil }
@@ -60,6 +70,19 @@ final class BrowserMemoryPressureMonitor {
         }
         DiagnosticLog.pages.notice(
             "Memory pressure \(level.name) unloads the pages of tabs \(unloaded.map(\.uuidString))")
+    }
+
+    static func relieveSharedCachesSync() {
+        BrowserCommandPaletteCardImages.shared.relieveMemoryPressure()
+        BrowserSidebarWidgetArtwork.removeAllCachedImages()
+        BrowserTabEmojiChoices.releaseCache()
+    }
+
+    static func relieveSharedActorCaches() async {
+        await BrowserFaviconImageCache.shared.removeAll()
+        await BrowserFaviconFallbackLoader.shared.removeAllCaches()
+        await BrowserSiteIconFinder.shared.removeAllCaches()
+        await BrowserFaviconPaletteLoader.shared.removeAll()
     }
 
     deinit {

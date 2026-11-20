@@ -1671,6 +1671,10 @@
     "content-rule-chunk-stability": {
       "category": "improved",
       "message": "Convert and slice WebKit content-blocking rules per filter list with content-addressed chunk identifiers, skip redundant rule file writes and store lookups for unchanged chunks, and prune obsolete chunk manifests and compiled stores."
+    },
+    "memory-pressure-cache-eviction": {
+      "category": "improved",
+      "message": "Wire recent-tab snapshots, unmirrored page snapshots, favicon, site-icon, palette, widget artwork, and emoji catalog caches to memory-pressure and panel-dismissal eviction, lazily reload disk-backed non-presented favicons, and cache resolved Command Bar commands across keystrokes."
     }
   }
 }

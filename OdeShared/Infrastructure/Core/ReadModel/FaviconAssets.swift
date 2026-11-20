@@ -281,6 +281,16 @@ final class FaviconAssets {
         detached.removeAll()
     }
 
+    /// Evicts non-presented in-memory favicon payloads when backed by a disk
+    /// store so offscreen icons reload lazily from disk under memory pressure.
+    func relieveMemoryPressure(keepingPresented presented: Set<UUID>) {
+        guard keeper?.store is BrowserFaviconFileStore else { return }
+        for (tabID, slot) in slots where !presented.contains(tabID) {
+            slot.image = nil
+            attemptedStoreLoads.remove(tabID)
+        }
+    }
+
     private func setImage(_ data: Data?, of tabID: UUID) {
         if let slot = slots[tabID] {
             guard slot.data != data else { return }

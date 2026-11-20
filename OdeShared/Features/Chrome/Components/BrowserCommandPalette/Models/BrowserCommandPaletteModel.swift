@@ -25,7 +25,10 @@ struct BrowserPaletteTranslationPreparation {
 /// completion editing and the modifier keys held stay here.
 @MainActor
 @Observable
-final class BrowserCommandPaletteModel {
+final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting {
+    var isShowingCardImage: Bool {
+        isActive && items.contains { $0.row.card?.image != nil }
+    }
     // MARK: - Static Variables
 
     /// How long Return, Tab or Down wait for the answer to what was typed
@@ -124,6 +127,8 @@ final class BrowserCommandPaletteModel {
     /// What the field held when the palette opened: nothing for a new tab, or
     /// the address of the page the window shows.
     @ObservationIgnored private var openedWith: String
+    /// Resolved localized palette commands, cached until preferences or source availability change.
+    @ObservationIgnored private var cachedCommands: [PaletteCommand]?
 
     /// The asynchronous answer boundary; normally ranks in the real core on
     /// a background thread, independently of native editing.
@@ -277,6 +282,7 @@ final class BrowserCommandPaletteModel {
         pasteboard =
             browser.workspaceModel?.kind.isPractice != true
                 && BrowserAppPreferenceStore.shared.preferences.palette.offers(.pasteAndGo) ? lookups.pasteboard() : nil
+        BrowserCommandPaletteCardImages.shared.beginPresentation(self)
         // The palette opens with its rows: the resting answer is quick to
         // rank, so it is asked for on the main thread.
         if let answer = try? browser.core.query(question(for: initialQuery)) { show(answer, for: sequence) }
@@ -757,6 +763,7 @@ final class BrowserCommandPaletteModel {
         commands?.didOfferQuickAnswer(nil, false)
         resetCopiedFeedback()
         invalidateURLCompletion()
+        cachedCommands = nil
         sequence &+= 1
         waitingKey = nil
         keyWaitTask?.cancel()
@@ -776,6 +783,8 @@ final class BrowserCommandPaletteModel {
         resetCopiedFeedback()
         isFieldFocused = false
         isActive = false
+        cachedCommands = nil
+        BrowserCommandPaletteCardImages.shared.endPresentation(self)
         sequence &+= 1
         waitingKey = nil
         keyWaitTask?.cancel()
@@ -798,7 +807,10 @@ final class BrowserCommandPaletteModel {
         while let generationTask { await generationTask.value }
     }
 
-    func preferencesChanged() { requestAnswer() }
+    func preferencesChanged() {
+        cachedCommands = nil
+        requestAnswer()
+    }
 
     // MARK: - Actions - Activation
 
@@ -906,9 +918,16 @@ final class BrowserCommandPaletteModel {
     /// The commands the core may rank for `text`. A palette without resting
     /// commands offers none while the text is blank, which the core reads as
     /// nothing typed.
+    private var resolvedCommands: [PaletteCommand] {
+        if let cachedCommands { return cachedCommands }
+        let resolved = commands?.paletteCommands ?? []
+        cachedCommands = resolved
+        return resolved
+    }
+
     private func offeredCommands(for text: String) -> [PaletteCommand] {
         guard offersRestingCommands || !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        return commands?.paletteCommands ?? []
+        return resolvedCommands
     }
 
     /// Asks the core for the current query's answer off the main thread,

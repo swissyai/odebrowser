@@ -180,6 +180,20 @@ final class BrowserPageRuntimeStore {
             }
         }
     }
+
+    /// Drops retained mirror snapshots for tabs not currently presented in more
+    /// than one window at once.
+    func clearUnmirroredSnapshots() {
+        var counts: [UUID: Int] = [:]
+        for tabs in presentations.values {
+            for tabID in Set(tabs) { counts[tabID, default: 0] += 1 }
+        }
+        let mirroredTabIDs = Set(counts.filter { $0.value > 1 }.keys)
+        for (tabID, runtime) in runtimes where !mirroredTabIDs.contains(tabID) && runtime.snapshot != nil {
+            runtime.snapshotGeneration &+= 1
+            runtime.snapshot = nil
+        }
+    }
 }
 
 @MainActor

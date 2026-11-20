@@ -143,4 +143,102 @@ final class BrowserFaviconImageCacheTests: XCTestCase {
             waiter?.resume()
         }
     }
+
+    @MainActor
+    func testMemoryPressureEvictsSharedCachesAndDiskBackedFaviconsWithLazyReload() async throws {
+        let inlinePNG = try XCTUnwrap(
+            Data(
+                base64Encoded:
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            ))
+
+        // 1. Shared caches: image cache, palette loader, emoji choices, card images.
+        BrowserCommandPaletteCardImages.shared.removeAll()
+        _ = await BrowserFaviconImageCache.shared.decodedImage(for: inlinePNG, maximumPixelSize: 32)
+        let hasDecoded = await BrowserFaviconImageCache.shared.hasAnalysis(for: inlinePNG, maximumPixelSize: 32)
+        XCTAssertTrue(hasDecoded)
+
+        _ = await BrowserFaviconPaletteLoader.shared.palette(for: inlinePNG)
+        _ = BrowserTabEmojiChoices.choices(in: BrowserEmojiCategory.all[0])
+        XCTAssertTrue(BrowserTabEmojiChoices.isCacheLoaded)
+        XCTAssertTrue(BrowserCommandPaletteCardImages.shared.keep(inlinePNG, for: "https://example.test/p.png"))
+        XCTAssertEqual(BrowserCommandPaletteCardImages.shared.cachedImageCount, 1)
+
+        BrowserMemoryPressureMonitor.relieveSharedCachesSync()
+        await BrowserMemoryPressureMonitor.relieveSharedActorCaches()
+
+        let hasDecodedAfter = await BrowserFaviconImageCache.shared.hasAnalysis(for: inlinePNG, maximumPixelSize: 32)
+        XCTAssertFalse(hasDecodedAfter)
+        let paletteCountAfter = await BrowserFaviconPaletteLoader.shared.cachedEntryCount
+        XCTAssertEqual(paletteCountAfter, 0)
+        XCTAssertFalse(BrowserTabEmojiChoices.isCacheLoaded)
+        XCTAssertEqual(BrowserCommandPaletteCardImages.shared.cachedImageCount, 0)
+
+        // 2. Fallback loader & site icon finder evict cached bytes and reload on demand.
+        let fallbackCounter = ActorCallCounter()
+        let fallbackLoader = BrowserFaviconFallbackLoader { _ in
+            fallbackCounter.increment()
+            return inlinePNG
+        }
+        let fallbackURL = try XCTUnwrap(URL(string: "https://fallback.example/page"))
+        let profileID = UUID()
+        _ = await fallbackLoader.data(for: fallbackURL, profileID: profileID)
+        _ = await fallbackLoader.data(for: fallbackURL, profileID: profileID)
+        XCTAssertEqual(fallbackCounter.value, 1)
+        await fallbackLoader.removeAllCaches()
+        let fallbackCacheCount = await fallbackLoader.cachedEntryCount
+        XCTAssertEqual(fallbackCacheCount, 0)
+        _ = await fallbackLoader.data(for: fallbackURL, profileID: profileID)
+        XCTAssertEqual(fallbackCounter.value, 2)
+
+        // 3. FaviconAssets: disk-backed store evicts non-presented slots and reloads from disk;
+        //    in-memory store preserves all slots across memory pressure.
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ode-favicon-pressure-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let firstTab = TabState.Seed.startPage()
+        let secondTab = TabState.Seed.startPage()
+        let space = SpaceState.Seed(
+            name: "Work", symbol: "briefcase", accent: .indigo, folders: [], tabs: [firstTab, secondTab])
+
+        let fileStore = BrowserFaviconFileStore(rootDirectory: tempDir)
+        let browser = BrowserStore(seed: SessionState.Seed(spaces: [space]))
+        let workspace = try XCTUnwrap(browser.workspaceModel)
+        browser.core.state.favicons.keep(workspace, in: fileStore)
+        fileStore.reconcile(inlinePNG, tabID: firstTab.id)
+        fileStore.reconcile(inlinePNG, tabID: secondTab.id)
+        await fileStore.flushPendingWrites()
+
+        _ = browser.core.state.favicons.displayIcon(of: firstTab.id)
+        _ = browser.core.state.favicons.displayIcon(of: secondTab.id)
+        XCTAssertNotNil(browser.core.state.favicons.icon(of: firstTab.id))
+        XCTAssertNotNil(browser.core.state.favicons.icon(of: secondTab.id))
+
+        browser.core.state.favicons.relieveMemoryPressure(keepingPresented: [firstTab.id])
+        XCTAssertNotNil(browser.core.state.favicons.icon(of: firstTab.id), "presented tab keeps its in-memory icon")
+        XCTAssertNil(browser.core.state.favicons.icon(of: secondTab.id), "non-presented tab evicts raw bytes")
+        let reloaded = browser.core.state.favicons.displayIcon(of: secondTab.id)
+        XCTAssertEqual(reloaded?.data, inlinePNG, "evicted slot reloads lazily from disk")
+
+        // In-memory store must NOT evict icons under memory pressure.
+        let memoryStore = InMemoryBrowserFaviconStore()
+        let memBrowser = BrowserStore(seed: SessionState.Seed(spaces: [space]))
+        let memWorkspace = try XCTUnwrap(memBrowser.workspaceModel)
+        memBrowser.core.state.favicons.keep(memWorkspace, in: memoryStore)
+        memoryStore.reconcile(inlinePNG, tabID: secondTab.id)
+        _ = memBrowser.core.state.favicons.displayIcon(of: secondTab.id)
+        memBrowser.core.state.favicons.relieveMemoryPressure(keepingPresented: [firstTab.id])
+        XCTAssertNotNil(
+            memBrowser.core.state.favicons.icon(of: secondTab.id),
+            "in-memory store must retain non-presented slots")
+    }
+}
+
+private final class ActorCallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
 }

@@ -335,6 +335,9 @@ final class BrowserMacShell {
         startWatchdog()
         collectReports(for: application)
         recentTabSwitcher.start(in: self)
+        application.memoryPressure?.addHandler { [weak self] level in
+            self?.recentTabSwitcher.relieveMemoryPressure(level)
+        }
         running?.agents.start()
         // Safe mode leaves sync and filter list updates paused for this
         // launch; nothing it keeps changes.

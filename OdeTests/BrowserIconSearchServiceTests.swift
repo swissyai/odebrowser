@@ -155,15 +155,22 @@ final class BrowserIconSearchServiceTests: XCTestCase {
         XCTAssertFalse(before, "nothing loads before a picker opens")
         _ = await service.loadedCatalog()
         _ = await service.symbols(matching: "house")
+        XCTAssertTrue(BrowserTabEmojiChoices.isCacheLoaded)
         let open = await service.isCatalogLoaded
         XCTAssertTrue(open)
         XCTAssertEqual(loads.count, 1)
         await service.releaseCatalog()
         let closed = await service.isCatalogLoaded
         XCTAssertFalse(closed, "closing drops the catalog and its searchers")
+        XCTAssertFalse(BrowserTabEmojiChoices.isCacheLoaded, "closing drops decoded emoji choices")
         let results = await service.symbols(matching: "house")
         XCTAssertEqual(results.first, "house")
         XCTAssertEqual(loads.count, 2, "the second open rebuilds lazily")
+
+        BrowserTabEmojiChoices.releaseCache()
+        XCTAssertFalse(BrowserTabEmojiChoices.isCacheLoaded)
+        XCTAssertFalse(BrowserTabEmojiChoices.choices(in: BrowserEmojiCategory.all[0]).isEmpty)
+        XCTAssertTrue(BrowserTabEmojiChoices.isCacheLoaded)
     }
 }
 

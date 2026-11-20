@@ -151,6 +151,16 @@ actor BrowserSiteIconFinder {
         }
     }
 
+    var cachedEntryCount: Int { found.count }
+    var missEntryCount: Int { misses.count }
+
+    func removeAllCaches() {
+        found.removeAll(keepingCapacity: false)
+        foundRecency.removeAll(keepingCapacity: false)
+        foundByteCount = 0
+        misses.removeAll(keepingCapacity: false)
+    }
+
     private func runLookup(_ document: URL) async -> BrowserSiteIconLookup {
         await acquireSlot()
         defer { releaseSlot() }

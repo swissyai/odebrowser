@@ -51,6 +51,7 @@ actor BrowserIconSearchService {
         symbolSearcher = nil
         emojiSearcher = nil
         suggester = nil
+        BrowserTabEmojiChoices.releaseCache()
     }
 
     // MARK: - Actions - Searching

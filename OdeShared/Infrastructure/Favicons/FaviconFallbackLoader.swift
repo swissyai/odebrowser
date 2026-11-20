@@ -116,6 +116,16 @@ actor BrowserFaviconFallbackLoader {
         }
     }
 
+    var cachedEntryCount: Int { cachedData.count }
+    var knownMissingCount: Int { knownMissing.count }
+
+    func removeAllCaches() {
+        cachedData.removeAll(keepingCapacity: false)
+        cacheRecency.removeAll(keepingCapacity: false)
+        cachedByteCount = 0
+        knownMissing.removeAll(keepingCapacity: false)
+    }
+
     private func rememberMissing(_ key: BrowserFaviconFallbackCacheKey) {
         if knownMissing.count >= Self.maximumMissingCount,
             let soonest = knownMissing.min(by: { $0.value < $1.value })?.key

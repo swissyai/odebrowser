@@ -99,6 +99,17 @@ final class BrowserMacRecentTabSwitcher {
         }
     }
 
+    /// Releases unshown or all switcher snapshots under memory pressure when
+    /// the switcher panel is not currently on screen.
+    func relieveMemoryPressure(_ level: MemoryPressureLevel) {
+        guard !isShowingPanel else { return }
+        if level == .critical {
+            for pictures in snapshots.values { pictures.removeAll() }
+        } else {
+            for pictures in snapshots.values { pictures.removeUnshown() }
+        }
+    }
+
     // MARK: - Actions - Holding
 
     /// Begins a hold for `direction`'s command, and answers whether it did.
