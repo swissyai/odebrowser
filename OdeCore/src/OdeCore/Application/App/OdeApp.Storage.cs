@@ -99,10 +99,11 @@ public sealed partial class OdeApp {
     /// Makes a stored session the one `OpenWorkspace` opens from the file. The
     /// recovery checkpoint preserves the file exactly as loaded before anything
     /// else is written; the repaired session is then the first save.
-    internal void Establish(SessionState stored, NativeSyncJournal? journal, JsonObject? legacySelection) {
+    internal void Establish(SessionState stored, NativeSyncJournal? journal, JsonObject? legacySelection, bool deferRecovery = false) {
         var target = storage!;
         try {
-            target.SaveRecoveryCheckpoint(stored, clock.Now);
+            if (deferRecovery) target.ScheduleRecoveryCheckpoint(stored, clock.Now);
+            else target.SaveRecoveryCheckpoint(stored, clock.Now);
         } catch (Exception error) when (error is StorageException or IOException or UnauthorizedAccessException) {
             // A launch that cannot preserve a copy still opens the session it read.
         }

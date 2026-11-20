@@ -306,4 +306,60 @@ public sealed partial class BrowserContractsTests {
         // A loss of one is never one, however small the session.
         Assert.False(RecoveryGenerations.LostMoreThanHalf(new(1, 1), new(1, 0), default));
     }
+
+    [Fact]
+    public void LaunchRecoveryIsDeferredWithoutRacingFirstWritesAndHeldCopyIsVisibleImmediately() {
+        using var directory = new StorageDirectory();
+        var configuration = new AppConfiguration(directory.Path, DevicePlatform.Desktop);
+        WriteSessionWithTabs(directory.File, 6);
+        Launch(directory);
+
+        // Shrink to 1 tab and open OdeApp without disposing or requesting recovery yet.
+        WriteSessionWithTabs(directory.File, 1);
+        var preRepairParts = StoredParts(directory.File);
+        using (var app = new OdeApp(configuration)) {
+            Assert.True(app.Storage!.HasPendingRecovery);
+            // Held copy is already marked before the first window opens.
+            var held = Assert.Single(OdeApp.ListRecoveryGenerations(configuration), generation => generation.Held);
+            Assert.Equal(6, held.Tabs);
+            AssertSameParts(preRepairParts, StoredParts(directory.File));
+
+            // A synchronous write (via SaveJournal / PendingSave) drains pending recovery first.
+            var (workspace, _) = TestWorkspaces.OpenStored(app);
+            var tab = app.Workspace(workspace).Current.Spaces[0].Tabs[0].Id;
+            var space = app.Workspace(workspace).Current.Spaces[0].Id;
+            app.Send(new RenameTab(workspace, space, tab, "Edited Right After Launch"));
+            _ = DrainUntil(app, _ => app.Query(new PendingSave()).Revision is null);
+            Assert.False(app.Storage.HasPendingRecovery);
+        }
+
+        // Held copy stays 6 tabs; the new 1-tab checkpoint was written before the rename.
+        var copies = OdeApp.ListRecoveryGenerations(configuration);
+        Assert.Equal(2, copies.Count);
+        Assert.Contains(copies, generation => generation.Held && generation.Tabs == 6);
+        var newest = copies.Single(generation => !generation.Held);
+        Assert.Equal(1, newest.Tabs);
+        AssertSameParts(preRepairParts, StoredParts(Path.Combine(CheckpointsOf(directory), newest.Name)));
+    }
+
+    [Fact]
+    public void KeepingCurrentSessionBeforeDeferredRecoveryRunsDoesNotReHoldCopy() {
+        using var directory = new StorageDirectory();
+        var configuration = new AppConfiguration(directory.Path, DevicePlatform.Desktop);
+        WriteSessionWithTabs(directory.File, 6);
+        Launch(directory);
+        WriteSessionWithTabs(directory.File, 1);
+
+        using var app = new OdeApp(configuration);
+        Assert.True(app.Storage!.HasPendingRecovery);
+        Assert.Contains(OdeApp.ListRecoveryGenerations(configuration), generation => generation.Held);
+        app.Send(new KeepCurrentSession());
+        Assert.DoesNotContain(OdeApp.ListRecoveryGenerations(configuration), generation => generation.Held);
+
+        app.Send(new CompleteLaunchRecovery());
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (app.Storage.HasPendingRecovery && DateTime.UtcNow < deadline) Thread.Sleep(2);
+        Assert.False(app.Storage.HasPendingRecovery);
+        Assert.DoesNotContain(OdeApp.ListRecoveryGenerations(configuration), generation => generation.Held);
+    }
 }

@@ -1615,6 +1615,10 @@
     "single-read-session-open": {
       "category": "internal",
       "message": "Opening a valid stored session reuses the parts decoded during validation instead of reading the session database twice."
+    },
+    "deferred-launch-recovery-copy": {
+      "category": "internal",
+      "message": "Launch evaluates held recovery copies before the first window and writes the full recovery checkpoint backup off the main thread once the first window commits."
     }
   }
 }

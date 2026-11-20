@@ -1952,6 +1952,9 @@ struct ColorPalette: Equatable, Sendable {
     var colors: [BrandColor]
 }
 
+struct CompleteLaunchRecovery: Intent, Equatable, Sendable {
+}
+
 struct ConfigureCloudSync: Intent, CloudSyncControlIntent, Equatable, Sendable {
     let isEnabled: Bool
     let canReachCloud: Bool

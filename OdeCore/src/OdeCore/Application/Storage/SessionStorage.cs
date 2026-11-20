@@ -101,6 +101,19 @@ internal sealed class SessionStorage : IDisposable {
     /// Whether a caller waits for what is unwritten, so the worker saves it
     /// without gathering later revisions first.
     private bool expedited;
+    /// Whether the background worker should write the deferred launch recovery
+    /// copy as soon as possible. Guarded by the queue lock.
+    private bool recoveryRequested;
+    /// The pre-repair session waiting to be preserved as this launch's
+    /// recovery checkpoint. Guarded by the writer lock.
+    private (SessionState Loaded, DateTimeOffset Now)? pendingRecovery;
+
+    /// Whether a launch recovery checkpoint is still waiting to be written.
+    internal bool HasPendingRecovery {
+        get {
+            lock (writing) return pendingRecovery is not null;
+        }
+    }
 
     public string Directory { get; }
 
@@ -402,17 +415,36 @@ internal sealed class SessionStorage : IDisposable {
 
     private void Run() {
         while (true) {
+            bool takeRecovery = false;
+            bool writePending = false;
             lock (queue) {
-                while (!pendingIsNew && !stopping) Monitor.Wait(queue);
-                if (!pendingIsNew) return;
-                var waited = System.Diagnostics.Stopwatch.StartNew();
-                while (!stopping && !expedited && SaveBehindDelay - waited.Elapsed is { Ticks: > 0 } remaining) Monitor.Wait(queue, remaining);
-                pendingIsNew = false;
-                expedited = false;
+                while (!pendingIsNew && !recoveryRequested && !stopping) Monitor.Wait(queue);
+                if (!pendingIsNew && !recoveryRequested) return;
+                if (recoveryRequested) {
+                    takeRecovery = true;
+                    recoveryRequested = false;
+                }
+                if (pendingIsNew) {
+                    var waited = System.Diagnostics.Stopwatch.StartNew();
+                    while (!stopping && !expedited && !recoveryRequested && SaveBehindDelay - waited.Elapsed is { Ticks: > 0 } remaining)
+                        Monitor.Wait(queue, remaining);
+                    if (recoveryRequested) {
+                        takeRecovery = true;
+                        recoveryRequested = false;
+                    }
+                    if (pendingIsNew && (stopping || expedited || waited.Elapsed >= SaveBehindDelay)) {
+                        pendingIsNew = false;
+                        expedited = false;
+                        writePending = true;
+                    }
+                }
             }
-            Announce(WriteBehind());
-            Announce(WriteDeviceBehind());
-            WriteRemovedBehind();
+            if (takeRecovery) WritePendingRecoveryCheckpoint();
+            if (writePending) {
+                Announce(WriteBehind());
+                Announce(WriteDeviceBehind());
+                WriteRemovedBehind();
+            }
         }
     }
 
@@ -491,6 +523,7 @@ internal sealed class SessionStorage : IDisposable {
         NativeSessionCheckpoint? encoded = null) {
         lock (writing) {
             RequireOpen();
+            EnsurePendingRecoverySavedLocked();
             Unwritten<(SessionState Session, ulong Revision)>? owed = null;
             if (session is null) {
                 lock (queue) {
@@ -582,6 +615,56 @@ internal sealed class SessionStorage : IDisposable {
 
     #region Actions - Recovery
 
+    /// Evaluates whether the loaded session lost more than half of the newest
+    /// checkpoint's Spaces or tabs (updating `Checkpoints/held` synchronously so
+    /// held-copy UI reads it before the first window), and defers the heavy
+    /// backup/copy/flush work to the background storage worker or before the
+    /// first write to `checkpoint`.
+    public void ScheduleRecoveryCheckpoint(SessionState loaded, DateTimeOffset now) {
+        ArgumentNullException.ThrowIfNull(loaded);
+        lock (writing) {
+            RequireOpen();
+            if (!written.ContainsKey(StoragePart.Core.Name) || !written.ContainsKey(StoragePart.Journal.Name)) return;
+            AdoptStandaloneCheckpoint(Directory);
+            var counts = RecoveryGenerations.Counts.Of(loaded);
+            var newest = RecoveryGenerations.List(Directory).FirstOrDefault();
+            bool lost = newest is not null && RecoveryGenerations.LostMoreThanHalf(
+                new(newest.Spaces, newest.Tabs), counts, RecoveryGenerations.Removed(Directory, newest.Name));
+            if (lost && RecoveryGenerations.Held(Directory) is null) RecoveryGenerations.Hold(Directory, newest!.Name);
+            pendingRecovery = (loaded, now);
+        }
+    }
+
+    /// Wakes the background storage worker to take any deferred launch recovery
+    /// checkpoint immediately without blocking the caller.
+    public void RequestRecoveryCheckpoint() {
+        lock (writing) {
+            if (pendingRecovery is null) return;
+        }
+        lock (queue) {
+            if (stopping) return;
+            recoveryRequested = true;
+            Monitor.Pulse(queue);
+        }
+    }
+
+    private void WritePendingRecoveryCheckpoint() {
+        try {
+            lock (writing) {
+                if (closed) return;
+                EnsurePendingRecoverySavedLocked();
+            }
+        } catch (Exception error) when (error is StorageException or IOException or UnauthorizedAccessException) {
+            // A launch that cannot preserve a copy still opens the session it read.
+        }
+    }
+
+    private void EnsurePendingRecoverySavedLocked() {
+        if (pendingRecovery is not { } deferred) return;
+        pendingRecovery = null;
+        SaveRecoveryCheckpointLocked(deferred.Loaded, deferred.Now, evaluateHold: false);
+    }
+
     /// Preserves the file as it is now, WAL included, as a dated copy in
     /// `Checkpoints` beside it, when it holds both a session and a journal.
     /// `loaded` is the session the file holds. When it has lost more than half
@@ -594,32 +677,37 @@ internal sealed class SessionStorage : IDisposable {
         ArgumentNullException.ThrowIfNull(loaded);
         lock (writing) {
             RequireOpen();
-            if (!written.ContainsKey(StoragePart.Core.Name) || !written.ContainsKey(StoragePart.Journal.Name)) return;
-            AdoptStandaloneCheckpoint(Directory);
-            var counts = RecoveryGenerations.Counts.Of(loaded);
-            var newest = RecoveryGenerations.List(Directory).FirstOrDefault();
-            bool lost = newest is not null && RecoveryGenerations.LostMoreThanHalf(
-                new(newest.Spaces, newest.Tabs), counts, RecoveryGenerations.Removed(Directory, newest.Name));
-            string temporary = TemporaryPath(Directory);
-            string? copy = null;
-            try {
-                connection.Backup(temporary);
-                copy = TemporaryPath(Directory);
-                File.Copy(temporary, copy);
-                // The copy reaches the disk before its name does, so a name in the folder is a whole file.
-                using (var copied = new FileStream(copy, FileMode.Open, FileAccess.Write)) copied.Flush(flushToDisk: true);
-                string name = RecoveryGenerations.Install(Directory, copy, now, counts);
-                copy = null;
-                if (lost && RecoveryGenerations.Held(Directory) is null) RecoveryGenerations.Hold(Directory, newest!.Name);
-                if (RecoveryGenerations.Held(Directory) is null)
-                    File.Move(temporary, Path.Combine(Directory, RecoveryFileName), overwrite: true);
-                RecoveryGenerations.RecordRemoved(Directory, name, default);
-                lock (queue) (removedSince, removedByPerson, removedChanged) = (name, default, false);
-                RecoveryGenerations.Prune(Directory, now);
-            } finally {
-                foreach (var file in SidecarSuffixes.Select(suffix => temporary + suffix).Prepend(temporary)) File.Delete(file);
-                if (copy is not null) File.Delete(copy);
-            }
+            pendingRecovery = null;
+            SaveRecoveryCheckpointLocked(loaded, now, evaluateHold: true);
+        }
+    }
+
+    private void SaveRecoveryCheckpointLocked(SessionState loaded, DateTimeOffset now, bool evaluateHold) {
+        if (!written.ContainsKey(StoragePart.Core.Name) || !written.ContainsKey(StoragePart.Journal.Name)) return;
+        if (evaluateHold) AdoptStandaloneCheckpoint(Directory);
+        var counts = RecoveryGenerations.Counts.Of(loaded);
+        var newest = evaluateHold ? RecoveryGenerations.List(Directory).FirstOrDefault() : null;
+        bool lost = evaluateHold && newest is not null && RecoveryGenerations.LostMoreThanHalf(
+            new(newest.Spaces, newest.Tabs), counts, RecoveryGenerations.Removed(Directory, newest.Name));
+        string temporary = TemporaryPath(Directory);
+        string? copy = null;
+        try {
+            connection.Backup(temporary);
+            copy = TemporaryPath(Directory);
+            File.Copy(temporary, copy);
+            // The copy reaches the disk before its name does, so a name in the folder is a whole file.
+            using (var copied = new FileStream(copy, FileMode.Open, FileAccess.Write)) copied.Flush(flushToDisk: true);
+            string name = RecoveryGenerations.Install(Directory, copy, now, counts);
+            copy = null;
+            if (lost && RecoveryGenerations.Held(Directory) is null) RecoveryGenerations.Hold(Directory, newest!.Name);
+            if (RecoveryGenerations.Held(Directory) is null)
+                File.Move(temporary, Path.Combine(Directory, RecoveryFileName), overwrite: true);
+            RecoveryGenerations.RecordRemoved(Directory, name, default);
+            lock (queue) (removedSince, removedByPerson, removedChanged) = (name, default, false);
+            RecoveryGenerations.Prune(Directory, now);
+        } finally {
+            foreach (var file in SidecarSuffixes.Select(suffix => temporary + suffix).Prepend(temporary)) File.Delete(file);
+            if (copy is not null) File.Delete(copy);
         }
     }
 
@@ -633,6 +721,7 @@ internal sealed class SessionStorage : IDisposable {
         if (!RecoveryGenerations.IsUpdateVersion(updateTo)) throw new ArgumentException("Not a version a copy can be named for.", nameof(updateTo));
         lock (writing) {
             RequireOpen();
+            EnsurePendingRecoverySavedLocked();
             if (!written.ContainsKey(StoragePart.Core.Name) || !written.ContainsKey(StoragePart.Journal.Name)) return;
             var earlier = RecoveryGenerations.List(Directory).Where(generation => generation.UpdateTo == updateTo && !generation.Held).ToList();
             string temporary = TemporaryPath(Directory);
@@ -834,6 +923,11 @@ internal sealed class SessionStorage : IDisposable {
         Announce(WriteDeviceBehind());
         WriteRemovedBehind();
         lock (writing) {
+            try {
+                EnsurePendingRecoverySavedLocked();
+            } catch (Exception error) when (error is StorageException or IOException or UnauthorizedAccessException) {
+                // Closing still disposes the connection cleanly if recovery fails.
+            }
             closed = true;
             connection.Dispose();
         }

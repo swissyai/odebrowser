@@ -160,6 +160,53 @@ final class BrowserRestoreCopiesTests: XCTestCase {
         none.restoreThatCopy()
     }
 
+    func testBrowserHeldCopySeesHeldCopyAtLaunchBeforeDeferredRecoveryCompletes() async throws {
+        let directory = try temporaryDirectory()
+        let stagedDir = try temporaryDirectory()
+        var big = SessionState.Seed.preview
+        for index in 0..<6 {
+            big.spaces[0].tabs.append(
+                TabState.Seed(
+                    title: "Tab \(index)", url: URL(string: "https://example.com/\(index)")!, placement: .saved))
+        }
+        let stagedBig = try await BrowserStoredSessionHarness.staged(seed: big)
+        let bigJournal = try XCTUnwrap(try stagedBig.storedPart("journal"))
+        do {
+            let core = try OdeCore(configuration: AppConfiguration(storageDirectory: directory.path))
+            try BrowserInstalledRelease.adopt(big, journalData: bigJournal, into: core)
+        }
+        // Build a valid 1-space, 1-tab session.sqlite in a separate folder and swap it in
+        // so the next OdeCore launch sees the shrank session with deferred recovery.
+        var small = SessionState.Seed.preview
+        small.spaces = [small.spaces[0]]
+        small.spaces[0].tabs = [small.spaces[0].tabs[0]]
+        let stagedSmall = try await BrowserStoredSessionHarness.staged(seed: small)
+        let smallJournal = try XCTUnwrap(try stagedSmall.storedPart("journal"))
+        do {
+            let smallCore = try OdeCore(configuration: AppConfiguration(storageDirectory: stagedDir.path))
+            try BrowserInstalledRelease.adopt(small, journalData: smallJournal, into: smallCore)
+        }
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(
+                at: directory.appendingPathComponent("session.sqlite\(suffix)"))
+        }
+        for suffix in ["", "-wal", "-shm"] {
+            let src = stagedDir.appendingPathComponent("session.sqlite\(suffix)")
+            if FileManager.default.fileExists(atPath: src.path) {
+                try FileManager.default.copyItem(
+                    at: src, to: directory.appendingPathComponent("session.sqlite\(suffix)"))
+            }
+        }
+        let relaunched = try OdeCore(configuration: AppConfiguration(storageDirectory: directory.path))
+        let held = BrowserHeldCopy(directory: directory) {
+            relaunched.send(KeepCurrentSession(), orLog: .launch)
+        }
+        XCTAssertEqual(held.copy?.held, true)
+        XCTAssertNotNil(held.message)
+        _ = try relaunched.send(CompleteLaunchRecovery())
+        XCTAssertTrue(BrowserRecoveryCopies.list(in: directory).contains(where: \.held))
+    }
+
     // MARK: - After an unclean exit
 
     func testALaunchAfterOneThatDidNotQuitCleanlyLeavesItsPagesToLoadWhenOpened() {

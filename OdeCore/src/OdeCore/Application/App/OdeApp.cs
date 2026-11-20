@@ -127,7 +127,7 @@ public sealed partial class OdeApp : IQueryAnswers, IDisposable {
         cloudTransport = new(storage, device);
         cloudSync = new(cloudTransport, clock, StoredSessionIsDisposableSeed, StoredJournalPendingUploads);
         try {
-            if (loaded.Session is { } stored) Establish(stored, loaded.Journal, loaded.LegacySelection);
+            if (loaded.Session is { } stored) Establish(stored, loaded.Journal, loaded.LegacySelection, deferRecovery: true);
         } catch (Exception error) {
             try {
                 history?.Dispose();

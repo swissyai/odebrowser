@@ -338,6 +338,12 @@ public sealed unsafe partial class BrowserContractsTests {
         var written = StoredParts(directory.File);
 
         using (var app = new OdeApp(new AppConfiguration(directory.Path, DevicePlatform.Desktop))) {
+            Assert.True(app.Storage!.HasPendingRecovery);
+            AssertSameParts(written, StoredParts(directory.File));
+            app.Send(new CompleteLaunchRecovery());
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (app.Storage.HasPendingRecovery && DateTime.UtcNow < deadline) Thread.Sleep(2);
+            Assert.False(app.Storage.HasPendingRecovery);
             AssertSameParts(written, StoredParts(directory.Recovery));
             var (workspace, opened) = TestWorkspaces.OpenStored(app);
             var spaces = app.Workspace(workspace).Current.Spaces;

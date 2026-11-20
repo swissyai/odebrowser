@@ -314,6 +314,9 @@ final class BrowserMacShell {
         windows.openLaunchWindows(activation: background ? .background : .key)
         BrowserMacHarness.phase(.firstWindow)
         recordLaunch(of: application)
+        BrowserMoments.shared.afterNextCommit {
+            _ = try? application.browser.core.send(CompleteLaunchRecovery())
+        }
         menuBar.install()
         finishLaunchRecordOnceSettled()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
