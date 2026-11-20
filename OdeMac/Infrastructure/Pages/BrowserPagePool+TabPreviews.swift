@@ -1,7 +1,68 @@
+import AppKit
 import Foundation
 
 extension BrowserPagePool {
     // MARK: - Actions - Tab previews
+
+    static func isWindowVisible(
+        isVisible: Bool, isMiniaturized: Bool, isAppHidden: Bool, isOccluded: Bool
+    ) -> Bool {
+        isVisible && !isMiniaturized && !isAppHidden && !isOccluded
+    }
+
+    var hasVisibleWindowForTabPreviews: Bool {
+        guard isWindowOpen, let window = presentationWindow else { return false }
+        let isOccluded: Bool
+        #if DEBUG || ODE_REVIEW_BUILD
+            if BrowserMacHarness.isRunning || BrowserLaunchEnvironment.current.isXCTestRuntime {
+                isOccluded = false
+            } else {
+                isOccluded = !window.occlusionState.contains(.visible)
+            }
+        #else
+            isOccluded = !window.occlusionState.contains(.visible)
+        #endif
+        return Self.isWindowVisible(
+            isVisible: window.isVisible,
+            isMiniaturized: window.isMiniaturized,
+            isAppHidden: NSApp.isHidden,
+            isOccluded: isOccluded
+        )
+    }
+
+    func observeTabPreviewWindowVisibility(for window: NSWindow?) {
+        stopObservingTabPreviewWindowVisibility()
+        guard let window else { return }
+        let center = NotificationCenter.default
+        let notify: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.runtimeStore.reconcileTabPreviewsActivity()
+            }
+        }
+        let windowNotifications: [Notification.Name] = [
+            NSWindow.didMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification,
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.willCloseNotification,
+        ]
+        let windowObservers = windowNotifications.map {
+            center.addObserver(forName: $0, object: window, queue: nil, using: notify)
+        }
+        let appObservers = [
+            NSApplication.didHideNotification,
+            NSApplication.didUnhideNotification,
+        ].map {
+            center.addObserver(forName: $0, object: NSApp, queue: nil, using: notify)
+        }
+        tabPreviewWindowObservers = windowObservers + appObservers
+    }
+
+    func stopObservingTabPreviewWindowVisibility() {
+        for observer in tabPreviewWindowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        tabPreviewWindowObservers = []
+    }
 
     /// Starts reading the previews of the workspace's pinned and saved tabs,
     /// from whichever of its windows is still open, skipping the Spaces
@@ -10,7 +71,10 @@ extension BrowserPagePool {
         guard !browser.isPrivateBrowsing else { return }
         let previews = runtimeStore.tabPreviews
         previews.sources = { [weak runtimeStore, weak spaceAccess] in
-            guard let spaceAccess, let pool = runtimeStore?.registeredPools.first(where: \.isWindowOpen) else {
+            guard let spaceAccess,
+                let pool = runtimeStore?.registeredPools.first(where: \.hasVisibleWindowForTabPreviews)
+                    ?? runtimeStore?.registeredPools.first(where: \.isWindowOpen)
+            else {
                 return []
             }
             return pool.tabPreviewSources(isLocked: spaceAccess.isLocked)
@@ -18,7 +82,8 @@ extension BrowserPagePool {
         previews.preferences = { [weak browser] in
             browser?.workspaceModel?.appPreferences?.tabPreviews ?? .default
         }
-        previews.start()
+        runtimeStore.register(self)
+        runtimeStore.startTabPreviews()
     }
 
     /// The pinned and saved tabs of the workspace's Spaces that `isLocked`

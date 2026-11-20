@@ -1623,6 +1623,10 @@
     "lazy-launch-favicon-loading": {
       "category": "internal",
       "message": "Opening a stored session loads cached tab favicons when a tab is first displayed rather than reading every favicon from disk at launch, while backfill still checks disk presence before fetching."
+    },
+    "pause-idle-timers-and-timelines": {
+      "category": "improved",
+      "message": "Ode pauses the main-thread watchdog when inactive, the media playback tracker when nothing is playing, tab previews when no window is visible, and the focus and paused Now Playing timelines when idle."
     }
   }
 }

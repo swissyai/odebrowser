@@ -72,4 +72,10 @@ final class BrowserFocusTimeKeeperTests: XCTestCase {
         XCTAssertEqual(nextDay.seconds(on: "news.example"), 0)
         XCTAssertFalse(nextDay.isPaused("news.example", limit: SiteTimeLimit(site: "news.example", minutesPerDay: 1)))
     }
+
+    func testPauseLayerTicksOnlyWhenFocusedOnAnUnpausedLimitedSite() {
+        XCTAssertFalse(BrowserFocusPauseLayer.shouldTick(countedSite: nil, isPaused: false))
+        XCTAssertFalse(BrowserFocusPauseLayer.shouldTick(countedSite: "video.example", isPaused: true))
+        XCTAssertTrue(BrowserFocusPauseLayer.shouldTick(countedSite: "video.example", isPaused: false))
+    }
 }

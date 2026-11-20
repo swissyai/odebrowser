@@ -272,26 +272,46 @@ struct BrowserNowPlayingSidebarWidget: View {
 /// How far a session has played, as a 2 pt line in the Space's accent over
 /// its separator, moving on with the clock while it plays. It redraws once a
 /// second rather than animating, which is the same with Reduce Motion.
-private struct BrowserNowPlayingProgress: View {
+struct BrowserNowPlayingProgress: View {
     let position: BrowserMediaSessionPosition
     let isPlaying: Bool
     let roles: SpaceColorRoles
 
+    @Environment(\.scenePhase) private var scenePhase
+
+    static func ticks(isPlaying: Bool, scenePhase: ScenePhase) -> Bool {
+        isPlaying && scenePhase == .active
+    }
+
+    static func staticFraction(
+        for position: BrowserMediaSessionPosition, isPlaying: Bool, at date: Date
+    ) -> Double {
+        if isPlaying { return position.fraction(at: date) }
+        return position.duration > 0 ? position.elapsed / position.duration : 0
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let fraction = isPlaying ? position.fraction(at: context.date) : position.elapsed / position.duration
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule(style: .continuous).fill(roles.separator.color)
-                    Capsule(style: .continuous)
-                        .fill(roles.accentSolid.color)
-                        .frame(width: max(2, proxy.size.width * min(max(fraction, 0), 1)))
-                }
+        if Self.ticks(isPlaying: isPlaying, scenePhase: scenePhase) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                bar(fraction: position.fraction(at: context.date))
             }
-            .frame(height: 2)
-            .accessibilityElement()
-            .accessibilityLabel(Text("Progress"))
-            .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
+        } else {
+            bar(fraction: Self.staticFraction(for: position, isPlaying: isPlaying, at: .now))
         }
+    }
+
+    private func bar(fraction: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous).fill(roles.separator.color)
+                Capsule(style: .continuous)
+                    .fill(roles.accentSolid.color)
+                    .frame(width: max(2, proxy.size.width * min(max(fraction, 0), 1)))
+            }
+        }
+        .frame(height: 2)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Progress"))
+        .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
     }
 }

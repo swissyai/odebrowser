@@ -239,6 +239,51 @@ final class BrowserMediaPlaybackMemoryTests: XCTestCase {
         XCTAssertNil(application.playbackMemory.workspace(of: borrowed), "A tab the Space does not hold")
     }
 
+    func testTickingRunsOnlyWhileASessionIsCounting() async throws {
+        let store = BrowserMediaSessionStore()
+        let endpoint = PlaybackMemoryEndpoint()
+        let owner = Self.owner()
+        let memory = BrowserMediaPlaybackMemory(
+            tickInterval: .milliseconds(20), workspace: { _ in self.workspaceID }, remember: { _ in })
+
+        memory.start(following: store)
+        defer { memory.stop() }
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertFalse(memory.isTicking, "Idle media tracker must not tick with no sessions")
+
+        store.receive(
+            Self.event(sequence: 1, playing: false, elapsed: 10, at: start), owner: owner, fallbackTitle: "Video",
+            endpoint: endpoint)
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertFalse(memory.isTicking, "Paused session must not start the ticking task")
+
+        store.receive(
+            Self.event(sequence: 2, playing: true, elapsed: 10, at: start.addingTimeInterval(1)), owner: owner,
+            fallbackTitle: "Video", endpoint: endpoint)
+        try await waitUntil("ticking starts once a session is counting", interval: .milliseconds(10)) {
+            memory.isTicking
+        }
+
+        store.receive(
+            Self.event(sequence: 3, playing: false, elapsed: 15, at: start.addingTimeInterval(5)), owner: owner,
+            fallbackTitle: "Video", endpoint: endpoint)
+        try await waitUntil("ticking stops once the session pauses", interval: .milliseconds(10)) {
+            !memory.isTicking
+        }
+
+        store.receive(
+            Self.event(sequence: 4, playing: true, elapsed: 15, at: start.addingTimeInterval(6)), owner: owner,
+            fallbackTitle: "Video", endpoint: endpoint)
+        try await waitUntil("ticking resumes when playback resumes", interval: .milliseconds(10)) {
+            memory.isTicking
+        }
+
+        store.invalidate(owner: owner, endpoint: endpoint)
+        try await waitUntil("ticking stops once the session ends", interval: .milliseconds(10)) {
+            !memory.isTicking
+        }
+    }
+
     // MARK: - Fixtures
 
     private static func owner() -> BrowserTabRuntimeAssignment {

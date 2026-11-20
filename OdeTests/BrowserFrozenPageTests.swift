@@ -179,6 +179,35 @@ final class BrowserFrozenPageTests: XCTestCase {
         watchdog.stop()
         XCTAssertGreaterThanOrEqual(hangs.longest, 0.3)
     }
+
+    func testTheWatchdogStaysAsleepWhilePausedAndWakesOnActivation() async throws {
+        let recorded = expectation(description: "The watchdog records once active")
+        let hangs = HangSink()
+        let watchdog = BrowserMainThreadWatchdog(
+            interval: 0.02, followsActivation: true, isInitiallyActive: { false },
+            record: { _, seconds in
+                hangs.add(seconds)
+                if seconds >= 0.3 { recorded.fulfill() }
+            })
+        watchdog.start()
+        defer { watchdog.stop() }
+
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(watchdog.checkCount, 0, "A paused watchdog must not wake to check")
+
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        try await waitUntil("watchdog resumes checks after activation", interval: .milliseconds(10)) {
+            watchdog.checkCount > 0
+        }
+        blockMainThread(for: 0.5)
+        await fulfillment(of: [recorded], timeout: 5)
+
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        try await Task.sleep(for: .milliseconds(60))
+        let countAfterResign = watchdog.checkCount
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(watchdog.checkCount, countAfterResign, "Resigning active must pause checks again")
+    }
 }
 
 /// Holds the main thread, as a hang does.

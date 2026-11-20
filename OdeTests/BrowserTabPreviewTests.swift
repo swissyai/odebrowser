@@ -1,3 +1,4 @@
+import AppKit
 import WebKit
 import XCTest
 
@@ -258,6 +259,97 @@ final class BrowserTabPreviewTests: XCTestCase {
         sources.removeFirst()
         center.refresh()
         XCTAssertNil(center.previews[awake])
+    }
+
+    func testPauseStopsLoopWhilePreservingPreviewsAndTimingsAndResumeRefreshes() async throws {
+        let gmail = try XCTUnwrap(URL(string: "https://mail.google.com/mail/u/0/#inbox"))
+        let awake = UUID()
+        var reads = 0
+        let feed = try feed
+        let answer = String(decoding: try answer(status: 200, feed: feed), as: UTF8.self)
+        let document = BrowserTabPreviewDocument { _, _ in
+            reads += 1
+            return answer
+        }
+        var now = readAt
+        let center = BrowserTabPreviewCenter()
+        center.sources = {
+            [BrowserTabPreviewCenter.Source(tabID: awake, url: gmail, document: document, generation: 1)]
+        }
+        center.preferences = { .default }
+        center.now = { now }
+
+        center.start()
+        defer { center.stop() }
+        try await waitUntil("initial preview read completes", interval: .milliseconds(10)) {
+            center.previews[awake] != nil
+        }
+        XCTAssertTrue(center.isRunning)
+        XCTAssertEqual(reads, 1)
+
+        center.pause()
+        XCTAssertFalse(center.isRunning)
+        XCTAssertNotNil(center.previews[awake], "Pausing must preserve cached previews")
+
+        now += BrowserTabPreviewSite.gmail.refreshInterval + 60
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(reads, 1, "Paused center must not schedule reads")
+
+        center.resume()
+        XCTAssertTrue(center.isRunning)
+        try await waitUntil("resuming refreshes due previews", interval: .milliseconds(10)) {
+            reads == 2
+        }
+    }
+
+    func testPagePoolPausesAndResumesTabPreviewsWithWindowVisibility() async throws {
+        XCTAssertTrue(
+            BrowserPagePool.isWindowVisible(
+                isVisible: true, isMiniaturized: false, isAppHidden: false, isOccluded: false))
+        XCTAssertFalse(
+            BrowserPagePool.isWindowVisible(
+                isVisible: false, isMiniaturized: false, isAppHidden: false, isOccluded: false))
+        XCTAssertFalse(
+            BrowserPagePool.isWindowVisible(
+                isVisible: true, isMiniaturized: true, isAppHidden: false, isOccluded: false))
+        XCTAssertFalse(
+            BrowserPagePool.isWindowVisible(
+                isVisible: true, isMiniaturized: false, isAppHidden: true, isOccluded: false))
+        XCTAssertFalse(
+            BrowserPagePool.isWindowVisible(
+                isVisible: true, isMiniaturized: false, isAppHidden: false, isOccluded: true))
+
+        let pool = BrowserPagePool(browser: .hostingPages(.preview))
+        let spaceAccess = BrowserSpaceAccessController()
+        pool.startTabPreviews(spaceAccess: spaceAccess)
+        defer { pool.runtimeStore.tabPreviews.stop() }
+
+        XCTAssertFalse(pool.runtimeStore.tabPreviews.isRunning, "No native window is attached yet")
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        pool.bindNativeWindow(window)
+        XCTAssertTrue(pool.runtimeStore.tabPreviews.isRunning, "Visible window starts tab previews")
+
+        window.orderOut(nil)
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        try await waitUntil("hidden window pauses tab previews", interval: .milliseconds(10)) {
+            !pool.runtimeStore.tabPreviews.isRunning
+        }
+
+        window.orderFront(nil)
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        try await waitUntil("re-shown window resumes tab previews", interval: .milliseconds(10)) {
+            pool.runtimeStore.tabPreviews.isRunning
+        }
+
+        pool.releaseWindowPresentation()
+        XCTAssertFalse(pool.runtimeStore.tabPreviews.isRunning, "Closing window pauses tab previews")
+        window.close()
     }
 
     // MARK: - WebKit

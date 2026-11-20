@@ -86,6 +86,17 @@ final class BrowserTabPreviewCenter {
         }
     }
 
+    /// Pauses scheduled preview reads while keeping cached previews and timings.
+    func pause() {
+        loop?.cancel()
+        loop = nil
+    }
+
+    /// Resumes scheduled preview reads and triggers a refresh if paused.
+    func resume() {
+        start()
+    }
+
     /// Stops reading and forgets every preview.
     func stop() {
         loop?.cancel()

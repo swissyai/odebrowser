@@ -86,6 +86,14 @@
                     quitSoon(clean: arguments["clean"] as? Bool ?? true)
                     return [:]
                 },
+                "closeAllWindows": { _ in
+                    let windows = NSApp.windows
+                    for window in windows { window.close() }
+                    return [
+                        "closed": windows.count,
+                        "visibleWindows": NSApp.windows.filter(\.isVisible).count,
+                    ]
+                },
                 "setupDemo": { [self] arguments in
                     return try await setupDemo(arguments["spaces"] as? [[String: Any]] ?? [])
                 },

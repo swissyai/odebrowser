@@ -16,6 +16,7 @@ final class BrowserPageRuntimeStore {
     let host: BrowserPageHost
     /// The previews of the workspace's pinned and saved tabs.
     let tabPreviews = BrowserTabPreviewCenter()
+    @ObservationIgnored private var tabPreviewsStarted = false
     @ObservationIgnored private var pools: [UUID: WeakPool] = [:]
     @ObservationIgnored private var presentations: [UUID: [UUID]] = [:]
     @ObservationIgnored private var focusOrder: [UUID: Int] = [:]
@@ -55,6 +56,21 @@ final class BrowserPageRuntimeStore {
     func register(_ pool: BrowserPagePool) {
         guard pool.isWindowOpen else { return }
         pools[pool.windowID] = WeakPool(value: pool)
+        reconcileTabPreviewsActivity()
+    }
+
+    func startTabPreviews() {
+        tabPreviewsStarted = true
+        reconcileTabPreviewsActivity()
+    }
+
+    func reconcileTabPreviewsActivity() {
+        guard tabPreviewsStarted else { return }
+        if registeredPools.contains(where: \.hasVisibleWindowForTabPreviews) {
+            tabPreviews.resume()
+        } else {
+            tabPreviews.pause()
+        }
     }
 
     func updatePresentation(of pool: BrowserPagePool) {
@@ -107,6 +123,7 @@ final class BrowserPageRuntimeStore {
         presentations.removeValue(forKey: pool.windowID)
         pools.removeValue(forKey: pool.windowID)
         focusOrder.removeValue(forKey: pool.windowID)
+        reconcileTabPreviewsActivity()
         for (tabID, runtime) in runtimes where runtime.routingWindowID == pool.windowID {
             reassignPresentation(tabID, excluding: pool.windowID)
             if let fallback = mostRecentPool(among: Set(pools.keys)) {

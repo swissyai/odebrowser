@@ -12,21 +12,29 @@ final class BrowserMainThreadWatchdog: @unchecked Sendable {
     private let record: @Sendable (Date, TimeInterval) -> Void
     private let interval: TimeInterval
     private let followsActivation: Bool
-    private let lock = NSLock()
+    private let isInitiallyActive: @MainActor @Sendable () -> Bool
+    private let condition = NSCondition()
     private var running = false
     private var paused = false
+    private var checks = 0
     private var thread: Thread?
     private var observers: [any NSObjectProtocol] = []
+
+    var checkCount: Int {
+        withCondition { checks }
+    }
 
     // MARK: - Initializers
 
     /// `followsActivation` pauses the watch while Ode is not the active app.
     init(
         interval: TimeInterval = 1, followsActivation: Bool = true,
+        isInitiallyActive: @MainActor @Sendable @escaping () -> Bool = { NSApp.isActive },
         record: @escaping @Sendable (Date, TimeInterval) -> Void
     ) {
         self.interval = interval
         self.followsActivation = followsActivation
+        self.isInitiallyActive = isInitiallyActive
         self.record = record
     }
 
@@ -37,10 +45,11 @@ final class BrowserMainThreadWatchdog: @unchecked Sendable {
     /// Starts watching, paused while Ode is not the active app.
     @MainActor
     func start() {
-        let started: Bool = lock.withLock {
+        let active = isInitiallyActive()
+        let started: Bool = withCondition {
             guard !running else { return false }
             running = true
-            paused = followsActivation && !NSApp.isActive
+            paused = followsActivation && !active
             return true
         }
         guard started else { return }
@@ -63,19 +72,47 @@ final class BrowserMainThreadWatchdog: @unchecked Sendable {
     }
 
     func stop() {
-        lock.withLock { running = false }
+        withCondition {
+            running = false
+            condition.broadcast()
+        }
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
     }
 
     private func setPaused(_ paused: Bool) {
-        lock.withLock { self.paused = paused }
+        withCondition {
+            guard self.paused != paused else { return }
+            self.paused = paused
+            condition.signal()
+        }
+    }
+
+    private func withCondition<T>(_ body: () -> T) -> T {
+        condition.lock()
+        defer { condition.unlock() }
+        return body()
     }
 
     private func watch() {
-        while lock.withLock({ running }) {
-            Thread.sleep(forTimeInterval: interval)
-            guard lock.withLock({ running && !paused }) else { continue }
+        while true {
+            let step: (stillRunning: Bool, shouldPing: Bool) = withCondition {
+                while running && paused {
+                    condition.wait()
+                }
+                guard running else { return (false, false) }
+                let until = Date(timeIntervalSinceNow: interval)
+                while running && !paused && Date() < until {
+                    _ = condition.wait(until: until)
+                }
+                guard running else { return (false, false) }
+                guard !paused else { return (true, false) }
+                checks &+= 1
+                return (true, true)
+            }
+            guard step.stillRunning else { return }
+            guard step.shouldPing else { continue }
+
             let sent = Date()
             let answered = DispatchSemaphore(value: 0)
             DispatchQueue.main.async { answered.signal() }

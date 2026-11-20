@@ -1,5 +1,6 @@
 import Foundation
 @preconcurrency import MediaPlayer
+import SwiftUI
 import XCTest
 
 @testable import Ode
@@ -60,6 +61,20 @@ final class BrowserSystemNowPlayingTests: XCTestCase {
         }
         coordinator.stop()
         XCTAssertNil(driver.commandHandler)
+    }
+
+    func testNowPlayingProgressTicksOnlyWhilePlayingInAnActiveScene() {
+        XCTAssertFalse(BrowserNowPlayingProgress.ticks(isPlaying: false, scenePhase: .active))
+        XCTAssertFalse(BrowserNowPlayingProgress.ticks(isPlaying: true, scenePhase: .background))
+        XCTAssertFalse(BrowserNowPlayingProgress.ticks(isPlaying: true, scenePhase: .inactive))
+        XCTAssertTrue(BrowserNowPlayingProgress.ticks(isPlaying: true, scenePhase: .active))
+
+        let reported = Date(timeIntervalSince1970: 1_800_000_000)
+        let paused = BrowserMediaSessionPosition(elapsed: 30, duration: 120, rate: 0, reportedAt: reported)
+        XCTAssertEqual(
+            BrowserNowPlayingProgress.staticFraction(
+                for: paused, isPlaying: false, at: reported.addingTimeInterval(20)),
+            0.25, accuracy: 0.0001)
     }
 }
 

@@ -94,6 +94,11 @@ final class BrowserFocusTimeKeeper {
         save()
     }
 
+    /// Flushes elapsed counting time into `day` so observers see the latest state.
+    func syncNow() {
+        record()
+    }
+
     private func extraSeconds(on site: String) -> TimeInterval {
         day.date == Self.date(of: now(), in: calendar) ? day.extraSeconds[site, default: 0] : 0
     }

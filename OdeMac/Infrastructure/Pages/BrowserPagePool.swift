@@ -91,6 +91,7 @@ final class BrowserPagePool:
     var isWindowOpen: Bool { !browser.isClosed }
     /// The native window this pool's window is on screen as, while it is.
     @ObservationIgnored private(set) weak var presentationWindow: NSWindow?
+    @ObservationIgnored var tabPreviewWindowObservers: [any NSObjectProtocol] = []
     private(set) var isWindowFocused = true
     var publishesPageMetadataCentrally: Bool { runtimeStore.publishesPageMetadataCentrally }
     let downloadCenter: BrowserDownloadCenter
@@ -240,6 +241,8 @@ final class BrowserPagePool:
 
     func bindNativeWindow(_ window: NSWindow?) {
         presentationWindow = window
+        observeTabPreviewWindowVisibility(for: window)
+        runtimeStore.reconcileTabPreviewsActivity()
     }
 
     func setWindowFocused(_ focused: Bool) {
@@ -248,6 +251,7 @@ final class BrowserPagePool:
     }
 
     func releaseWindowPresentation() {
+        stopObservingTabPreviewWindowVisibility()
         presentationWindow = nil
         activeTabID = nil
         presentedTabIDs = []

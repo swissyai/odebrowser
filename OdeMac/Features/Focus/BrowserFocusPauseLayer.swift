@@ -11,26 +11,24 @@ struct BrowserFocusPauseLayer: View {
     @Bindable private var preferences = BrowserAppPreferenceStore.shared
     private let keeper = BrowserFocusTimeKeeper.shared
 
+    static func shouldTick(countedSite: String?, isPaused: Bool) -> Bool {
+        countedSite != nil && !isPaused
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 15)) { _ in
+        Group {
             if let page = model.pages.activePage, let site = BrowserSite.of(page.live.displayURL),
-                let limit = preferences.focus.limit(for: site), keeper.isPaused(site, limit: limit)
+                let limit = preferences.focus.limit(for: site)
             {
-                BrowserFocusPauseView(
-                    site: site, limit: limit,
-                    extend: { keeper.grantExtraTime(on: site, limit: limit) },
-                    closeTab: {
-                        if let tabID = model.browser.shownTab?.id { _ = model.browser.closeTab(tabID) }
+                if keeper.isPaused(site, limit: limit) {
+                    pauseOverlay(site: site, limit: limit, page: page, syncOnAppear: false)
+                } else if Self.shouldTick(countedSite: countedSite, isPaused: false) {
+                    TimelineView(.periodic(from: .now, by: 15)) { _ in
+                        if keeper.isPaused(site, limit: limit) {
+                            pauseOverlay(site: site, limit: limit, page: page, syncOnAppear: true)
+                        }
                     }
-                )
-                .frame(width: pageRect.width, height: pageRect.height)
-                .position(x: pageRect.midX, y: pageRect.midY)
-                .transition(.opacity)
-                .onAppear {
-                    keeper.pausedOnScreen.insert(site)
-                    page.pauseMedia()
                 }
-                .onDisappear { keeper.pausedOnScreen.remove(site) }
             }
         }
         .animation(reduceMotion ? nil : OdeMotion.collection, value: countedSite)
@@ -38,6 +36,25 @@ struct BrowserFocusPauseLayer: View {
             keeper.show(site, in: model.pages.windowID)
         }
         .onDisappear { keeper.show(nil, in: model.pages.windowID) }
+    }
+
+    private func pauseOverlay(site: String, limit: SiteTimeLimit, page: BrowserPage, syncOnAppear: Bool) -> some View {
+        BrowserFocusPauseView(
+            site: site, limit: limit,
+            extend: { keeper.grantExtraTime(on: site, limit: limit) },
+            closeTab: {
+                if let tabID = model.browser.shownTab?.id { _ = model.browser.closeTab(tabID) }
+            }
+        )
+        .frame(width: pageRect.width, height: pageRect.height)
+        .position(x: pageRect.midX, y: pageRect.midY)
+        .transition(.opacity)
+        .onAppear {
+            keeper.pausedOnScreen.insert(site)
+            page.pauseMedia()
+            if syncOnAppear { Task { @MainActor in keeper.syncNow() } }
+        }
+        .onDisappear { keeper.pausedOnScreen.remove(site) }
     }
 
     /// The limited site the window shows while it has the keyboard, which

@@ -98,6 +98,7 @@ final class BrowserMediaPlaybackMemory {
     /// whose history keeps nothing, as a private or Blank Window's.
     private let workspace: (BrowserTabRuntimeAssignment) -> UUID?
     private let remember: (RememberMediaPlayback) -> Void
+    private let tickInterval: Duration
     /// Whether the engine itself sees the page of a session's tab play media;
     /// nil where it cannot say, which leaves the page's word standing.
     var enginePlays: (BrowserTabRuntimeAssignment) -> Bool? = { _ in nil }
@@ -105,12 +106,16 @@ final class BrowserMediaPlaybackMemory {
     private var ticking: Task<Void, Never>?
     private var writing: Task<Void, Never>?
 
+    var isTicking: Bool { ticking != nil }
+
     // MARK: - Initializers
 
     init(
+        tickInterval: Duration = .seconds(5),
         workspace: @escaping (BrowserTabRuntimeAssignment) -> UUID?,
         remember: @escaping (RememberMediaPlayback) -> Void
     ) {
+        self.tickInterval = tickInterval
         self.workspace = workspace
         self.remember = remember
     }
@@ -124,12 +129,7 @@ final class BrowserMediaPlaybackMemory {
                 self?.observe(sessions, at: .now)
             }
         }
-        ticking = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
-                self?.observe(nil, at: .now)
-            }
-        }
+        reconcileTicking()
     }
 
     func stop() {
@@ -174,7 +174,26 @@ final class BrowserMediaPlaybackMemory {
             }
             followed[id] = entry
         }
+        reconcileTicking()
         write(at: date)
+    }
+
+    private func reconcileTicking() {
+        let hasCountingSession = following != nil && followed.values.contains { $0.countingSince != nil }
+        if hasCountingSession {
+            guard ticking == nil else { return }
+            let interval = tickInterval
+            ticking = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: interval)
+                    guard let self, !Task.isCancelled else { return }
+                    self.observe(nil, at: .now)
+                }
+            }
+        } else {
+            ticking?.cancel()
+            ticking = nil
+        }
     }
 
     /// Takes in one session's report: other media starts counting again
