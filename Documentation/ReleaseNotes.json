@@ -1683,6 +1683,10 @@
     "defer-adjacent-space-hosting": {
       "category": "improved",
       "message": "Host only the selected Space during initial window layout and prepare adjacent Space pages after the first frame presents."
+    },
+    "on-demand-tab-status-favicon-bounds": {
+      "category": "improved",
+      "message": "Replace unconditional per-row TabFaviconBoundsKey preference bubbling with on-demand coordinate-space bounds tracking only for tabs that currently show a status badge."
     }
   }
 }

@@ -16,6 +16,7 @@ struct PinnedTabSelectionButton: View {
 
     @Environment(\.browserInteractionCapabilities) private var capabilities
     @Environment(\.tabFaviconIsReplaced) private var isIconReplaced
+    @Environment(\.tabFaviconBoundsTarget) private var boundsTarget
     @Environment(\.browserChromeAppearance) private var chromeAppearance
     @State private var isHovering = false
     private var iconScale: Double { BrowserDeviceAppearanceStore.shared.tabScale }
@@ -29,7 +30,19 @@ struct PinnedTabSelectionButton: View {
                 .overlay(alignment: .bottomTrailing) {
                     TabEngineBadge(tabID: tab.id, scale: BrowserSidebarDensity(iconScale).scale)
                 }
-                .anchorPreference(key: TabFaviconBoundsKey.self, value: .bounds) { $0 }
+                .background {
+                    if let boundsTarget {
+                        Color.clear
+                            .onGeometryChange(for: CGRect.self) { proxy in
+                                proxy.frame(in: TabFaviconCoordinateSpace.space)
+                            } action: { frame in
+                                if boundsTarget.rect != frame {
+                                    boundsTarget.rect = frame
+                                }
+                            }
+                            .onDisappear { boundsTarget.rect = nil }
+                    }
+                }
                 .frame(maxWidth: .infinity)
                 .frame(
                     height: BrowserSidebarDensity(iconScale, density: chromeAppearance.density)

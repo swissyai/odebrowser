@@ -13,6 +13,7 @@ struct BrowserSidebarTabFaviconContent: View {
     let iconScale: Double
 
     @Environment(\.tabFaviconIsReplaced) private var isReplaced
+    @Environment(\.tabFaviconBoundsTarget) private var boundsTarget
 
     var body: some View {
         TabStateFaviconView(
@@ -23,7 +24,19 @@ struct BrowserSidebarTabFaviconContent: View {
         .overlay(alignment: .bottomTrailing) {
             TabEngineBadge(tabID: tab.id, scale: BrowserSidebarDensity(iconScale).scale)
         }
-        .anchorPreference(key: TabFaviconBoundsKey.self, value: .bounds) { $0 }
+        .background {
+            if let boundsTarget {
+                Color.clear
+                    .onGeometryChange(for: CGRect.self) { proxy in
+                        proxy.frame(in: TabFaviconCoordinateSpace.space)
+                    } action: { frame in
+                        if boundsTarget.rect != frame {
+                            boundsTarget.rect = frame
+                        }
+                    }
+                    .onDisappear { boundsTarget.rect = nil }
+            }
+        }
         .modifier(BrowserSidebarTabFaviconColumn(slot: metrics.faviconSlot))
         .foregroundStyle(isProminent ? .primary : .secondary)
     }

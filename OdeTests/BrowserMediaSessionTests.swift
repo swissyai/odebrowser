@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import XCTest
 import os
 
@@ -531,6 +533,93 @@ final class BrowserMediaSessionTests: XCTestCase {
             0,
             "Title-only updates with identical audio status must not redraw tab-status badges."
         )
+    }
+
+    func testTabStatusBadgeHostTracksFaviconBoundsOnlyWhileActive() throws {
+        struct ProbeView: View {
+            let tab: BrowserTabStatusSource
+            let onTargetChange: (TabFaviconBoundsTarget?) -> Void
+
+            var body: some View {
+                ProbeChild(onTargetChange: onTargetChange)
+                    .frame(width: 200, height: 32)
+                    .modifier(BrowserTabStatusBadgeHost(tab: tab, anchor: .favicon))
+            }
+        }
+
+        struct ProbeChild: View {
+            let onTargetChange: (TabFaviconBoundsTarget?) -> Void
+            @Environment(\.tabFaviconBoundsTarget) private var boundsTarget
+
+            var body: some View {
+                Color.clear
+                    .frame(width: 16, height: 16)
+                    .background {
+                        if let boundsTarget {
+                            Color.clear.onGeometryChange(for: CGRect.self) { proxy in
+                                proxy.frame(in: TabFaviconCoordinateSpace.space)
+                            } action: { frame in
+                                boundsTarget.rect = frame
+                            }
+                        }
+                    }
+                    .onChange(of: boundsTarget != nil, initial: true) { _, _ in
+                        onTargetChange(boundsTarget)
+                    }
+            }
+        }
+
+        let store = BrowserStore(
+            seed: SessionState.Seed(
+                spaces: [
+                    SpaceState.Seed(
+                        name: "Space", symbol: "globe", accent: .indigo, folders: [],
+                        tabs: [TabState.Seed.startPage()])
+                ]))
+        let space = try XCTUnwrap(store.shownSpace)
+        let tab = try XCTUnwrap(store.shownTab)
+        let mediaStore = BrowserMediaSessionStore()
+        let baseContext = try XCTUnwrap(store.sidebarListContext(for: space.id))
+        var pageAccess = baseContext.pageAccess
+        pageAccess.mediaSession = { assignment in
+            mediaStore.session(of: assignment)
+        }
+        let context = BrowserSidebarListContext(
+            space: baseContext.space, window: baseContext.window, favicons: baseContext.favicons,
+            browser: baseContext.browser, spaceAccess: baseContext.spaceAccess,
+            pageAccess: pageAccess, tabActions: baseContext.tabActions,
+            capabilities: baseContext.capabilities,
+            select: baseContext.select)
+        let source = BrowserTabStatusSource(tabID: tab.id, context: context, canAct: { true })
+
+        var observedTargets: [TabFaviconBoundsTarget?] = []
+        let hostingView = NSHostingView(rootView: ProbeView(tab: source) { observedTargets.append($0) })
+        hostingView.frame = CGRect(x: 0, y: 0, width: 200, height: 32)
+        let window = NSWindow(
+            contentRect: CGRect(x: -10000, y: -10000, width: 200, height: 32),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hostingView
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        hostingView.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(observedTargets.count, 1)
+        XCTAssertNil(observedTargets.last ?? nil, "Idle tabs must not attach a favicon bounds tracker.")
+
+        mediaStore.receive(
+            event(document: "doc-badge", sequence: 1, title: "Audio", playback: .playing, audible: true),
+            owner: BrowserTabRuntimeAssignment(tabID: tab.id, spaceID: space.id, profileID: space.profileID),
+            fallbackTitle: nil,
+            endpoint: FakeMediaSessionEndpoint()
+        )
+        hostingView.rootView = ProbeView(tab: source) { observedTargets.append($0) }
+        hostingView.layoutSubtreeIfNeeded()
+
+        let activeTarget = try XCTUnwrap(observedTargets.last ?? nil)
+        XCTAssertEqual(activeTarget.rect?.size, CGSize(width: 16, height: 16))
     }
 
     private func assignment(profileID: UUID = UUID()) -> BrowserTabRuntimeAssignment {
