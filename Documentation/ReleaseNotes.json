@@ -1611,6 +1611,10 @@
     "skip-disabled-sync-staging": {
       "category": "improved",
       "message": "Ode skips rebuilding the iCloud sync journal when sync is off or unavailable on this build, catching up once sync is enabled."
+    },
+    "single-read-session-open": {
+      "category": "internal",
+      "message": "Opening a valid stored session reuses the parts decoded during validation instead of reading the session database twice."
     }
   }
 }

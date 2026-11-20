@@ -146,6 +146,9 @@ internal sealed class SessionStorage : IDisposable {
         }
     }
 
+    /// How many times `Open` read the `checkpoint` table from SQLite.
+    internal int OpenPartReads { get; }
+
     /// The newest file revision up to which everything is on disk. The caller
     /// holds the queue lock.
     private ulong WrittenThrough => Math.Min(pending?.Since ?? fileRevision + 1, pendingDevice?.Since ?? fileRevision + 1) - 1;
@@ -156,10 +159,11 @@ internal sealed class SessionStorage : IDisposable {
 
     private SessionStorage(string directory, SqliteConnection connection, Dictionary<string, byte[]> parts,
         NativeSyncJournal? journal, DeviceRecords device, StorageFailure? deviceUnreadable, CloudTransportRecord? cloudTransport,
-        Action<Change> announce) {
+        Action<Change> announce, int openPartReads) {
         Directory = directory;
         this.connection = connection;
         written = parts;
+        OpenPartReads = openPartReads;
         Device = device;
         DeviceUnreadable = deviceUnreadable;
         CloudTransport = cloudTransport;
@@ -184,6 +188,7 @@ internal sealed class SessionStorage : IDisposable {
         try {
             CreateDirectory(directory);
             var validated = File.Exists(path) ? Validate(path) : null;
+            int partReads = validated is null ? 0 : 1;
             var connection = SqliteConnection.Open(path, Sqlite.OpenReadWrite | Sqlite.OpenCreate);
             try {
                 RequireVersion(connection.ReadUserVersion());
@@ -194,11 +199,18 @@ internal sealed class SessionStorage : IDisposable {
                     connection.CreateDeviceTables();
                     connection.Execute($"PRAGMA user_version={StorageVersion}");
                 });
-                var parts = ReadAll(connection);
-                loaded = validated is { } earlier && SameParts(earlier.Parts, parts) ? earlier.Session : StoredSession.Decode(parts);
+                Dictionary<string, byte[]> parts;
+                if (validated is { } earlier) {
+                    parts = earlier.Parts;
+                    loaded = earlier.Session;
+                } else {
+                    parts = ReadAll(connection);
+                    partReads++;
+                    loaded = StoredSession.Decode(parts);
+                }
                 var device = ReadDevice(connection, out var deviceUnreadable);
                 var storage = new SessionStorage(directory, connection, parts, loaded.Journal, device, deviceUnreadable,
-                    ReadCloudTransport(connection), announce);
+                    ReadCloudTransport(connection), announce, partReads);
                 if (deviceUnreadable is { } reason) announce(new StorageFailed(reason));
                 return storage;
             } catch {
@@ -269,10 +281,6 @@ internal sealed class SessionStorage : IDisposable {
 
     private static Dictionary<string, byte[]> ReadAll(SqliteConnection source) =>
         source.Parts().ToDictionary(part => part, part => source.Read(part)!, StringComparer.Ordinal);
-
-    private static bool SameParts(Dictionary<string, byte[]> first, Dictionary<string, byte[]> second) =>
-        first.Count == second.Count
-        && first.All(part => second.TryGetValue(part.Key, out var bytes) && bytes.AsSpan().SequenceEqual(part.Value));
 
     #endregion
 

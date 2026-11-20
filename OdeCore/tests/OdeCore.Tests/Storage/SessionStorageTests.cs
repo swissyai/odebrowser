@@ -586,4 +586,27 @@ public sealed unsafe partial class BrowserContractsTests {
         Assert.Equal(WorkspaceKind.Persistent, opened.Kind);
         Assert.Equal(CoreStatus.Ok, app.SettleSync());
     }
+
+    [Fact]
+    public void OpeningAValidStoredSessionReadsEachPartOnce() {
+        using var directory = new StorageDirectory();
+        var fixture = SavedSession();
+        var document = fixture.Document["session"]!.AsObject();
+        WriteStoredFile(directory.File, document, JournalDocument(SyncTabRecord(fixture.Tab, fixture.Space, 1, Guid.NewGuid())), version: 1);
+
+        using (var storage = SessionStorage.Open(directory.Path, _ => { }, out var loaded)) {
+            Assert.Equal(1, storage.OpenPartReads);
+            Assert.NotNull(loaded.Session);
+            Assert.NotNull(loaded.Journal);
+        }
+
+        // An unversioned file falls back to reading once on the writable connection.
+        using var unversioned = new StorageDirectory();
+        WriteStoredFile(unversioned.File, document, JournalDocument(SyncTabRecord(fixture.Tab, fixture.Space, 1, Guid.NewGuid())), version: 0);
+        using (var storage = SessionStorage.Open(unversioned.Path, _ => { }, out var loaded)) {
+            Assert.Equal(1, storage.OpenPartReads);
+            Assert.NotNull(loaded.Session);
+            Assert.NotNull(loaded.Journal);
+        }
+    }
 }
