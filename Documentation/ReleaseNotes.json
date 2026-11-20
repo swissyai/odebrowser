@@ -1667,6 +1667,10 @@
     "incremental-visited-link-restyle": {
       "category": "improved",
       "message": "Cache normalized Space history snapshots and apply incremental single-visit updates to already-seeded WebKit visited-link stores while reserving full resyncs for initial loads, Space switches, and history removals."
+    },
+    "content-rule-chunk-stability": {
+      "category": "improved",
+      "message": "Convert and slice WebKit content-blocking rules per filter list with content-addressed chunk identifiers, skip redundant rule file writes and store lookups for unchanged chunks, and prune obsolete chunk manifests and compiled stores."
     }
   }
 }

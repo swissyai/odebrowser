@@ -81,14 +81,35 @@ final class BrowserContentRuleListProvider: BrowserContentRuleListProviding {
         }
         if let cached, cached.set == set { return cached.lists }
 
-        let lists = try await compiler.compile(
-            identifiers: set.identifiers,
-            source: { [weak core] identifier in
-                guard let core else { throw Failure.coreUnavailable }
-                return try core.query(ContentRuleListSource(identifier: identifier)).source
-            },
-            store: ruleListStore
-        )
+        let cachedByIdentifier =
+            cached.map {
+                Dictionary(zip($0.set.identifiers, $0.lists), uniquingKeysWith: { first, _ in first })
+            } ?? [:]
+        var missingIdentifiers: [String] = []
+        var missingSeen: Set<String> = []
+        for identifier in set.identifiers where cachedByIdentifier[identifier] == nil {
+            if missingSeen.insert(identifier).inserted {
+                missingIdentifiers.append(identifier)
+            }
+        }
+
+        let compiledByIdentifier: [String: WKContentRuleList]
+        if missingIdentifiers.isEmpty {
+            compiledByIdentifier = [:]
+        } else {
+            let compiled = try await compiler.compile(
+                identifiers: missingIdentifiers,
+                source: { [weak core] identifier in
+                    guard let core else { throw Failure.coreUnavailable }
+                    return try core.query(ContentRuleListSource(identifier: identifier)).source
+                },
+                store: ruleListStore
+            )
+            compiledByIdentifier = Dictionary(
+                zip(missingIdentifiers, compiled), uniquingKeysWith: { first, _ in first })
+        }
+
+        let lists = set.identifiers.compactMap { cachedByIdentifier[$0] ?? compiledByIdentifier[$0] }
         previous = cached?.set
         cached = (set, lists)
         await removeStaleLists(keeping: Set(set.identifiers + (previous?.identifiers ?? [])), from: ruleListStore)

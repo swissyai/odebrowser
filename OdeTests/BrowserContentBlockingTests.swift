@@ -394,6 +394,125 @@ final class BrowserContentBlockingTests: XCTestCase {
         try IsolatedRuleListStore()
     }
 
+    func testContentRuleChunkStabilityAcrossSingleListUpdates() async throws {
+        let store = try IsolatedRuleListStore()
+        defer { store.remove() }
+        let core = OdeCore()
+        let browser = BrowserStore.hostingPages(
+            SessionState.Seed(spaces: [contentBlockingSpace(name: "Protected", tab: TabState.Seed.startPage())]),
+            core: core)
+        _ = browser
+
+        let due = try core.query(DueFilterDownloads())
+        let easyListDownload = try XCTUnwrap(due.first { $0.url.contains("easylist.txt") })
+        let easyPrivacyDownload = try XCTUnwrap(due.first { $0.url.contains("easyprivacy.txt") })
+
+        var easyListLines = ["! Title: EasyList"]
+        easyListLines.reserveCapacity(75_002)
+        for index in 0..<75_000 {
+            easyListLines.append("||el-host\(index).example^")
+        }
+        var easyPrivacyLines = ["! Title: EasyPrivacy"]
+        easyPrivacyLines.reserveCapacity(25_002)
+        for index in 0..<25_000 {
+            easyPrivacyLines.append("||ep-host\(index).example^")
+        }
+
+        try core.send(
+            FilterDownloadFetched(
+                id: easyListDownload.id, text: easyListLines.joined(separator: "\n"), entityTag: nil, lastModified: nil
+            ))
+        try core.send(
+            FilterDownloadFetched(
+                id: easyPrivacyDownload.id, text: easyPrivacyLines.joined(separator: "\n"), entityTag: nil,
+                lastModified: nil))
+
+        // Trigger FilterLibrary's initial rule build and wait until both lists are published.
+        _ = try? core.query(ContentRuleLists())
+        let baselineDeadline = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < baselineDeadline {
+            if let current = core.state.contentRuleLists, current.identifiers.count >= 2 {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let spy = CountingContentRuleListCompiler()
+        let provider = BrowserContentRuleListProvider(core: core, ruleListStore: store.store, compiler: spy)
+        _ = try await provider.balancedRuleLists()
+        let baselineSet = try XCTUnwrap(core.state.contentRuleLists)
+        XCTAssertGreaterThanOrEqual(baselineSet.identifiers.count, 3)
+
+        spy.resetCounts()
+        let clock = ContinuousClock()
+        let start = clock.now
+        var previousSet = baselineSet
+        var reusedChunkCount = 0
+        var totalChunksSeen = 0
+        var earlierCustomChunks: [String] = []
+        for step in 1...5 {
+            let filters = (1...step).map { "||custom-\($0).example^" }.joined(separator: "\n")
+            try core.send(SetCustomFilters(text: filters))
+            let deadline = ContinuousClock.now + .seconds(15)
+            while ContinuousClock.now < deadline {
+                if let next = core.state.contentRuleLists, next != previousSet {
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let nextSet = try XCTUnwrap(core.state.contentRuleLists)
+            XCTAssertNotEqual(nextSet, previousSet)
+            _ = try await provider.balancedRuleLists()
+            let reused = nextSet.identifiers.filter { previousSet.identifiers.contains($0) }.count
+            reusedChunkCount += reused
+            totalChunksSeen += nextSet.identifiers.count
+            if step <= 3 {
+                let added = nextSet.identifiers.filter { !baselineSet.identifiers.contains($0) }
+                earlierCustomChunks.append(contentsOf: added)
+            }
+            previousSet = nextSet
+        }
+        let elapsed = start.duration(to: clock.now)
+        let available = await BrowserContentRuleListCompiler.availableIdentifiers(store: store.store)
+        let storeBytes = store.diskBytes()
+        let ms = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) / 1e15
+        print(
+            "CONTENT_RULE_BENCH: totalChunksSeen=\(totalChunksSeen) reusedChunks=\(reusedChunkCount) "
+                + "lookups=\(spy.lookupCount) lookupHits=\(spy.lookupHitCount) compiles=\(spy.compileCount) "
+                + "sourceQueries=\(spy.sourceQueryCount) availableInStore=\(available.count) "
+                + "storeBytes=\(storeBytes) elapsedMs=\(String(format: "%.2f", ms))"
+        )
+
+        // Only the 1 changed CustomFilters chunk compiles per update (5 total across 5 updates);
+        // unchanged chunks are reused in memory without re-compiling or re-querying source.
+        XCTAssertEqual(totalChunksSeen, 20)
+        XCTAssertEqual(reusedChunkCount, 15)
+        XCTAssertEqual(spy.compileCount, 5)
+        XCTAssertEqual(spy.sourceQueryCount, 5)
+        // Obsolete custom chunks from generations 1..3 have been pruned from WKContentRuleListStore.
+        XCTAssertLessThanOrEqual(available.count, 5)
+        for obsolete in earlierCustomChunks where !previousSet.identifiers.contains(obsolete) {
+            XCTAssertFalse(available.contains(obsolete))
+        }
+
+        // Across a fresh provider (simulating relaunch against the same WKContentRuleListStore),
+        // one list update hits WKContentRuleListStore for all 3 unchanged chunks and compiles only 1.
+        let relaunchSpy = CountingContentRuleListCompiler()
+        let relaunchedProvider = BrowserContentRuleListProvider(
+            core: core, ruleListStore: store.store, compiler: relaunchSpy)
+        try core.send(SetCustomFilters(text: (1...6).map { "||custom-\($0).example^" }.joined(separator: "\n")))
+        let relaunchDeadline = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < relaunchDeadline {
+            if let next = core.state.contentRuleLists, next != previousSet {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        _ = try await relaunchedProvider.balancedRuleLists()
+        XCTAssertEqual(relaunchSpy.lookupCount, 4)
+        XCTAssertEqual(relaunchSpy.lookupHitCount, 3)
+        XCTAssertEqual(relaunchSpy.compileCount, 1)
+    }
+
     private func blockingRuleSource(matching urlFilter: String) -> String {
         let rules: [[String: Any]] = [
             [
@@ -459,6 +578,66 @@ private struct IsolatedRuleListStore {
 
     func remove() {
         try? FileManager.default.removeItem(at: directory)
+    }
+
+    func diskBytes() -> Int64 {
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+            )
+        else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            if let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true,
+                let size = values.fileSize
+            {
+                total += Int64(size)
+            }
+        }
+        return total
+    }
+}
+
+@MainActor
+private final class CountingContentRuleListCompiler: BrowserContentRuleListCompiling {
+    private(set) var lookupCount = 0
+    private(set) var lookupHitCount = 0
+    private(set) var compileCount = 0
+    private(set) var sourceQueryCount = 0
+
+    func resetCounts() {
+        lookupCount = 0
+        lookupHitCount = 0
+        compileCount = 0
+        sourceQueryCount = 0
+    }
+
+    func compile(
+        identifiers: [String],
+        source: (String) throws -> String,
+        store: WKContentRuleListStore
+    ) async throws -> [WKContentRuleList] {
+        var lists: [WKContentRuleList] = []
+        for identifier in identifiers {
+            lookupCount += 1
+            if let existing = try? await BrowserContentRuleListCompiler.lookUp(identifier: identifier, store: store) {
+                lookupHitCount += 1
+                lists.append(existing)
+            } else {
+                sourceQueryCount += 1
+                let ruleSource = try source(identifier)
+                compileCount += 1
+                lists.append(
+                    try await BrowserContentRuleListCompiler.compile(
+                        identifier: identifier,
+                        source: ruleSource,
+                        store: store
+                    )
+                )
+            }
+        }
+        return lists
     }
 }
 

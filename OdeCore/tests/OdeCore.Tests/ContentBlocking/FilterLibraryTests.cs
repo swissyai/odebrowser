@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -7,6 +8,7 @@ using OdeCore.Application;
 using OdeCore.Contracts;
 
 using Xunit;
+using Xunit.Abstractions;
 
 namespace OdeCore.Tests;
 
@@ -16,6 +18,11 @@ namespace OdeCore.Tests;
 /// too much, without anything on screen saying so.
 public sealed partial class FilterLibraryTests {
     private static readonly DateTimeOffset Start = new(2026, 11, 7, 12, 0, 0, TimeSpan.Zero);
+    private readonly ITestOutputHelper? output;
+
+    public FilterLibraryTests(ITestOutputHelper? output = null) {
+        this.output = output;
+    }
 
     private sealed class Library {
         public readonly TestClock Clock = new(Start);
@@ -497,6 +504,122 @@ public sealed partial class FilterLibraryTests {
         app.Send(new SetSiteContentBlocking(space, new SiteOrigin("https", "news.example", 443), Blocks: false));
         Assert.Equal(CosmeticFilters.None,
             app.Query(new DocumentCosmetics(space, "https://news.example/", articleUrl, true, ["generic-ad"], [], [])));
+    }
+
+    [Fact]
+    public void UpdatingOneListReusesUnchangedChunkIdsAndSources() {
+        var library = new Library();
+        _ = library.Filters.Rules();
+        _ = library.NextRules();
+
+        var easyList = new StringBuilder("! Title: EasyList\n");
+        for (int index = 0; index < 75_000; index++) easyList.Append("||el-host").Append(index).Append(".example^\n");
+        var easyPrivacy = new StringBuilder("! Title: EasyPrivacy\n");
+        for (int index = 0; index < 25_000; index++) easyPrivacy.Append("||ep-host").Append(index).Append(".example^\n");
+
+        library.Filters.Fetched(FilterLibrary.IdOf(FilterList.EasyList), easyList.ToString(), null, null);
+        _ = library.NextRules();
+        library.Filters.Fetched(FilterLibrary.IdOf(FilterList.EasyPrivacy), easyPrivacy.ToString(), null, null);
+        _ = library.NextRules();
+        library.CustomFilters = "||custom0.example^\n";
+        library.Filters.SubscriptionsChanged();
+        var current = library.NextRules();
+        Assert.Equal(4, current.Identifiers.Count);
+
+        var sw = Stopwatch.StartNew();
+        int totalChunks = 0;
+        int totalChanged = 0;
+        for (int i = 1; i <= 5; i++) {
+            library.CustomFilters += $"||custom{i}.example^\n";
+            library.Filters.SubscriptionsChanged();
+            var next = library.NextRules();
+            Assert.Equal(4, next.Identifiers.Count);
+            int reused = next.Identifiers.Count(id => current.Identifiers.Contains(id));
+            Assert.Equal(3, reused);
+            Assert.Equal(current.Identifiers.Take(3), next.Identifiers.Take(3));
+            Assert.NotEqual(current.Identifiers[3], next.Identifiers[3]);
+            totalChunks += next.Identifiers.Count;
+            totalChanged += next.Identifiers.Count - reused;
+            current = next;
+        }
+        sw.Stop();
+        output?.WriteLine($"BENCH: totalChunks={totalChunks} totalChanged={totalChanged} finalChunks={current.Identifiers.Count} elapsedMs={sw.Elapsed.TotalMilliseconds:F2}");
+
+        // Updating EasyPrivacy keeps both EasyList chunks and CustomFilters unchanged.
+        easyPrivacy.Append("||ep-extra.example^\n");
+        library.Filters.Fetched(FilterLibrary.IdOf(FilterList.EasyPrivacy), easyPrivacy.ToString(), null, null);
+        var afterPrivacy = library.NextRules();
+        Assert.Equal(4, afterPrivacy.Identifiers.Count);
+        Assert.Equal(current.Identifiers.Take(2), afterPrivacy.Identifiers.Take(2));
+        Assert.NotEqual(current.Identifiers[2], afterPrivacy.Identifiers[2]);
+        Assert.Equal(current.Identifiers[3], afterPrivacy.Identifiers[3]);
+    }
+
+    [Fact]
+    public void StoredContentRuleSetsRestoreFromManifestAndPruneStaleChunksOnDisk() {
+        string directory = Path.Combine(Path.GetTempPath(), "ode-filter-library-manifest-" + Guid.NewGuid().ToString("N"));
+        try {
+            var clock = new TestClock(Start);
+            var choices = new Dictionary<FilterList, bool>();
+            var customLists = new List<CustomFilterList>();
+            string customFilters = "";
+            var announced = new BlockingCollection<ContentRuleListSet>();
+
+            var filters = new FilterLibrary(directory, DevicePlatform.Desktop, ["en-US"],
+                () => new Device.FilterPreferences(ContentBlockingLevel.Balanced, choices, customLists, customFilters),
+                change => { if (change is ContentRuleListsChanged changed) announced.Add(changed.Lists); },
+                clock);
+
+            _ = filters.Rules();
+            Assert.True(announced.TryTake(out _, TimeSpan.FromSeconds(15)));
+
+            filters.Fetched(FilterLibrary.IdOf(FilterList.EasyList), "||el-one.example^\n||el-two.example^\n", null, null);
+            Assert.True(announced.TryTake(out _, TimeSpan.FromSeconds(15)));
+
+            filters.Fetched(FilterLibrary.IdOf(FilterList.EasyPrivacy), "||ep-one.example^\n", null, null);
+            Assert.True(announced.TryTake(out _, TimeSpan.FromSeconds(15)));
+
+            ContentRuleListSet Next() {
+                Assert.True(announced.TryTake(out var next, TimeSpan.FromSeconds(15)));
+                return next!;
+            }
+
+            customFilters = "||custom1.example^\n";
+            filters.SubscriptionsChanged();
+            var gen1 = Next();
+
+            customFilters = "||custom2.example^\n";
+            filters.SubscriptionsChanged();
+            var gen2 = Next();
+
+            customFilters = "||custom3.example^\n";
+            filters.SubscriptionsChanged();
+            var gen3 = Next();
+
+            Assert.Equal(3, gen3.Identifiers.Count);
+            Assert.Equal(gen1.Identifiers.Take(2), gen3.Identifiers.Take(2));
+            string obsoleteCustomId = gen1.Identifiers[2];
+            Assert.DoesNotContain(obsoleteCustomId, gen2.Identifiers);
+            Assert.DoesNotContain(obsoleteCustomId, gen3.Identifiers);
+
+            string rulesDirectory = Path.Combine(directory, "ContentFilter", "rules");
+            Assert.Empty(Directory.GetFiles(rulesDirectory, "*.count"));
+            Assert.NotEmpty(Directory.GetFiles(rulesDirectory, "*.set"));
+            Assert.False(File.Exists(Path.Combine(rulesDirectory, obsoleteCustomId + ".json")));
+            foreach (string id in gen3.Identifiers)
+                Assert.True(File.Exists(Path.Combine(rulesDirectory, id + ".json")));
+
+            // Relaunch restores the exact identifier set from the manifest without rebuilding chunks.
+            var relaunchedAnnounced = new BlockingCollection<ContentRuleListSet>();
+            var relaunched = new FilterLibrary(directory, DevicePlatform.Desktop, ["en-US"],
+                () => new Device.FilterPreferences(ContentBlockingLevel.Balanced, choices, customLists, customFilters),
+                change => { if (change is ContentRuleListsChanged changed) relaunchedAnnounced.Add(changed.Lists); },
+                clock);
+            var restored = relaunched.Rules();
+            Assert.Equal(gen3, restored);
+        } finally {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
     }
 
 }
