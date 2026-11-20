@@ -571,6 +571,36 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         await engineAdapter.styleVisitedLinks(history: history)
     }
 
+    func needsVisitedLinkResync(spaceID: UUID, historyEpoch: UInt64) -> Bool {
+        engineAdapter.needsVisitedLinkResync(spaceID: spaceID, historyEpoch: historyEpoch)
+    }
+
+    func styleVisitedLinksFull(
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async {
+        await engineAdapter.styleVisitedLinksFull(
+            snapshot: snapshot,
+            spaceID: spaceID,
+            historyEpoch: historyEpoch
+        )
+    }
+
+    func styleVisitedLinksIncremental(
+        newURLStrings: [String],
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async {
+        await engineAdapter.styleVisitedLinksIncremental(
+            newURLStrings: newURLStrings,
+            snapshot: snapshot,
+            spaceID: spaceID,
+            historyEpoch: historyEpoch
+        )
+    }
+
     func stopMonitoringUserActivity() {
         userActivityHandler = nil
     }

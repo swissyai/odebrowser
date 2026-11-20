@@ -28,6 +28,8 @@ struct CoreChangeBatch {
     /// Whether the batch changed which Spaces may show notifications: a Space
     /// locked, went away, or changed its permission choices.
     var notificationAccessChanged = false
+    /// Spaces whose history dropped entries during this batch.
+    var historyRemovalSpaces: [(workspaceID: UUID, spaceID: UUID)] = []
 }
 
 /// A change the core published. It applies itself to the read model, and it

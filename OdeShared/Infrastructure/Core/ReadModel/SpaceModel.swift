@@ -144,6 +144,19 @@ final class SpaceModel: ObservedModel, Identifiable {
         return members.flatMap(\.history.entries).sorted { $0.lastVisitedAt > $1.lastVisitedAt }
     }
 
+    /// Changes whenever the Space's group membership changes or any member's
+    /// history drops or replaces entries.
+    var groupHistoryEpoch: UInt64 {
+        var hasher = Hasher()
+        let members = groupMembers
+        hasher.combine(members.count)
+        for member in members {
+            hasher.combine(member.id)
+            hasher.combine(member.history.resetEpoch)
+        }
+        return UInt64(bitPattern: Int64(hasher.finalize()))
+    }
+
     /// The pinned tabs the Space's sidebar shows, in order: the ones its
     /// group shares, or its own.
     var shownPins: [TabStateModel] {

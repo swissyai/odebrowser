@@ -78,10 +78,37 @@ protocol BrowserPageEngineAdapter: EngineHostedPage {
     /// see `BrowserPagePaintBridge`.
     func observePaints(for page: BrowserPage)
     func styleVisitedLinks(history: [HistoryEntryState]) async
+    func needsVisitedLinkResync(spaceID: UUID, historyEpoch: UInt64) -> Bool
+    func styleVisitedLinksFull(
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async
+    func styleVisitedLinksIncremental(
+        newURLStrings: [String],
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async
     /// Runs after a change to one of the page's site permissions reached the
     /// engine, so bridges the adapter runs inside the page follow it.
     func sitePermissionDidChange(_ permission: SitePermission, on page: BrowserPage)
     func setPrivateBrowsing(_ isPrivate: Bool)
+}
+
+extension BrowserPageEngineAdapter {
+    func needsVisitedLinkResync(spaceID: UUID, historyEpoch: UInt64) -> Bool { false }
+    func styleVisitedLinksFull(
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async {}
+    func styleVisitedLinksIncremental(
+        newURLStrings: [String],
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async {}
 }
 
 /// The page's PiP lifecycle follows tab presentation, regardless of which

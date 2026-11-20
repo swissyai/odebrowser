@@ -34,6 +34,7 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
     /// Invalidates a finished document's pending title read as soon as a new
     /// load is requested, before WebKit delivers its provisional-start callback.
     private(set) var navigationGeneration = 0
+    private var visitedLinkSeed: (spaceID: UUID, historyEpoch: UInt64, navigationGeneration: Int)?
     /// Tells the core what the page shows and what its navigations and icon
     /// do, once the page is attached.
     private(set) var reporter: EnginePageReporter?
@@ -340,6 +341,45 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
 
     func styleVisitedLinks(history: [HistoryEntryState]) async {
         await BrowserVisitedLinkStyler.apply(history: history, to: webView)
+    }
+
+    func needsVisitedLinkResync(spaceID: UUID, historyEpoch: UInt64) -> Bool {
+        guard let url = webView.url, BrowserVisitedLinkStyler.supports(url) else { return false }
+        return visitedLinkSeed?.spaceID != spaceID || visitedLinkSeed?.historyEpoch != historyEpoch
+    }
+
+    func styleVisitedLinksFull(
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async {
+        guard let url = webView.url, BrowserVisitedLinkStyler.supports(url) else { return }
+        await BrowserVisitedLinkStyler.applyFull(snapshot: snapshot, to: webView)
+        visitedLinkSeed = (spaceID, historyEpoch, navigationGeneration)
+    }
+
+    func styleVisitedLinksIncremental(
+        newURLStrings: [String],
+        snapshot: BrowserVisitedLinkSnapshot,
+        spaceID: UUID,
+        historyEpoch: UInt64
+    ) async {
+        guard let url = webView.url, BrowserVisitedLinkStyler.supports(url) else { return }
+        guard let seed = visitedLinkSeed,
+            seed.spaceID == spaceID,
+            seed.historyEpoch == historyEpoch
+        else {
+            await styleVisitedLinksFull(snapshot: snapshot, spaceID: spaceID, historyEpoch: historyEpoch)
+            return
+        }
+        let isNewDocument = seed.navigationGeneration != navigationGeneration
+        await BrowserVisitedLinkStyler.applyIncremental(
+            newURLStrings: newURLStrings,
+            snapshot: snapshot,
+            isNewDocument: isNewDocument,
+            to: webView
+        )
+        visitedLinkSeed = (spaceID, historyEpoch, navigationGeneration)
     }
 
     func prepareForNavigation() { navigationGeneration &+= 1 }

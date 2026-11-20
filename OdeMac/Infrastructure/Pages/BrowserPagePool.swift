@@ -137,6 +137,8 @@ final class BrowserPagePool:
     @ObservationIgnored private let saveHTTPAuthenticationCredential: HTTPAuthenticationCredentialSaver
     /// Built-in content blocking, which only the WebKit engine applies.
     @ObservationIgnored let contentBlocking: BrowserContentBlockingController
+    @ObservationIgnored private var visitedLinkSnapshotsBySpace:
+        [UUID: (epoch: UInt64, latestEntryID: UUID?, count: Int, snapshot: BrowserVisitedLinkSnapshot)] = [:]
     /// The pages every window over this workspace shares: tabs', leases' and
     /// the state tabs leave when their pages go.
     var host: BrowserPageHost { runtimeStore.host }
@@ -212,6 +214,9 @@ final class BrowserPagePool:
         pageZoomPreferences.register(self)
         self.runtimeStore.register(self)
         core.engines.observeRecords(self) { [weak self] in self?.restyleVisitedLinks(after: $0) }
+        core.followHistoryRemovals(self) { [weak self] workspaceID, spaceID in
+            self?.restyleVisitedLinksAfterRemoval(workspaceID: workspaceID, spaceID: spaceID)
+        }
         core.followUnloadedPages(self) { [weak self] in self?.host.pageUnloaded($0) }
         core.followStartedDownloads(self) { [weak self] started in
             self?.host.livePages.first { $0.corePage.id == started.pageID }?.showDownloadStarted(started)
@@ -495,6 +500,12 @@ final class BrowserPagePool:
             return page(for: pageTab, space: space).map { (tab: pageTab, page: $0) }
         }
         activate(tab.id, presenting: members.map(\.id))
+        let historyEpoch = space.groupHistoryEpoch
+        if visitedLinkStylingTabIDs(in: space).contains(where: { tabID in
+            tabRuntimes[tabID]?.page.needsVisitedLinkResync(spaceID: space.id, historyEpoch: historyEpoch) == true
+        }) {
+            Task { @MainActor [weak self] in await self?.styleVisitedLinks(in: space) }
+        }
         if let departingTabID, departingTabID != tab.id, space.tabs.model(departingTabID) != nil,
             let arriving = memberPages.first(where: { $0.tab.id == tab.id })?.page
         {
@@ -689,11 +700,51 @@ final class BrowserPagePool:
         }
     }
 
-    func styleVisitedLinks(in space: SpaceModel) async {
+    private func cachedVisitedLinkSnapshot(for space: SpaceModel) -> BrowserVisitedLinkSnapshot {
         let history = space.groupHistory
-        for tabID in visitedLinkStylingTabIDs(in: space) {
-            await tabRuntimes[tabID]?.page.styleVisitedLinks(history: history)
+        let epoch = space.groupHistoryEpoch
+        let latestEntryID = history.first?.id
+        let count = history.count
+        if let cached = visitedLinkSnapshotsBySpace[space.id],
+            cached.epoch == epoch,
+            cached.latestEntryID == latestEntryID,
+            cached.count == count
+        {
+            return cached.snapshot
         }
+        let addresses = history.prefix(BrowserVisitedLinkStyler.maximumVisitedURLCount).map(\.url)
+        let strings = BrowserVisitedLinkStyler.normalizedVisitedURLStringsTracking(for: addresses)
+        let snapshot = BrowserVisitedLinkSnapshot(strings: strings)
+        visitedLinkSnapshotsBySpace[space.id] = (
+            epoch: epoch, latestEntryID: latestEntryID, count: count, snapshot: snapshot
+        )
+        return snapshot
+    }
+
+    func styleVisitedLinks(in space: SpaceModel) async {
+        let tabIDs = visitedLinkStylingTabIDs(in: space)
+        guard !tabIDs.isEmpty else { return }
+        let snapshot = cachedVisitedLinkSnapshot(for: space)
+        let historyEpoch = space.groupHistoryEpoch
+        for tabID in tabIDs {
+            if let page = tabRuntimes[tabID]?.page,
+                page.needsVisitedLinkResync(spaceID: space.id, historyEpoch: historyEpoch)
+            {
+                await page.styleVisitedLinksFull(
+                    snapshot: snapshot,
+                    spaceID: space.id,
+                    historyEpoch: historyEpoch
+                )
+            }
+        }
+    }
+
+    private func restyleVisitedLinksAfterRemoval(workspaceID: UUID, spaceID: UUID) {
+        guard workspaceID == browser.window.workspaceID,
+            let space = browser.spaceModel(spaceID)
+        else { return }
+        visitedLinkSnapshotsBySpace[spaceID] = nil
+        Task { @MainActor [weak self] in await self?.styleVisitedLinks(in: space) }
     }
 
     /// A visit the core recorded restyles every card this window shows in its
@@ -704,7 +755,38 @@ final class BrowserPagePool:
         let spaceIDs = Set(records.navigations.filter { $0.workspaceID == workspace }.map(\.spaceID))
         for spaceID in spaceIDs {
             guard let space = browser.spaceModel(spaceID) else { continue }
-            Task { @MainActor [weak self] in await self?.styleVisitedLinks(in: space) }
+            let tabIDs = visitedLinkStylingTabIDs(in: space)
+            guard !tabIDs.isEmpty else { continue }
+            let rawNewURLs = records.navigations
+                .filter { $0.workspaceID == workspace && $0.spaceID == spaceID }
+                .map(\.url)
+            let newStrings = BrowserVisitedLinkStyler.normalizedVisitedURLStringsTracking(for: rawNewURLs)
+            let historyEpoch = space.groupHistoryEpoch
+            let snapshot: BrowserVisitedLinkSnapshot
+            if var existing = visitedLinkSnapshotsBySpace[spaceID], existing.epoch == historyEpoch {
+                existing.snapshot.prepend(strings: newStrings)
+                let history = space.groupHistory
+                visitedLinkSnapshotsBySpace[spaceID] = (
+                    epoch: historyEpoch,
+                    latestEntryID: history.first?.id,
+                    count: history.count,
+                    snapshot: existing.snapshot
+                )
+                snapshot = existing.snapshot
+            } else {
+                snapshot = cachedVisitedLinkSnapshot(for: space)
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for tabID in self.visitedLinkStylingTabIDs(in: space) {
+                    await self.tabRuntimes[tabID]?.page.styleVisitedLinksIncremental(
+                        newURLStrings: newStrings,
+                        snapshot: snapshot,
+                        spaceID: space.id,
+                        historyEpoch: historyEpoch
+                    )
+                }
+            }
         }
     }
 

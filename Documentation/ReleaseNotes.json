@@ -1663,6 +1663,10 @@
     "media-session-bridge-dedup": {
       "category": "improved",
       "message": "Scope the media-session DOM observer to player elements and controls, omit unchanged artwork across bridge updates, deduplicate store arbitration calls, isolate per-tab status observation, and cache decoded Now Playing artwork."
+    },
+    "incremental-visited-link-restyle": {
+      "category": "improved",
+      "message": "Cache normalized Space history snapshots and apply incremental single-visit updates to already-seeded WebKit visited-link stores while reserving full resyncs for initial loads, Space switches, and history removals."
     }
   }
 }

@@ -94,6 +94,7 @@ final class OdeCore {
     /// Who hears each Quick Window or Peek page the core closed, once its
     /// batch is applied.
     @ObservationIgnored private var transientCloseFollowers: [Follower<TransientPageClosed>] = []
+    @ObservationIgnored private var historyRemovalFollowers: [Follower<(workspaceID: UUID, spaceID: UUID)>] = []
     /// Who waits for each close preparation to end, by its request.
     @ObservationIgnored private var closeWaiters: [UUID: @MainActor (Bool) -> Void] = [:]
     /// Whether the app prepares to quit, or quits: a quit asked for that the
@@ -398,6 +399,7 @@ final class OdeCore {
         if !batch.broughtForward.isEmpty { windowsBroughtForward(batch.broughtForward) }
         if !batch.adoptedWindows.isEmpty { windowsAdopted(batch.adoptedWindows) }
         if !batch.closedTransientPages.isEmpty { transientPagesClosed(batch.closedTransientPages) }
+        if !batch.historyRemovalSpaces.isEmpty { historyRemoved(in: batch.historyRemovalSpaces) }
         #if DEBUG
             batchApplied?(changes)
         #endif
@@ -524,6 +526,22 @@ final class OdeCore {
     ) {
         transientCloseFollowers.removeAll { $0.owner == nil }
         transientCloseFollowers.append(Follower(owner: owner, handler: handler))
+    }
+
+    func followHistoryRemovals(
+        _ owner: AnyObject,
+        _ handler: @escaping @MainActor ((workspaceID: UUID, spaceID: UUID)) -> Void
+    ) {
+        historyRemovalFollowers.removeAll { $0.owner == nil }
+        historyRemovalFollowers.append(Follower(owner: owner, handler: handler))
+    }
+
+    private func historyRemoved(in spaces: [(workspaceID: UUID, spaceID: UUID)]) {
+        historyRemovalFollowers.removeAll { $0.owner == nil }
+        let followers = historyRemovalFollowers
+        for space in spaces {
+            for follower in followers { follower.handler(space) }
+        }
     }
 
     private func transientPagesClosed(_ pages: [TransientPageClosed]) {

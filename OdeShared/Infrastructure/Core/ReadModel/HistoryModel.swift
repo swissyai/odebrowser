@@ -14,6 +14,8 @@ final class HistoryModel {
         set { publish(newValue, into: \.entriesStorage, as: \.entries) }
     }
     @ObservationIgnored private var entriesStorage: [HistoryEntryState]
+    /// Incremented whenever history entries are removed, cleared, or replaced wholesale.
+    @ObservationIgnored private(set) var resetEpoch: UInt64 = 0
 
     // MARK: - Initializers
 
@@ -28,16 +30,20 @@ final class HistoryModel {
     /// other. `order`, when present, names every entry in its new order.
     func apply(_ change: HistoryChanged) {
         guard !change.recorded.isEmpty || !change.removed.isEmpty || change.order != nil else { return }
+        if !change.removed.isEmpty {
+            resetEpoch &+= 1
+        }
         let gone = Set(change.removed).union(change.recorded.map(\.id))
         var next = change.recorded + entriesStorage.filter { !gone.contains($0.id) }
         if let order = change.order {
             let byID = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             next = order.compactMap { byID[$0] }
         }
-        replace(with: next)
+        self.entries = next
     }
 
     func replace(with entries: [HistoryEntryState]) {
+        resetEpoch &+= 1
         self.entries = entries
     }
 }
