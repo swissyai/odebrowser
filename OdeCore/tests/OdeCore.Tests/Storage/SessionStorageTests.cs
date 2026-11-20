@@ -615,4 +615,148 @@ public sealed unsafe partial class BrowserContractsTests {
             Assert.NotNull(loaded.Journal);
         }
     }
+
+    [Fact]
+    public void SessionAndHistoryDatabasesSetFourMiBJournalSizeLimit() {
+        using var directory = new StorageDirectory();
+        using var storage = SessionStorage.Open(directory.Path, _ => { }, out _);
+        Assert.Equal("4194304", storage.Pragma("journal_size_limit"));
+
+        using var history = HistoryStore.Open(directory.Path, _ => { });
+        Assert.NotNull(history);
+        Assert.Equal("4194304", history.Pragma("journal_size_limit"));
+    }
+
+    [Fact]
+    public void TickingTitleUpdatesCoalesceLongerWhilePendingSaveAndDisposeAlwaysPersistLatestTitle() {
+        using var directory = new StorageDirectory();
+        var fixture = SavedSession();
+        var document = fixture.Document["session"]!.AsObject();
+        Guid spaceId = fixture.Space;
+        Guid tabId = fixture.Tab;
+
+        using (var app = new OdeApp(new AppConfiguration(directory.Path, DevicePlatform.Desktop))) {
+            app.Send(Adoption(document));
+            var workspace = TestWorkspaces.OpenStored(app).Workspace;
+            var window = Guid.NewGuid();
+            app.Send(new OpenWindow(window, workspace, Saved: true, null, spaceId, [], RestoresTabs: true));
+            var engine = app.RegisterEngine(new EngineRegistration(EngineKind.WebKit, EngineCapability.Required, IsDefault: true), _ => { });
+            var page = Guid.NewGuid();
+            app.Send(new OpenPage(page, workspace, spaceId, tabId, window));
+            app.Report(engine, new PageCreated(page));
+            const string url = "https://example.com/live";
+            app.Report(engine, new NavigationStarted(page, url, SameDocument: false));
+            app.Report(engine, new NavigationCommitted(page, url, SameDocument: false));
+            app.Report(engine, new NavigationFinished(page, url, "Initial"));
+            app.EndTurn();
+            _ = DrainUntil(app, _ => app.Query(new PendingSave()).Revision is null);
+
+            // Exhaust the 5 initial visit-title updates so subsequent titles have visit == false.
+            for (int i = 1; i <= 6; i++) {
+                app.Report(engine, new PageStateChanged(page,
+                    new PageSnapshot(url, null, $"Warm {i}", false, PageSecurityFacts.Unknown, PageMediaActivity.None)));
+                app.Drain();
+            }
+            _ = DrainUntil(app, _ => app.Query(new PendingSave()).Revision is null);
+
+            // Rapid ticking titles coalesce beyond the normal 500 ms save-behind delay.
+            app.Report(engine, new PageStateChanged(page,
+                new PageSnapshot(url, null, "Tick A", false, PageSecurityFacts.Unknown, PageMediaActivity.None)));
+            app.Report(engine, new PageStateChanged(page,
+                new PageSnapshot(url, null, "Tick B", false, PageSecurityFacts.Unknown, PageMediaActivity.None)));
+            app.Drain();
+            Thread.Sleep(700);
+            Assert.NotEqual("Tick B", StoredCore(StoredParts(directory.File))["spaces"]![0]!["tabs"]![0]!["title"]!.GetValue<string>());
+
+            // PendingSave expedites the coalesced title immediately.
+            _ = DrainUntil(app, _ => app.Query(new PendingSave()).Revision is null);
+            Assert.Equal("Tick B", StoredCore(StoredParts(directory.File))["spaces"]![0]!["tabs"]![0]!["title"]!.GetValue<string>());
+
+            // Dispose flushes the latest coalesced title even without PendingSave.
+            app.Report(engine, new PageStateChanged(page,
+                new PageSnapshot(url, null, "Final Before Quit", false, PageSecurityFacts.Unknown, PageMediaActivity.None)));
+            app.Drain();
+        }
+
+        Assert.Equal("Final Before Quit", StoredCore(StoredParts(directory.File))["spaces"]![0]!["tabs"]![0]!["title"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void FragmentCachedCheckpointMatchesFullCodecEncodeByteForByte() {
+        var now = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+        var space1 = new Guid("11111111-1111-1111-1111-111111111111");
+        var space2 = new Guid("22222222-2222-2222-2222-222222222222");
+        var tab1 = new Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var tab2 = new Guid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var tab3 = new Guid("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var folder1 = new Guid("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var split1 = new Guid("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+        var settings1 = new SpaceSettings("Work & <Dev>", "hammer", SpaceAccent.Teal,
+            SpaceBranding.Legacy(SpaceAccent.Teal, "hammer") with {
+                HasCustomAppearance = true,
+                SymbolColor = new BrandColor(0.2, 0.4, 0.6, 1.0)
+            },
+            StoredSessionCodec.DefaultBrowsingPreferences with { FollowsDefaultSearch = false },
+            StoredSessionCodec.DefaultCredentialPreferences,
+            SpaceAccessPolicy.Open,
+            IsSavedTabsExpanded: true,
+            SavedTabsExpansionModifiedAt: now,
+            SeparatesPinnedTabs: true,
+            SeparatesPinnedTabsModifiedAt: now,
+            Boosts: new SpaceBoosts([new SiteBoost("example.com", true, false, 0.1, 0.2, 1.0, 1.1, null, [".ad", "#promo"], "body{}")]));
+        var settings2 = new SpaceSettings("Personal", "book", SpaceAccent.Indigo,
+            null,
+            StoredSessionCodec.DefaultBrowsingPreferences,
+            StoredSessionCodec.DefaultCredentialPreferences,
+            SpaceAccessPolicy.DeviceOwnerAuthentication,
+            IsSavedTabsExpanded: false,
+            SavedTabsExpansionModifiedAt: null);
+        var stateTab1 = new TabState(tab1, "Title \"1\" <tag>", "https://example.com/?a=1&b=2", null, "https://example.com/", "globe",
+            "https://example.com/fav.ico", new TabIconAccent(0.1, 0.2, 0.3), TabIconMode.Automatic, TabPlacement.Pinned, folder1, split1,
+            now, now, "Custom Name", now, KeepsPageLoaded: true, ParentTabId: null, CollapsesNestedTabs: true);
+        var stateTab2 = new TabState(tab2, "Second", "https://example.org/", null, null, "globe", null, null, null, TabPlacement.Current,
+            null, null, now, null, null, null, KeepsPageLoaded: false, ParentTabId: tab1, CollapsesNestedTabs: false);
+        var stateTab3 = new TabState(tab3, "Archived", "https://archive.example/", null, null, "globe", null, null, null, TabPlacement.Saved,
+            null, null, now, null, null, null, KeepsPageLoaded: false);
+        var h1 = new HistoryEntryState(Guid.NewGuid(), "https://example.com/?q=hello+world", "Example \"One\"", now, now, 3);
+        var h2 = new HistoryEntryState(Guid.NewGuid(), "https://example.org/", "Org <Two>", now.AddMinutes(-5), now.AddMinutes(-1), 1);
+
+        var session1 = new SessionState(
+            [
+                new SpaceState(space1, Guid.NewGuid(), settings1,
+                    [new FolderState(folder1, TabPlacement.Pinned, "Folder <1>", "folder", new BrandColor(0.5, 0.5, 0.5, 1), null, false, now, tab1)],
+                    [stateTab1, stateTab2],
+                    [new SplitGroupState(split1, "Split", now, "rectangle.split.2x1", now, new BrandColor(0.1, 0.2, 0.3, 0.8), now)],
+                    [new ArchivedTabState(stateTab3, now, ArchiveReason.Closed)],
+                    [h1, h2],
+                    new SpaceMembership(space2, Guid.NewGuid(), now)),
+                new SpaceState(space2, Guid.NewGuid(), settings2, [], [], [], [], [])
+            ],
+            DefaultSpaceId: space1,
+            DisposableSeedMarker: Guid.NewGuid(),
+            SpaceDeletions: [new SpaceDeletionState(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), [Guid.NewGuid()], space2)],
+            AppPreferences: AppPreferences.Default with { NestsTabsOpenedFromPages = true });
+
+        static void AssertByteForByte(SessionState s) {
+            var checkpoint = new NativeSessionCheckpoint(s);
+            var expectedCore = System.Text.Encoding.UTF8.GetBytes(
+                StoredSessionCodec.Encode(s with { Spaces = [.. s.Spaces.Select(sp => sp with { History = [] })] }).ToJsonString());
+            Assert.True(expectedCore.AsSpan().SequenceEqual(checkpoint.Core()), "Core bytes mismatch");
+            foreach (var sp in s.Spaces) {
+                var expectedHistory = System.Text.Encoding.UTF8.GetBytes(StoredSessionCodec.EncodeHistory(sp.History).ToJsonString());
+                Assert.True(expectedHistory.AsSpan().SequenceEqual(checkpoint.History(sp.Id)), $"History bytes mismatch for {sp.Id}");
+            }
+        }
+
+        AssertByteForByte(session1);
+
+        // Mutate one tab and prepend one history entry, exercising cached hits on unchanged Spaces/tabs/history.
+        var h3 = new HistoryEntryState(Guid.NewGuid(), "https://new.example/", "New & Updated", now.AddMinutes(1), now.AddMinutes(1), 1);
+        var mutatedSpace1 = session1.Spaces[0] with {
+            Tabs = [stateTab1 with { Title = "Retitled" }, stateTab2],
+            History = [h3, h1, h2]
+        };
+        var session2 = session1.Replacing(mutatedSpace1);
+        AssertByteForByte(session2);
+    }
 }

@@ -104,11 +104,11 @@ public sealed partial class NativeSessionAuthority {
 
     /// Makes `next` the accepted state, saved behind as a new revision, and
     /// answers the state it replaced. The caller holds the gate.
-    private SessionState Accept(SessionState next) {
+    private SessionState Accept(SessionState next, TimeSpan? saveDelay = null) {
         var previous = session;
         session = next;
         Revision = checked(Revision + 1);
-        storage?.Enqueue(session, Revision);
+        storage?.Enqueue(session, Revision, saveDelay);
         history?.Follow(previous, next, takesEntries: false);
         identities.Accepted(previous, next);
         return previous;

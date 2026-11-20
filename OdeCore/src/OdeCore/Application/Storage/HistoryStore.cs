@@ -74,6 +74,11 @@ internal sealed partial class HistoryStore : IDisposable {
         get { lock (queue) return queued - done; }
     }
 
+    internal string Pragma(string name) {
+        Flush();
+        return writer.Pragma(name);
+    }
+
     /// The failed close's exact outcome, still readable after its connections
     /// are gone. Queued operations can contain several visits or imported pages.
     internal HistoryStorageFailed? CloseFailure {
@@ -139,6 +144,7 @@ internal sealed partial class HistoryStore : IDisposable {
             int version = writer.ReadUserVersion();
             if (version > StorageVersion) throw new StorageException(StorageFailure.Damaged, "The history store is from a newer release.");
             writer.Execute("PRAGMA journal_mode=WAL");
+            writer.Execute("PRAGMA journal_size_limit=4194304");
             // Losing the last visits to a power cut costs less than a sync on every page.
             writer.Execute("PRAGMA synchronous=NORMAL");
             writer.InTransaction(() => {

@@ -66,6 +66,7 @@ internal sealed class SessionStorage : IDisposable {
     /// icon in quick succession, and each would otherwise encode and commit
     /// the whole session on its own.
     private static readonly TimeSpan SaveBehindDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan TitleSaveBehindDelay = TimeSpan.FromSeconds(5);
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     private readonly SqliteConnection connection;
@@ -92,6 +93,7 @@ internal sealed class SessionStorage : IDisposable {
     /// The newest file revision handed out, and the newest one `Saved` named.
     private ulong fileRevision, savedRevision;
     private bool pendingIsNew, stopping, closed;
+    private long pendingDeadline;
     /// The newest dated copy this launch took, and how many Spaces and tabs
     /// the person removed since; written beside the copies when it changed.
     /// Guarded by the queue lock.
@@ -206,6 +208,7 @@ internal sealed class SessionStorage : IDisposable {
             try {
                 RequireVersion(connection.ReadUserVersion());
                 connection.Execute("PRAGMA journal_mode=WAL");
+                connection.Execute("PRAGMA journal_size_limit=4194304");
                 connection.Execute("PRAGMA synchronous=FULL");
                 connection.InTransaction(() => {
                     connection.Execute("CREATE TABLE IF NOT EXISTS checkpoint (part TEXT PRIMARY KEY, data BLOB NOT NULL)");
@@ -300,17 +303,26 @@ internal sealed class SessionStorage : IDisposable {
     #region Actions - Saving
 
     /// Hands the worker a published revision to save behind, at the next file
-    /// revision. A revision no newer than one already handed or saved durably
-    /// is ignored.
-    public void Enqueue(SessionState session, ulong revision) {
+    /// revision, coalescing for `delay` (or `SaveBehindDelay` when null).
+    /// A revision no newer than one already handed or saved durably is ignored.
+    public void Enqueue(SessionState session, ulong revision, TimeSpan? delay = null) {
         ArgumentNullException.ThrowIfNull(session);
         lock (queue) {
             if (stopping || revision <= handedRevision) return;
             handedRevision = revision;
             pending = Unwritten<(SessionState, ulong)>.Replacing(pending, (session, revision), ++fileRevision);
-            pendingIsNew = true;
+            SchedulePendingLocked(delay ?? SaveBehindDelay);
             Monitor.Pulse(queue);
         }
+    }
+
+    internal static TimeSpan TitleSaveDelay => TitleSaveBehindDelay;
+
+    private void SchedulePendingLocked(TimeSpan delay) {
+        long desired = System.Diagnostics.Stopwatch.GetTimestamp()
+            + delay.Ticks * System.Diagnostics.Stopwatch.Frequency / TimeSpan.TicksPerSecond;
+        pendingDeadline = pendingIsNew ? Math.Min(pendingDeadline, desired) : desired;
+        pendingIsNew = true;
     }
 
     /// Writes `session` at `revision`, with `journal` when it changed, before
@@ -349,7 +361,7 @@ internal sealed class SessionStorage : IDisposable {
         lock (queue) {
             if (stopping) return;
             pendingDevice = Unwritten<DeviceRecords>.Replacing(pendingDevice, records, ++fileRevision);
-            pendingIsNew = true;
+            SchedulePendingLocked(SaveBehindDelay);
             Monitor.Pulse(queue);
         }
     }
@@ -407,6 +419,7 @@ internal sealed class SessionStorage : IDisposable {
     public void Expedite() {
         lock (queue) {
             if (pending is null && pendingDevice is null) return;
+            pendingDeadline = System.Diagnostics.Stopwatch.GetTimestamp();
             pendingIsNew = true;
             expedited = true;
             Monitor.Pulse(queue);
@@ -425,16 +438,21 @@ internal sealed class SessionStorage : IDisposable {
                     recoveryRequested = false;
                 }
                 if (pendingIsNew) {
-                    var waited = System.Diagnostics.Stopwatch.StartNew();
-                    while (!stopping && !expedited && !recoveryRequested && SaveBehindDelay - waited.Elapsed is { Ticks: > 0 } remaining)
-                        Monitor.Wait(queue, remaining);
+                    while (!stopping && !expedited && !recoveryRequested) {
+                        long remainingTicks = pendingDeadline - System.Diagnostics.Stopwatch.GetTimestamp();
+                        if (remainingTicks <= 0) break;
+                        long remainingMs = Math.Max(1,
+                            (remainingTicks * 1000 + System.Diagnostics.Stopwatch.Frequency - 1) / System.Diagnostics.Stopwatch.Frequency);
+                        Monitor.Wait(queue, TimeSpan.FromMilliseconds(remainingMs));
+                    }
                     if (recoveryRequested) {
                         takeRecovery = true;
                         recoveryRequested = false;
                     }
-                    if (pendingIsNew && (stopping || expedited || waited.Elapsed >= SaveBehindDelay)) {
+                    if (pendingIsNew && (stopping || expedited || System.Diagnostics.Stopwatch.GetTimestamp() >= pendingDeadline)) {
                         pendingIsNew = false;
                         expedited = false;
+                        pendingDeadline = 0;
                         writePending = true;
                     }
                 }
@@ -459,7 +477,7 @@ internal sealed class SessionStorage : IDisposable {
             if (stopping) return;
             removedByPerson += removed;
             removedChanged = true;
-            pendingIsNew = true;
+            SchedulePendingLocked(SaveBehindDelay);
             Monitor.Pulse(queue);
         }
     }

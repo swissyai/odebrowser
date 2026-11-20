@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
-using System.Text.Json.Nodes;
 
 using OdeCore.Contracts;
 
@@ -38,12 +36,9 @@ internal sealed class NativeSessionCheckpoint {
     /// One Space's history.
     internal byte[] History(Guid spaceId) => Read(spaceId.ToString());
 
-    private byte[] Encode(string part) {
-        JsonNode value = part == CorePart
-            ? StoredSessionCodec.Encode(session with { Spaces = session.Spaces.Select(space => space with { History = [] }).ToArray() })
-            : StoredSessionCodec.EncodeHistory(session.Spaces.Single(space => space.Id == Guid.Parse(part)).History);
-        return Encoding.UTF8.GetBytes(value.ToJsonString());
-    }
+    private byte[] Encode(string part) => part == CorePart
+        ? StoredSessionCodec.EncodeCoreBytes(session)
+        : StoredSessionCodec.EncodeHistoryBytes(session.Spaces.Single(space => space.Id == Guid.Parse(part)).History);
 
     #endregion
 }

@@ -62,7 +62,7 @@ public sealed partial class NativeSessionAuthority {
         } catch (Rejected) {
             return null;
         }
-        return (Accept(next), next, events);
+        return (Accept(next, edit is TitleRecord { Visit: false } ? SessionStorage.TitleSaveDelay : null), next, events);
     }
 
     #endregion
