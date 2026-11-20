@@ -299,8 +299,8 @@ class BuiltProducts:
             "CFBundleVersion": "202611091200", "LSMinimumSystemVersion": "15.0"})
         write(self.ui / "UI", MACHO)
         write(self.ui / "Resources/Ode.icns", b"icon")
-        write_plist(self.ui / "Resources/de.lproj/InfoPlist.strings",
-                    {"NSMicrophoneUsageDescription": "Chromium braucht das Mikrofon."})
+        write_plist(self.ui / "Resources/ar.lproj/InfoPlist.strings",
+                    {"NSMicrophoneUsageDescription": "Chromium يحتاج إلى الميكروفون."})
         if product:
             write(self.ui / "Resources" / PRODUCT_MARKER, b"")
         write(self.ui.parent / "Sparkle.framework/Versions/B/Sparkle", MACHO)
@@ -411,8 +411,10 @@ class ChromiumPackageAssemblyTests(unittest.TestCase):
         self.assertEqual(read_plist(contents / "Resources/en.lproj/InfoPlist.strings"), {
             "NSCameraUsageDescription": f"{product_name} needs the camera.",
             "NSHumanReadableCopyright": "Copyright Chromium"})
-        self.assertEqual(read_plist(contents / "Resources/de.lproj/InfoPlist.strings"),
-                         {"NSMicrophoneUsageDescription": f"{product_name} braucht das Mikrofon."})
+        self.assertEqual(read_plist(contents / "Resources/ar.lproj/InfoPlist.strings"),
+                         {"NSMicrophoneUsageDescription": f"{product_name} يحتاج إلى الميكروفون."})
+        self.assertEqual(sorted(p.name for p in (contents / "Frameworks/UI.framework/Resources").iterdir()),
+                         ["Info.plist"])
 
     @unittest.skipUnless(sys.platform == "darwin", "Requires macOS Foundation plutil serialization")
     def test_packaged_info_is_foundation_stable_without_changing_dictionary_semantics(self) -> None:
@@ -668,6 +670,123 @@ class ChromiumPackageAssemblyTests(unittest.TestCase):
             "error: macOS refuses to launch an app that claims these entitlements without a provisioning profile "
             "granting them: keychain-access-groups"))
         self.assertEqual(built.commands, [])
+
+    def test_copy_host_strips_binaries_before_signing(self) -> None:
+        built = self.products(product=True)
+        built.package("--product", "--distribution", "--ui", str(built.ui), "--core", str(built.core))
+
+        expected_strips = [
+            ["xcrun", "strip", "-x", "<root>/Out/Ode.app/Contents/Frameworks/UI.framework/UI"],
+            ["xcrun", "strip", "-x", "<root>/Out/Ode.app/Contents/Helpers/ode-browser"],
+            ["xcrun", "strip", "-x",
+             "<root>/Out/Ode.app/Contents/PlugIns/OdeDockTilePlugin.docktileplugin/Contents/MacOS/OdeDockTilePlugin"],
+        ]
+        first_signature = next(index for index, command in enumerate(built.commands)
+                               if command[0] == "codesign" and "--sign" in command)
+        for command in expected_strips:
+            self.assertIn(command, built.commands)
+            self.assertLess(built.commands.index(command), first_signature)
+
+        baseline = BuiltProducts(self.root / "baseline", product=False)
+        baseline.package("--baseline")
+        self.assertFalse(any(command[:2] == ["xcrun", "strip"] for command in baseline.commands))
+
+    def test_failed_strip_stops_before_signing(self) -> None:
+        built = self.products(product=True)
+        original_run = built.run
+
+        def failing_strip(command, **kwargs):
+            if command[:2] == ["xcrun", "strip"]:
+                raise subprocess.CalledProcessError(1, command)
+            return original_run(command, **kwargs)
+
+        with mock.patch.object(built, "run", side_effect=failing_strip), \
+                self.assertRaises(subprocess.CalledProcessError):
+            built.package("--product", "--ui", str(built.ui), "--core", str(built.core))
+        self.assertFalse(any(command[0] == "codesign" for command in built.commands))
+
+    def test_versioned_ui_framework_prunes_headers_modules_and_duplicate_resources_without_dangling_symlinks(
+            self) -> None:
+        built = self.products(product=True)
+        shutil.rmtree(built.ui)
+        version = built.ui / "Versions/A"
+        write(version / "UI", MACHO)
+        write(version / "Headers/UI-Swift.h", b"// header")
+        write(version / "Modules/UI.swiftmodule/arm64-apple-macos.swiftmodule", b"mod")
+        write_plist(version / "Resources/Info.plist", {
+            "CFBundleExecutable": "UI", "CFBundleShortVersionString": "0.8.288",
+            "CFBundleVersion": "202611191200", "LSMinimumSystemVersion": "15.0"})
+        write(version / "Resources/PrivacyInfo.xcprivacy", b"<plist/>")
+        write(version / "Resources/Ode.icns", b"icon")
+        write(version / "Resources/Assets.car", b"assets")
+        write(version / "Resources" / PRODUCT_MARKER, b"")
+        (built.ui / "Versions/Current").symlink_to("A")
+        for entry in ("UI", "Headers", "Modules", "Resources"):
+            (built.ui / entry).symlink_to(f"Versions/Current/{entry}")
+
+        built.package("--product", "--distribution", "--ui", str(built.ui), "--core", str(built.core))
+
+        packaged_ui = built.output / "Contents/Frameworks/UI.framework"
+        self.assertFalse((packaged_ui / "Headers").exists() or (packaged_ui / "Headers").is_symlink())
+        self.assertFalse((packaged_ui / "Modules").exists() or (packaged_ui / "Modules").is_symlink())
+        self.assertFalse((packaged_ui / "Versions/A/Headers").exists())
+        self.assertFalse((packaged_ui / "Versions/A/Modules").exists())
+        self.assertEqual(sorted(p.name for p in (packaged_ui / "Versions/A/Resources").iterdir()),
+                         ["Info.plist", "PrivacyInfo.xcprivacy"])
+        for path in packaged_ui.rglob("*"):
+            if path.is_symlink():
+                self.assertTrue(path.exists(), f"Dangling symlink in packaged UI framework: {path}")
+
+        app_resources = built.output / "Contents/Resources"
+        self.assertTrue((app_resources / "Assets.car").is_file())
+        self.assertTrue((app_resources / "Ode.icns").is_file())
+        self.assertTrue((app_resources / "PrivacyInfo.xcprivacy").is_file())
+        self.assertFalse((app_resources / "Info.plist").exists())
+        # Input DerivedData framework remains untouched.
+        self.assertTrue((built.ui / "Versions/A/Headers/UI-Swift.h").is_file())
+        self.assertTrue((built.ui / "Versions/A/Modules/UI.swiftmodule/arm64-apple-macos.swiftmodule").is_file())
+        self.assertTrue((built.ui / "Versions/A/Resources/Assets.car").is_file())
+
+    def test_locales_are_consistently_pruned_in_package_and_framework_unless_baseline(self) -> None:
+        built = self.products(product=True)
+        app_res = built.browser / "Contents/Resources"
+        fw_res = built.browser / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Resources"
+        for lang in ("en", "en_GB", "ar", "de", "fr"):
+            write_plist(app_res / f"{lang}.lproj/InfoPlist.strings",
+                        {"NSCameraUsageDescription": f"Chromium ({lang})"})
+            write(fw_res / f"{lang}.lproj/locale.pak", b"pak")
+            for gender in ("FEMININE", "MASCULINE", "NEUTER"):
+                write(fw_res / f"{lang}_{gender}.lproj/locale.pak", b"pak")
+        write_plist(built.ui / "Resources/de.lproj/InfoPlist.strings",
+                    {"NSMicrophoneUsageDescription": "Chromium braucht das Mikrofon."})
+
+        built.package("--product", "--distribution", "--ui", str(built.ui), "--core", str(built.core))
+
+        packaged_app_lproj = sorted(p.name for p in (built.output / "Contents/Resources").glob("*.lproj"))
+        self.assertEqual(packaged_app_lproj, ["ar.lproj", "en.lproj", "en_GB.lproj"])
+        packaged_fw_lproj = sorted(
+            p.name for p in (built.output / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Resources")
+            .glob("*.lproj"))
+        self.assertEqual(packaged_fw_lproj, [
+            "ar.lproj", "ar_FEMININE.lproj", "ar_MASCULINE.lproj", "ar_NEUTER.lproj",
+            "en.lproj", "en_FEMININE.lproj", "en_GB.lproj", "en_GB_FEMININE.lproj",
+            "en_GB_MASCULINE.lproj", "en_GB_NEUTER.lproj", "en_MASCULINE.lproj", "en_NEUTER.lproj",
+        ])
+
+        baseline = BuiltProducts(self.root / "baseline-locales", product=False)
+        for lang in ("en", "en_GB", "ar", "de", "fr"):
+            write_plist(baseline.browser / f"Contents/Resources/{lang}.lproj/InfoPlist.strings",
+                        {"NSCameraUsageDescription": f"Chromium ({lang})"})
+            fw_base = baseline.browser / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Resources"
+            write(fw_base / f"{lang}.lproj/locale.pak", b"pak")
+        baseline.package("--baseline")
+        self.assertEqual(sorted(p.name for p in (baseline.output / "Contents/Resources").glob("*.lproj")),
+                         ["ar.lproj", "de.lproj", "en.lproj", "en_GB.lproj", "fr.lproj"])
+        self.assertEqual(
+            sorted(p.name for p in (
+                baseline.output / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Resources")
+                .glob("*.lproj")),
+            ["ar.lproj", "de.lproj", "en.lproj", "en_GB.lproj", "fr.lproj"])
 
 
 if __name__ == "__main__":

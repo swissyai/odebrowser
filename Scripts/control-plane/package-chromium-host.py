@@ -43,6 +43,9 @@ ENGINE_HELPER_NAME = "Chromium Helper"
 ENGINE_ALERTS_HELPER = "Chromium Helper (Alerts).app"
 # How the engine's localized InfoPlist.strings spell its product name.
 ENGINE_PRODUCT_NAMES = ("Chromium", "क्रोमियम")
+KEPT_LOCALES = frozenset({"en", "en_GB", "ar"})
+CHROMIUM_GENDER_SUFFIXES = ("_FEMININE", "_MASCULINE", "_NEUTER")
+KEPT_FRAMEWORK_RESOURCES = frozenset({"Info.plist", "PrivacyInfo.xcprivacy"})
 
 
 
@@ -240,11 +243,15 @@ def products_problem(args):
     return ui_framework_problem(ui, args.product)
 
 
+def ui_executable_name(ui):
+    with (ui / "Resources/Info.plist").open("rb") as stream:
+        return plistlib.load(stream).get("CFBundleExecutable", "")
+
+
 def ui_framework_problem(ui, product):
     """Why the native UI framework at `ui` cannot go into a `product` or review
     package, or None."""
-    with (ui / "Resources/Info.plist").open("rb") as stream:
-        ui_executable = plistlib.load(stream).get("CFBundleExecutable", "")
+    ui_executable = ui_executable_name(ui)
     if not ui_executable or not (ui / ui_executable).is_file():
         return "The native UI framework has no linked executable"
     # Only the product target compiles without review isolation and carries
@@ -438,11 +445,74 @@ def planned_package(args, repo):
 # MARK: - Assembling
 
 
+def remove_path(path):
+    """Remove a file, symlink, or directory tree."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def strip_host_binaries(package, copied_ui, ui_executable):
+    """Strip non-global symbols from copied host binaries without touching build outputs."""
+    candidates = [
+        copied_ui / ui_executable,
+        package.output / "Contents/Helpers/ode-browser",
+        package.output / "Contents/PlugIns/OdeDockTilePlugin.docktileplugin/Contents/MacOS/OdeDockTilePlugin",
+    ]
+    for binary in candidates:
+        if binary.is_file():
+            subprocess.run(["xcrun", "strip", "-x", str(binary)], check=True)
+
+
+def prune_ui_framework(copied_ui):
+    """Remove Swift modules, headers, and duplicate resources from the packaged UI framework."""
+    for name in ("Headers", "Modules"):
+        remove_path(copied_ui / name)
+    versions = copied_ui / "Versions"
+    if versions.is_dir():
+        for version_dir in versions.iterdir():
+            if version_dir.is_symlink() or not version_dir.is_dir():
+                continue
+            for name in ("Headers", "Modules"):
+                remove_path(version_dir / name)
+    for resource_dir in (copied_ui / "Resources", *copied_ui.glob("Versions/*/Resources")):
+        if resource_dir.is_symlink() or not resource_dir.is_dir() or resource_dir.parent.is_symlink():
+            continue
+        for entry in list(resource_dir.iterdir()):
+            if entry.name not in KEPT_FRAMEWORK_RESOURCES:
+                remove_path(entry)
+
+
+def is_kept_framework_locale(stem):
+    """Whether a Chromium Framework .lproj stem belongs to a kept locale or its gender variants."""
+    if stem in KEPT_LOCALES:
+        return True
+    return any(stem.endswith(suffix) and stem.removesuffix(suffix) in KEPT_LOCALES
+               for suffix in CHROMIUM_GENDER_SUFFIXES)
+
+
+def prune_locales(package):
+    """Keep matching locale bundles in app Resources and Chromium Framework.framework."""
+    if package.resources.is_dir():
+        for lproj in list(package.resources.glob("*.lproj")):
+            if lproj.stem not in KEPT_LOCALES:
+                remove_path(lproj)
+    chromium_framework = package.frameworks / "Chromium Framework.framework"
+    for resource_dir in chromium_framework.glob("Versions/*/Resources"):
+        if resource_dir.is_symlink() or not resource_dir.is_dir() or resource_dir.parent.is_symlink():
+            continue
+        for lproj in list(resource_dir.glob("*.lproj")):
+            if not is_kept_framework_locale(lproj.stem):
+                remove_path(lproj)
+
+
 def copy_host(package):
     """Copy the native UI framework, the core and what the UI build supplies
     beside them into the package; returns the app icon."""
     ui, frameworks, resources = package.ui, package.frameworks, package.resources
-    subprocess.run(["ditto", str(ui), str(frameworks / ui.name)], check=True)
+    copied_ui = frameworks / ui.name
+    subprocess.run(["ditto", str(ui), str(copied_ui)], check=True)
     shutil.copy2(package.args.core.resolve(), frameworks / "OdeCore.Native.dylib")
     resources.mkdir(exist_ok=True)
     # Ode's existing views resolve assets and catalogs through Bundle.main.
@@ -450,12 +520,15 @@ def copy_host(package):
     for resource in (ui / "Resources").iterdir():
         if resource.name != "Info.plist":
             subprocess.run(["ditto", str(resource), str(resources / resource.name)], check=True)
+    prune_ui_framework(copied_ui)
+    prune_locales(package)
     sparkle = ui.parent / "Sparkle.framework"
     if not sparkle.is_dir():
         raise Refusal("The native UI build must supply Sparkle.framework beside the host framework")
     subprocess.run(["ditto", str(sparkle), str(frameworks / "Sparkle.framework")], check=True)
     icon = copy_dock_tile(package)
     copy_agent_helper(package)
+    strip_host_binaries(package, copied_ui, ui_executable_name(ui))
     # Chromium's native menus also resolve its legacy app.icns resource.
     shutil.copy2(icon, resources / "app.icns")
     return icon

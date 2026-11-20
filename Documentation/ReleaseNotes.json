@@ -1639,6 +1639,10 @@
     "release-wholemodule-and-strip": {
       "category": "internal",
       "message": "Enable whole-module Swift optimization and non-global symbol stripping across Release builds while preserving dSYM debug symbols."
+    },
+    "chromium-package-size-cleanup": {
+      "category": "internal",
+      "message": "Strip packaged host binaries, remove unused framework Headers and Modules, prune duplicate UI framework resources, and trim Chromium and app locale bundles to en, en_GB, and ar."
     }
   }
 }
