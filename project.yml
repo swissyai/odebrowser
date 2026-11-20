@@ -35,7 +35,10 @@ settings:
     Release:
       APS_ENVIRONMENT: production
       ICLOUD_CONTAINER_ENVIRONMENT: Production
-      SWIFT_COMPILATION_MODE: singlefile
+      SWIFT_COMPILATION_MODE: wholemodule
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: non-global
       ODE_BUNDLE_IDENTIFIER_PREFIX: com.odebrowser.ode
 packages:
   Sparkle:
@@ -375,7 +378,6 @@ targets:
           ODE_MAC_BUNDLE_IDENTIFIER: com.odebrowser.ode.dev
         Release:
           ODE_MAC_BUNDLE_IDENTIFIER: com.odebrowser.ode
-          SWIFT_COMPILATION_MODE: wholemodule
   # ode-browser, the helper agents run over stdio to reach the Ode app it
   # ships inside (Contents/Helpers). Mac only.
   OdeBrowserHelper:

@@ -1635,6 +1635,10 @@
     "remove-unused-bundled-filter-lists": {
       "category": "internal",
       "message": "Remove unused bundled EasyList and EasyPrivacy text files and their stale notice metadata; content blocking continues to download filter lists at runtime."
+    },
+    "release-wholemodule-and-strip": {
+      "category": "internal",
+      "message": "Enable whole-module Swift optimization and non-global symbol stripping across Release builds while preserving dSYM debug symbols."
     }
   }
 }
