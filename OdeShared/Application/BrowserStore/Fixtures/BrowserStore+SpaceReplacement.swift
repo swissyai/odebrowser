@@ -73,7 +73,7 @@
             // The tabs it brings back wear the images they wore.
             var images: [UUID: Data] = [:]
             for tabID in space.tabs.map(\.id) + space.archivedTabs.map(\.tab.id) {
-                images[tabID] = core.state.favicons.image(of: tabID)
+                images[tabID] = core.state.favicons.displayIcon(of: tabID)?.data
             }
             removeSpaceForTesting(spaceID)
             core.state.favicons.offer(FaviconAssets.Offer(imported: [images]), in: family.workspaceID)

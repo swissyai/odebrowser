@@ -21,7 +21,7 @@ struct BrowserTabIconActions: View {
         Button("Clear Icon", systemImage: "xmark.circle") {
             performIfCurrent(clearIcon)
         }
-        .disabled(tab.iconMode.followsPage && favicons.icon(of: tab.id) == nil)
+        .disabled(tab.iconMode.followsPage && !favicons.hasIcon(of: tab.id))
 
         Button("Change Icon…", systemImage: "face.smiling") {
             performIfCurrent(changeIcon)

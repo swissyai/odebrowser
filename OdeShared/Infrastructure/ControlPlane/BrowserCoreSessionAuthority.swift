@@ -89,13 +89,15 @@ final class BrowserCoreSessionAuthority {
         let changes = try core.send(OpenWorkspace(kind: .persistent, seed: nil))
         let opened = Self.opened(by: changes)
         var images: [UUID: Data] = [:]
-        for space in opened.session.spaces {
-            for tab in space.tabs { images[tab.id] = favicons.favicon(tabID: tab.id) }
-        }
         for case .tabCopied(let copied) in changes where copied.workspaceID == opened.workspaceID {
             images[copied.copyTabID] = favicons.favicon(tabID: copied.sourceTabID)
         }
-        core.state.adoptImages(images, in: opened.workspaceID)
+        if !images.isEmpty {
+            core.state.adoptImages(images, in: opened.workspaceID)
+        }
+        if let workspace = core.state.workspaces[opened.workspaceID] {
+            core.state.favicons.keep(workspace, in: favicons)
+        }
         return BrowserCoreSessionAuthority(opened: opened, core: core)
     }
 

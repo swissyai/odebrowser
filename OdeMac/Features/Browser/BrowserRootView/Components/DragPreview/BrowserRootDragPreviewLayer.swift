@@ -40,7 +40,8 @@ struct BrowserRootDragPreviewLayer: View {
             let tab = space.shownTab(lift.tabID)
         else { return nil }
         return BrowserSplitCardLiftPreviewContent(
-            favicon: BrowserTabFaviconSubject(tab: tab, image: model.browser.core.state.favicons.icon(of: tab.id)),
+            favicon: BrowserTabFaviconSubject(
+                tab: tab, image: model.browser.core.state.favicons.displayIcon(of: tab.id)),
             title: tab.shownTitle,
             profileID: space.profileID,
             snapshot: lift.snapshot,

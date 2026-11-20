@@ -119,7 +119,7 @@ final class BrowserCoreSessionRecoveryTests: XCTestCase {
             XCTAssertEqual(workspace.sessionSeed, expected)
             XCTAssertTrue(
                 workspace.spaces.models.allSatisfy { space in
-                    space.tabs.models.contains { ode.state.favicons.image(of: $0.id) != nil }
+                    space.tabs.models.contains { ode.state.favicons.displayIcon(of: $0.id) != nil }
                 })
             XCTAssertEqual(carried.deviceID, journal.deviceID)
             XCTAssertEqual(carried.recordsJSON, journal.recordsJSON)

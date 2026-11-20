@@ -26,7 +26,7 @@ struct BrowserUtilityListRow: View {
                     ) {
                         TabFaviconView(
                             subject: BrowserTabFaviconSubject(
-                                tab: archived.tab, image: favicons?.icon(of: archived.tab.id)),
+                                tab: archived.tab, image: favicons?.displayIcon(of: archived.tab.id)),
                             profileID: assignment.profileID
                         )
                     } trailing: {

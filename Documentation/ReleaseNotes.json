@@ -1619,6 +1619,10 @@
     "deferred-launch-recovery-copy": {
       "category": "internal",
       "message": "Launch evaluates held recovery copies before the first window and writes the full recovery checkpoint backup off the main thread once the first window commits."
+    },
+    "lazy-launch-favicon-loading": {
+      "category": "internal",
+      "message": "Opening a stored session loads cached tab favicons when a tab is first displayed rather than reading every favicon from disk at launch, while backfill still checks disk presence before fetching."
     }
   }
 }

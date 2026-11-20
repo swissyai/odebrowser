@@ -64,7 +64,7 @@ struct MobileBrowserSidebarBottomChromeLayout<Content: View>: View {
         guard browser.spaceModel(matching: assignment.spaceAssignment)?.shownTab(assignment.tabID) != nil else {
             return nil
         }
-        return browser.core.state.favicons.image(of: assignment.tabID)
+        return browser.core.state.favicons.displayIcon(of: assignment.tabID)?.data
     }
 
     private func activateMediaSession(

@@ -38,7 +38,7 @@ struct PinnedTabSelectionButton: View {
                 .contentShape(.rect)
                 .modifier(
                     PinnedTabInteractionSurface(
-                        favicon: tab.iconMode.showsFavicon ? favicons.icon(of: tab.id) : nil,
+                        favicon: tab.iconMode.showsFavicon ? favicons.displayIcon(of: tab.id) : nil,
                         siteTheme: siteTheme,
                         isSelected: isSelected,
                         isHovering: isHovering || isMultiSelected,

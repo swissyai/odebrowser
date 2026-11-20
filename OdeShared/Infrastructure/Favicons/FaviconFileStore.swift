@@ -78,6 +78,15 @@ final class BrowserFaviconFileStore: BrowserFaviconStoring, @unchecked Sendable 
         }
     }
 
+    /// Checks on the write queue whether a cached icon file exists on disk
+    /// without reading its bytes.
+    func hasFavicon(tabID: UUID) -> Bool {
+        let path = faviconFileURL(tabID: tabID).path
+        return writeQueue.sync {
+            FileManager.default.fileExists(atPath: path)
+        }
+    }
+
     func reconcile(_ faviconData: Data?, tabID: UUID) {
         let url = faviconFileURL(tabID: tabID)
         writeQueue.async { [self] in

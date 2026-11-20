@@ -177,7 +177,7 @@ struct BrowserSidebarLoadedContent: View {
     ) -> Data? {
         guard context.browser.spaceModel(matching: assignment.spaceAssignment)?.shownTab(assignment.tabID) != nil
         else { return nil }
-        return context.browser.core.state.favicons.image(of: assignment.tabID)
+        return context.browser.core.state.favicons.displayIcon(of: assignment.tabID)?.data
     }
 
     /// The scroll wheel flips the widget deck, so the wheel handler owns no

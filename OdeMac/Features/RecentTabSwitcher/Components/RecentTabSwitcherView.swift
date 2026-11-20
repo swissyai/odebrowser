@@ -81,7 +81,8 @@ private struct RecentTabSwitcherPage: View {
     let width: CGFloat
 
     var body: some View {
-        let favicon = BrowserTabFaviconSubject(tab: tab, image: model.browser.core.state.favicons.icon(of: tab.id))
+        let favicon = BrowserTabFaviconSubject(
+            tab: tab, image: model.browser.core.state.favicons.displayIcon(of: tab.id))
         let profileID = model.browser.shownSpace?.profileID
         VStack(alignment: .leading, spacing: OdeSpacing.small) {
             thumbnail(favicon: favicon, profileID: profileID)

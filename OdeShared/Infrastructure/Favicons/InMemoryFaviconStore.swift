@@ -13,6 +13,10 @@ final class InMemoryBrowserFaviconStore: BrowserFaviconStoring, @unchecked Senda
         accessQueue.sync { favicons[tabID] }
     }
 
+    func hasFavicon(tabID: UUID) -> Bool {
+        accessQueue.sync { favicons[tabID] != nil }
+    }
+
     func reconcile(_ faviconData: Data?, tabID: UUID) {
         accessQueue.sync {
             guard let faviconData, !faviconData.isEmpty else { return }

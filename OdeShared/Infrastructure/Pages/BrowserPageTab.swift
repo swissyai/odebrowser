@@ -40,7 +40,7 @@ struct BrowserPageTab: Equatable {
     /// The tab of the read model, wearing the icon `images` keeps for it.
     @MainActor
     init(_ tab: TabStateModel, images: FaviconAssets) {
-        self.init(state: tab.value, faviconData: images.image(of: tab.id))
+        self.init(state: tab.value, faviconData: images.displayIcon(of: tab.id)?.data)
     }
 
     /// The stand-in a transient request's page takes: a current tab showing

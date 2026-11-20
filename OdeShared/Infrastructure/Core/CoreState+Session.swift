@@ -22,7 +22,7 @@ extension CoreState {
     /// holds it open at that address, wearing no image and showing a site's
     /// icon, and the kept images follow.
     func adoptFoundImage(_ data: Data, for tabID: UUID, at address: URL, in workspaceID: UUID) {
-        guard let workspace = workspaces[workspaceID], favicons.icon(of: tabID) == nil,
+        guard let workspace = workspaces[workspaceID], !favicons.hasIcon(of: tabID),
             let tab = workspace.spaces.models.lazy.compactMap({ $0.tabs.model(tabID) }).first,
             tab.address == address, tab.iconMode.showsFavicon
         else { return }

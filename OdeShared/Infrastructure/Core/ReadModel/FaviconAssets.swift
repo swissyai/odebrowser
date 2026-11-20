@@ -90,6 +90,11 @@ final class FaviconAssets {
     /// each with the fingerprint of the image it wore then, or none.
     @ObservationIgnored private var kept: [UUID: BrowserFaviconPayloadIdentity?] = [:]
 
+    /// Which open tabs have already been checked against `keeper?.store` (or
+    /// explicitly cleared after attachment), so missing favicons hit disk once
+    /// and cleared icons do not reload stale bytes from disk.
+    @ObservationIgnored private var attemptedStoreLoads: Set<UUID> = []
+
     // MARK: - Actions - Reading
 
     /// The image the tab wears, or nil when it wears none.
@@ -107,14 +112,57 @@ final class FaviconAssets {
         return slot.image
     }
 
+    /// The image the tab wears, loading it once from the kept disk store on
+    /// first display if not already in memory. Reading it observes only the
+    /// tab's own slot.
+    func displayIcon(of tabID: UUID) -> Image? {
+        if let existing = slots[tabID]?.image {
+            return existing
+        }
+        if !attemptedStoreLoads.contains(tabID), let keeper {
+            attemptedStoreLoads.insert(tabID)
+            if let data = keeper.store.favicon(tabID: tabID) {
+                let loaded = Image(data)
+                if let slot = slots[tabID] {
+                    slot.image = loaded
+                } else {
+                    slots[tabID] = Slot(data: data)
+                }
+                if kept.index(forKey: tabID) != nil {
+                    kept.updateValue(loaded.identity, forKey: tabID)
+                }
+                return slots[tabID]?.image
+            }
+        }
+        guard let slot = slots[tabID] else {
+            _ = additions
+            return nil
+        }
+        return slot.image
+    }
+
+    /// Whether the tab already has a favicon in memory or stored on disk,
+    /// without reading its bytes.
+    func hasIcon(of tabID: UUID) -> Bool {
+        if slots[tabID]?.image != nil {
+            return true
+        }
+        guard !attemptedStoreLoads.contains(tabID), let store = keeper?.store else {
+            return false
+        }
+        return store.hasFavicon(tabID: tabID)
+    }
+
     // MARK: - Actions - Keeping
 
     /// Keeps the images of `workspace`'s open tabs in `store` from now on,
     /// following each batch that changes its session. The images of every
     /// tab it does not hold open go from the store at once.
     func keep(_ workspace: WorkspaceModel, in store: any BrowserFaviconStoring) {
+        if let keeper, keeper.workspaceID == workspace.id, keeper.store === store { return }
         keeper = (workspace.id, store)
         kept = [:]
+        attemptedStoreLoads.removeAll()
         keepImages(of: workspace, pruning: true)
     }
 
@@ -159,9 +207,15 @@ final class FaviconAssets {
     func place(_ tabIDs: some Sequence<UUID>, in workspaceID: UUID) {
         let offer = offers[workspaceID]
         for tabID in tabIDs {
-            detached.remove(tabID)
+            let wasDetached = detached.remove(tabID) != nil
             guard slots[tabID]?.data == nil else { continue }
-            setImage(offer?.placed[tabID], of: tabID)
+            if let offered = offer?.placed[tabID] {
+                setImage(offered, of: tabID)
+            } else if wasDetached {
+                _ = displayIcon(of: tabID)
+            } else {
+                setImage(nil, of: tabID)
+            }
         }
     }
 
@@ -181,7 +235,9 @@ final class FaviconAssets {
 
     /// A copy shows the image its source wears, or the one offered for it.
     func copy(_ sourceTabID: UUID, to copyTabID: UUID, in workspaceID: UUID) {
-        setImage(slots[sourceTabID]?.data ?? offers[workspaceID]?.placed[sourceTabID], of: copyTabID)
+        setImage(
+            displayIcon(of: sourceTabID)?.data ?? offers[workspaceID]?.placed[sourceTabID],
+            of: copyTabID)
     }
 
     /// Each tab an import placed wears the image its issuer offered for the
@@ -203,6 +259,7 @@ final class FaviconAssets {
     /// to adopt wears none.
     func assign(adopts: Bool, to tabID: UUID, in workspaceID: UUID, from pageID: UUID?) {
         guard adopts else {
+            attemptedStoreLoads.insert(tabID)
             setImage(nil, of: tabID)
             return
         }
@@ -211,10 +268,15 @@ final class FaviconAssets {
     }
 
     /// The batch ended: a removed tab that `holds` says no workspace holds
-    /// any longer loses its image.
+    /// any longer loses its image; one still held in another workspace keeps
+    /// any stored image in memory before the kept store prunes it.
     func finishBatch(holding holds: (UUID) -> Bool) {
-        for tabID in detached where !holds(tabID) {
-            slots.removeValue(forKey: tabID)?.image = nil
+        for tabID in detached {
+            if holds(tabID) {
+                if slots[tabID]?.image == nil { _ = displayIcon(of: tabID) }
+            } else {
+                slots.removeValue(forKey: tabID)?.image = nil
+            }
         }
         detached.removeAll()
     }

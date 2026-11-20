@@ -47,8 +47,48 @@ final class BrowserTabIconBackfillTests: XCTestCase {
             asked.filter { $0.host() == "pinned.example" }.count, 1, "A tab that wears its icon is not asked again")
 
         let next = try await harness.relaunch()
-        XCTAssertEqual(next.core.state.favicons.image(of: pinned.id), icon)
-        XCTAssertEqual(next.core.state.favicons.image(of: secret.id), icon)
+        XCTAssertNil(next.core.state.favicons.image(of: pinned.id))
+        XCTAssertEqual(next.core.state.favicons.displayIcon(of: pinned.id)?.data, icon)
+        XCTAssertEqual(next.core.state.favicons.displayIcon(of: secret.id)?.data, icon)
+    }
+
+    func testBackfillDoesNotRefetchTabsWhoseFaviconFileAlreadyExistsOnDisk() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let faviconsDir = directory.appendingPathComponent("Favicons", isDirectory: true)
+        let pinned = TabState.Seed(title: "Cached", url: URL(string: "https://cached.example/"), placement: .pinned)
+        let missing = TabState.Seed(title: "Missing", url: URL(string: "https://missing.example/"), placement: .saved)
+        var seed = SessionState.Seed(spaces: [SpaceState.Seed(name: "Work", tabs: [pinned, missing])])
+        seed.defaultSpaceID = seed.spaces[0].id
+        let cachedIcon = SiteIconFixture.png(side: 32)
+
+        do {
+            let setup = try OdeCore(configuration: AppConfiguration(storageDirectory: directory.path))
+            try BrowserInstalledRelease.adopt(seed, journalData: nil, into: setup)
+        }
+
+        let fileStore = BrowserFaviconFileStore(rootDirectory: faviconsDir)
+        fileStore.reconcile(cachedIcon, tabID: pinned.id)
+        await fileStore.flushPendingWrites()
+
+        let core = try OdeCore(configuration: AppConfiguration(storageDirectory: directory.path))
+        let authority = try BrowserCoreSessionAuthority.openStored(in: core, favicons: fileStore)
+        XCTAssertNil(core.state.favicons.image(of: pinned.id), "Cached favicon stays lazy before first display")
+
+        let lookups = Lookups()
+        let backfill = BrowserTabIconBackfill(
+            state: core.state, workspaceID: authority.workspaceID, concurrentLookups: 1,
+            find: { page, _ in
+                await lookups.record(page)
+                return SiteIconFixture.png(side: 16)
+            })
+
+        backfill.start(after: .zero)
+        try await waitUntil { fileStore.favicon(tabID: missing.id) != nil }
+
+        let asked = await lookups.pages
+        XCTAssertEqual(asked.map { $0.host() }, ["missing.example"])
+        XCTAssertFalse(asked.contains { $0.host() == "cached.example" })
     }
 
     /// The pages looked up, in order.

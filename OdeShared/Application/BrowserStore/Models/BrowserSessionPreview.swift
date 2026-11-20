@@ -22,7 +22,7 @@ struct BrowserSessionPreview {
         var kept: [UUID: Data] = [:]
         for space in preview.session.spaces {
             for tab in space.tabs where !imported.contains(tab.id) {
-                kept[tab.id] = images.image(of: copies[tab.id] ?? tab.id)
+                kept[tab.id] = images.displayIcon(of: copies[tab.id] ?? tab.id)?.data
             }
         }
         for tab in preview.imported where offered.indices.contains(tab.source) {

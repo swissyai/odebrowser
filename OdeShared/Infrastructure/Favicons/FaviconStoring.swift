@@ -13,10 +13,17 @@ import Foundation
 /// exist", so there is no reference count to keep honest.
 protocol BrowserFaviconStoring: AnyObject, Sendable {
     func favicon(tabID: UUID) -> Data?
+    func hasFavicon(tabID: UUID) -> Bool
     /// Updates one live tab's last known favicon. Missing or invalid bytes leave
     /// the cached file alone; pruning is the only operation that removes it.
     func reconcile(_ faviconData: Data?, tabID: UUID)
     /// Drops favicons for tabs the live session no longer has.
     func pruneFavicons(keeping tabIDs: Set<UUID>)
     func flushPendingWrites() async
+}
+
+extension BrowserFaviconStoring {
+    func hasFavicon(tabID: UUID) -> Bool {
+        favicon(tabID: tabID) != nil
+    }
 }

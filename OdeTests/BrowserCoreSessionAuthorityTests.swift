@@ -198,7 +198,7 @@ final class BrowserCoreSessionAuthorityTests: XCTestCase {
         XCTAssertEqual(store.selectedSpaceID, added.id)
         XCTAssertNotEqual(added.profileID, imported.profileID)
         XCTAssertNotEqual(added.tabs.models.first?.id, imported.tabs.first?.id)
-        XCTAssertEqual(store.core.state.favicons.image(of: tabID), Data([1, 2]))
+        XCTAssertEqual(store.core.state.favicons.displayIcon(of: tabID)?.data, Data([1, 2]))
         XCTAssertEqual(harness.favicons.favicon(tabID: tabID), Data([1, 2]))
         XCTAssertEqual(other.sessionSeed.spaces, store.sessionSeed.spaces)
         XCTAssertEqual(try harness.stored().session, store.sessionSeed)
@@ -341,7 +341,8 @@ final class BrowserCoreSessionAuthorityTests: XCTestCase {
         let store = harness.store
         store.selectPresentedSpace(original.spaces[1].id)
         XCTAssertTrue(store.setTabCustomTitle("Core command", for: tabID, in: spaceID))
-        XCTAssertEqual(store.core.state.favicons.image(of: tabID), icon)
+        XCTAssertNil(store.core.state.favicons.image(of: tabID))
+        XCTAssertEqual(store.core.state.favicons.displayIcon(of: tabID)?.data, icon)
         XCTAssertEqual(store.spaceModel(spaceID)?.history.entries.map(\.id), original.spaces[0].history.map(\.id))
         await store.flushPendingSyncPersistence()
         XCTAssertEqual(try harness.stored().session.space(id: spaceID)?.tab(id: tabID)?.customTitle, "Core command")
@@ -437,7 +438,8 @@ final class BrowserCoreSessionAuthorityTests: XCTestCase {
         XCTAssertNil(harness.core.engines.takeIcon(of: page.id), "The image moved to the tab")
         page.release(keepingState: false)
         let relaunched = try await harness.relaunch()
-        XCTAssertEqual(relaunched.store.core.state.favicons.image(of: tab.id), icon)
+        XCTAssertNil(relaunched.store.core.state.favicons.image(of: tab.id))
+        XCTAssertEqual(relaunched.store.core.state.favicons.displayIcon(of: tab.id)?.data, icon)
         store.deleteTab(tab.id, in: spaceID)
         XCTAssertNil(harness.favicons.favicon(tabID: tab.id))
     }
@@ -463,7 +465,76 @@ final class BrowserCoreSessionAuthorityTests: XCTestCase {
         }
     }
 
+    func testOpeningStoredSessionLoadsFaviconsLazilyWhenFirstDisplayed() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var seed = SessionState.Seed.preview
+        seed.defaultSpaceID = seed.spaces[0].id
+        let firstTab = seed.spaces[0].tabs[0].id
+        let secondTab = seed.spaces[1].tabs[0].id
+        let firstIcon = SiteIconFixture.png(side: 16)
+        let secondIcon = SiteIconFixture.png(side: 32)
+        do {
+            let setup = try OdeCore(configuration: AppConfiguration(storageDirectory: directory.path))
+            try BrowserInstalledRelease.adopt(seed, journalData: nil, into: setup)
+        }
+        let spy = CountingFaviconStore(initial: [firstTab: firstIcon, secondTab: secondIcon])
+        let core = try OdeCore(configuration: AppConfiguration(storageDirectory: directory.path))
+        _ = try BrowserCoreSessionAuthority.openStored(in: core, favicons: spy)
+
+        XCTAssertTrue(spy.readIDs.isEmpty, "Opening a stored session must not eagerly read tab favicons from disk")
+        XCTAssertNil(core.state.favicons.image(of: firstTab))
+        XCTAssertNil(core.state.favicons.image(of: secondTab))
+        XCTAssertTrue(core.state.favicons.hasIcon(of: firstTab))
+
+        XCTAssertEqual(core.state.favicons.displayIcon(of: firstTab)?.data, firstIcon)
+        XCTAssertEqual(spy.readIDs, [firstTab])
+        XCTAssertEqual(core.state.favicons.displayIcon(of: firstTab)?.data, firstIcon)
+        XCTAssertEqual(spy.readIDs, [firstTab], "Repeated display hits memory rather than disk")
+
+        XCTAssertEqual(core.state.favicons.displayIcon(of: secondTab)?.data, secondIcon)
+        XCTAssertEqual(spy.readIDs, [firstTab, secondTab])
+
+        core.state.favicons.assign(adopts: false, to: firstTab, in: core.state.workspaces.keys.first!, from: nil)
+        XCTAssertNil(core.state.favicons.displayIcon(of: firstTab))
+        XCTAssertFalse(core.state.favicons.hasIcon(of: firstTab))
+        XCTAssertEqual(spy.readIDs, [firstTab, secondTab], "Clearing an icon must not reload stale bytes from disk")
+    }
+
     // MARK: - Fixtures
+
+    private final class CountingFaviconStore: BrowserFaviconStoring, @unchecked Sendable {
+        private let inner = InMemoryBrowserFaviconStore()
+        private let lock = NSLock()
+        private var reads: [UUID] = []
+
+        var readIDs: [UUID] { lock.withLock { reads } }
+
+        init(initial: [UUID: Data]) {
+            for (tabID, data) in initial { inner.reconcile(data, tabID: tabID) }
+        }
+
+        func favicon(tabID: UUID) -> Data? {
+            lock.withLock { reads.append(tabID) }
+            return inner.favicon(tabID: tabID)
+        }
+
+        func hasFavicon(tabID: UUID) -> Bool {
+            inner.hasFavicon(tabID: tabID)
+        }
+
+        func reconcile(_ faviconData: Data?, tabID: UUID) {
+            inner.reconcile(faviconData, tabID: tabID)
+        }
+
+        func pruneFavicons(keeping tabIDs: Set<UUID>) {
+            inner.pruneFavicons(keeping: tabIDs)
+        }
+
+        func flushPendingWrites() async {
+            await inner.flushPendingWrites()
+        }
+    }
 
     /// The tab the core would show first in `space`, as a window's tabs.
     private func fallbackTabs(_ space: SpaceState.Seed) -> [UUID: UUID] {

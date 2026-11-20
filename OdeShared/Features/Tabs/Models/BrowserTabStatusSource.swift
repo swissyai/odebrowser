@@ -49,7 +49,7 @@ struct BrowserTabStatusSource {
 
     /// The icon the tab wears, whose colors stand in for a page that declares
     /// none.
-    var favicon: FaviconAssets.Image? { context.favicons.icon(of: tabID) }
+    var favicon: FaviconAssets.Image? { context.favicons.displayIcon(of: tabID) }
 
     // MARK: - Actions - Page
 

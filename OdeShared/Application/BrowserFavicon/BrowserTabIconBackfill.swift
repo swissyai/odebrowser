@@ -153,7 +153,7 @@ final class BrowserTabIconBackfill {
                 guard let order = Self.placementOrder.firstIndex(of: tab.placement), tab.iconMode.showsFavicon,
                     tab.nativeContent == nil, tab.isWebPage, let address = tab.address,
                     ["http", "https"].contains(address.scheme?.lowercased()), !address.isLocalDevelopmentAddress,
-                    state.favicons.icon(of: tab.id) == nil
+                    !state.favicons.hasIcon(of: tab.id)
                 else { continue }
                 if let last = asked[tab.id], last.address == address, now - last.at < Self.askAgainDelay {
                     continue

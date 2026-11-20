@@ -63,7 +63,7 @@ struct TabStateFaviconView: View {
 
     var body: some View {
         TabFaviconView(
-            subject: BrowserTabFaviconSubject(tab: tab, image: favicons.icon(of: tab.id)), profileID: profileID,
+            subject: BrowserTabFaviconSubject(tab: tab, image: favicons.displayIcon(of: tab.id)), profileID: profileID,
             size: size)
     }
 }
