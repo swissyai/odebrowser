@@ -31,8 +31,9 @@ redirect resources of [uBlock Origin](https://github.com/gorhill/uBlock), which
 are licensed under the GNU General Public License v3.0. They are converted from
 the uBlock Origin release `Scripts/control-plane/ublock-resources` pins and
 published as a GitHub release with uBlock Origin's license; they are not
-compiled into or shipped with Ode. Filter lists are downloaded the same way,
-from their maintainers, under their own licenses.
+compiled into or shipped with Ode. Filter lists, including EasyList and
+EasyPrivacy, are downloaded the same way, from their maintainers, under their
+own licenses.
 
 Ode's emoji picker catalog is generated from the official
 [Unicode Emoji 17.0 test data](https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt).
@@ -48,15 +49,6 @@ The Space identity editor's catalog of SF Symbol names,
 names are included; the symbol artwork comes from the operating system. The
 license is preserved in
 [`OdeShared/Resources/SFSymbolCatalog-LICENSE.txt`](OdeShared/Resources/SFSymbolCatalog-LICENSE.txt).
-
-The apps bundle the [EasyList](https://easylist.to/easylist/easylist.txt) and
-[EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt) filter lists
-unmodified, and download newer versions of the same lists from easylist.to.
-The lists are data: the app converts them to WebKit content rules on the
-device. EasyList offers them under GPL-3.0-or-later or CC BY-SA 3.0 or later;
-Ode uses them under CC BY-SA 3.0. Attribution: The EasyList authors,
-<https://easylist.to/>. The licence statement is preserved in
-[`ThirdParty/EasyList-LICENSE.txt`](ThirdParty/EasyList-LICENSE.txt).
 
 The apps bundle the [Bricolage Grotesque](https://github.com/ateliertriay/bricolage)
 variable font (`bricolage-latin.woff2` and `bricolage-latin-ext.woff2`), version

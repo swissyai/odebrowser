@@ -32,14 +32,6 @@
       "license": "Unicode License v3",
       "notice": "ThirdParty/Unicode-LICENSE.txt",
       "source": "https://github.com/unicode-org/cldr-json/tree/48.2.0/cldr-json/cldr-annotations-full"
-    },
-    {
-      "identity": "easylist",
-      "name": "EasyList and EasyPrivacy filter lists",
-      "version": "EasyList 202611011404, EasyPrivacy 202611011416",
-      "license": "CC-BY-SA-3.0, chosen from the GPL-3.0-or-later OR CC-BY-SA-3.0 offer",
-      "notice": "ThirdParty/EasyList-LICENSE.txt",
-      "source": "https://easylist.to/"
     }
   ],
   "bundledComponents": [
