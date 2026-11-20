@@ -1675,6 +1675,10 @@
     "memory-pressure-cache-eviction": {
       "category": "improved",
       "message": "Wire recent-tab snapshots, unmirrored page snapshots, favicon, site-icon, palette, widget artwork, and emoji catalog caches to memory-pressure and panel-dismissal eviction, lazily reload disk-backed non-presented favicons, and cache resolved Command Bar commands across keystrokes."
+    },
+    "debug-guard-runtime-test-counters": {
+      "category": "internal",
+      "message": "Restrict media-session and visited-link test counters to DEBUG builds so Release builds skip test bookkeeping."
     }
   }
 }

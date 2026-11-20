@@ -39,19 +39,21 @@ enum BrowserVisitedLinkStyler {
         name: "com.odebrowser.ode.visited-links"
     )
 
-    private(set) static var fullReplacementCountForTesting = 0
-    private(set) static var incrementalAppendCountForTesting = 0
-    private(set) static var normalizedAddressCountForTesting = 0
-    private(set) static var jsPayloadStringCountForTesting = 0
-    private(set) static var jsPayloadByteCountForTesting = 0
+    #if DEBUG
+        private(set) static var fullReplacementCountForTesting = 0
+        private(set) static var incrementalAppendCountForTesting = 0
+        private(set) static var normalizedAddressCountForTesting = 0
+        private(set) static var jsPayloadStringCountForTesting = 0
+        private(set) static var jsPayloadByteCountForTesting = 0
 
-    static func resetMetricsForTesting() {
-        fullReplacementCountForTesting = 0
-        incrementalAppendCountForTesting = 0
-        normalizedAddressCountForTesting = 0
-        jsPayloadStringCountForTesting = 0
-        jsPayloadByteCountForTesting = 0
-    }
+        static func resetMetricsForTesting() {
+            fullReplacementCountForTesting = 0
+            incrementalAppendCountForTesting = 0
+            normalizedAddressCountForTesting = 0
+            jsPayloadStringCountForTesting = 0
+            jsPayloadByteCountForTesting = 0
+        }
+    #endif
 
     nonisolated static func supports(_ pageURL: URL) -> Bool {
         guard let scheme = pageURL.scheme?.lowercased(), pageURL.host() != nil else {
@@ -76,7 +78,9 @@ enum BrowserVisitedLinkStyler {
     }
 
     static func normalizedVisitedURLStringsTracking(for addresses: [String]) -> [String] {
-        normalizedAddressCountForTesting += addresses.count
+        #if DEBUG
+            normalizedAddressCountForTesting += addresses.count
+        #endif
         return normalizedVisitedURLStrings(for: addresses)
     }
 
@@ -99,7 +103,9 @@ enum BrowserVisitedLinkStyler {
             guard let store = BrowserNativeVisitedLinkStore(webView: webView) else {
                 return
             }
-            fullReplacementCountForTesting += 1
+            #if DEBUG
+                fullReplacementCountForTesting += 1
+            #endif
             store.replace(with: snapshot.urls)
             let pageURLVariants = await matchingPageURLVariants(
                 visitedURLStrings: snapshot.strings,
@@ -120,7 +126,9 @@ enum BrowserVisitedLinkStyler {
             guard let store = BrowserNativeVisitedLinkStore(webView: webView) else {
                 return
             }
-            incrementalAppendCountForTesting += 1
+            #if DEBUG
+                incrementalAppendCountForTesting += 1
+            #endif
             let newURLs = newURLStrings.compactMap(URL.init(string:))
             if !newURLs.isEmpty {
                 store.add(newURLs)
@@ -152,8 +160,10 @@ enum BrowserVisitedLinkStyler {
             visitedURLStrings: [String],
             in webView: WKWebView
         ) async -> [URL] {
-            jsPayloadStringCountForTesting += visitedURLStrings.count
-            jsPayloadByteCountForTesting += visitedURLStrings.reduce(0) { $0 + $1.utf8.count }
+            #if DEBUG
+                jsPayloadStringCountForTesting += visitedURLStrings.count
+                jsPayloadByteCountForTesting += visitedURLStrings.reduce(0) { $0 + $1.utf8.count }
+            #endif
             guard
                 let result = try? await webView.callAsyncJavaScript(
                     pageURLVariantScript,

@@ -219,8 +219,10 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
     @ObservationIgnored private var tabStatusSlots: [BrowserTabRuntimeAssignment: TabStatusSlot] = [:]
     @ObservationIgnored private var lastArbitration:
         (keys: [ArbitrationKey], orderedIDs: [BrowserMediaSessionID], nowPlayingID: BrowserMediaSessionID?)?
-    @ObservationIgnored private(set) var reportCoreCallCountForTesting = 0
-    @ObservationIgnored private(set) var arbitrationCoreCallCountForTesting = 0
+    #if DEBUG
+        @ObservationIgnored private(set) var reportCoreCallCountForTesting = 0
+        @ObservationIgnored private(set) var arbitrationCoreCallCountForTesting = 0
+    #endif
 
     /// Applies one page report. Which reports count, what they do to the
     /// session, the ordinal it is shown by, the remembered-identity window and
@@ -307,7 +309,9 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
     private func decision(
         for event: BrowserMediaSessionPageEvent, id: BrowserMediaSessionID
     ) -> MediaSessionEventDecision? {
-        reportCoreCallCountForTesting += 1
+        #if DEBUG
+            reportCoreCallCountForTesting += 1
+        #endif
         let question = MediaSessionReport(
             event: MediaSessionEvent(
                 sequence: event.sequence, isInvalidated: event.isInvalidated, hasActiveSession: event.hasActiveSession,
@@ -565,7 +569,9 @@ final class BrowserMediaSessionStore: BrowserSidebarWidgetEventSource {
         } else if let lastArbitration, lastArbitration.keys == keys {
             next = lastArbitration.orderedIDs.compactMap { snapshotsByID[$0] }
         } else {
-            arbitrationCoreCallCountForTesting += 1
+            #if DEBUG
+                arbitrationCoreCallCountForTesting += 1
+            #endif
             if let arbitration = MediaSessionOrder.arbitration(of: current) {
                 next = arbitration.order
                 lastArbitration = (

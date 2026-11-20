@@ -19,7 +19,9 @@ final class BrowserSystemNowPlayingCoordinator {
     private let driver: any BrowserSystemNowPlayingDriving
     private var selectedSession: BrowserMediaSessionSnapshot?
     private var task: Task<Void, Never>?
-    private(set) var arbitrationCoreCallCountForTesting = 0
+    #if DEBUG
+        private(set) var arbitrationCoreCallCountForTesting = 0
+    #endif
 
     init(
         store: BrowserMediaSessionStore,
@@ -64,7 +66,9 @@ final class BrowserSystemNowPlayingCoordinator {
         if cached.matched {
             next = cached.session
         } else {
-            arbitrationCoreCallCountForTesting += 1
+            #if DEBUG
+                arbitrationCoreCallCountForTesting += 1
+            #endif
             if let arbitration = MediaSessionOrder.arbitration(of: sessions) {
                 next = arbitration.nowPlaying
             } else {
@@ -110,7 +114,9 @@ final class BrowserMediaPlayerNowPlayingDriver: NSObject,
     private var isPlaying = false
     private var cachedArtworkData: Data?
     private var cachedArtwork: MPMediaItemArtwork?
-    private(set) var artworkDecodeCountForTesting = 0
+    #if DEBUG
+        private(set) var artworkDecodeCountForTesting = 0
+    #endif
 
     init(
         infoCenter: MPNowPlayingInfoCenter = .default(),
@@ -171,7 +177,9 @@ final class BrowserMediaPlayerNowPlayingDriver: NSObject,
             if let cachedArtwork, cachedArtworkData == artworkData {
                 info[MPMediaItemPropertyArtwork] = cachedArtwork
             } else {
-                artworkDecodeCountForTesting += 1
+                #if DEBUG
+                    artworkDecodeCountForTesting += 1
+                #endif
                 if let artwork = artworkBuilder(artworkData) {
                     cachedArtworkData = artworkData
                     cachedArtwork = artwork
