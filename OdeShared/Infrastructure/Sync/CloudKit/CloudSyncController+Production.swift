@@ -16,7 +16,8 @@ extension BrowserCloudSyncController {
                 configuration: nil,
                 preferences: InMemoryBrowserCloudSyncPreferences(),
                 remoteService: nil,
-                transportFactory: nil
+                transportFactory: nil,
+                hasEntitlement: false
             )
             return
         }
@@ -34,13 +35,18 @@ extension BrowserCloudSyncController {
                 core: core
             )
         }
+        let hasEntitlement =
+            configuration.map {
+                CloudKitBrowserCloudSyncRemoteService.currentProcessContainsContainer($0.containerIdentifier)
+            } ?? false
         self.init(
             core: core,
             configuration: configuration,
             preferences: preferences,
             legacyState: .production(defaults: defaults),
             remoteService: remoteService,
-            transportFactory: transportFactory
+            transportFactory: transportFactory,
+            hasEntitlement: hasEntitlement
         )
         observeAccountChanges(named: .CKAccountChanged)
     }

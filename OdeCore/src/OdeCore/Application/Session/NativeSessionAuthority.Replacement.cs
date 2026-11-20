@@ -29,7 +29,7 @@ public sealed partial class NativeSessionAuthority {
             sync = value; value.Session = this;
         }
         value.AnnounceStaged();
-        if (attached is { DisposableSeedMarker: null }) value.Queue(attached, attached, SyncStaging.Launch);
+        if (attached is { DisposableSeedMarker: null }) value.QueueLaunch(attached);
     }
 
     /// Ends a reservation, accepting its state when `commit`, and answers the
@@ -74,17 +74,29 @@ public sealed partial class NativeSessionAuthority {
             staged?.Dispose();
             throw;
         }
+        if (staged is null && reserved.Session.DisposableSeedMarker is null) {
+            NoteSkippedSave(previous, reserved.Session, staging.Reason);
+        }
         staged?.Owner.AnnounceStaged();
     }
 
     /// The sealed journal `next`, made from `previous`, stages with its save,
-    /// or null when no sync is attached or `next` is a disposable seed, which
-    /// never syncs.
+    /// or null when no sync is attached, staging is disabled or `next` is a
+    /// disposable seed, which never syncs.
     internal NativeSyncTransaction? StageWithSave(SessionState previous, SessionState next,
         OdeCore.Contracts.SyncDeletionReason reason) {
         NativeSyncAuthority? target;
         lock (Gate) target = sync;
         return target is null || next.DisposableSeedMarker is not null ? null : target.StageWithSave(previous, next, reason);
+    }
+
+    /// Records a saved edit whose journal staging was skipped while staging
+    /// was disabled.
+    internal void NoteSkippedSave(SessionState previous, SessionState next,
+        OdeCore.Contracts.SyncDeletionReason reason) {
+        NativeSyncAuthority? target;
+        lock (Gate) target = sync;
+        target?.NoteSkippedSave(previous, next, reason);
     }
 
     /// Queues the stage of an accepted state, when a sync is attached, the

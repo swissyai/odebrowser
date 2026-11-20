@@ -1607,6 +1607,10 @@
     "soft-key-inner-light": {
       "category": "fixed",
       "message": "Pressed soft keys keep their inner light catch when pressed alone in dark mode."
+    },
+    "skip-disabled-sync-staging": {
+      "category": "improved",
+      "message": "Ode skips rebuilding the iCloud sync journal when sync is off or unavailable on this build, catching up once sync is enabled."
     }
   }
 }

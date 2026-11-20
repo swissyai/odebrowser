@@ -20,6 +20,10 @@ public sealed class NativeSyncAuthority {
     private readonly SyncStager stager;
     private NativeSyncJournal journal;
     private NativeSyncTransaction? pending;
+    private bool stagingEnabled = true;
+    private bool deferredLaunch;
+    private bool deferredEdits;
+    private Dictionary<string, SyncDeletionReason>? deferredRemovals;
     internal NativeSessionAuthority? Session { get; set; }
     /// The journal this authority accepted last.
     internal NativeSyncJournal Snapshot { get { lock (NativeSessionAuthority.Gate) return journal; } }
@@ -49,7 +53,9 @@ public sealed class NativeSyncAuthority {
     /// A merge, replacement or overwrite stages the session itself, so the
     /// stages still queued have nothing left to add. Answers the request it
     /// replaced.
-    internal SyncStager.Request? Supersede() => stager.Supersede();
+    internal SyncStager.Request? Supersede() {
+        lock (NativeSessionAuthority.Gate) return SupersedeWithDeferredLocked();
+    }
 
     /// Starts a transaction the cloud transport asked for once the one in
     /// progress completes. The caller holds no lock but, for a merge, the one
@@ -126,19 +132,98 @@ public sealed class NativeSyncAuthority {
 
     #region Actions - Staging
 
+    /// Enables or disables sync journal staging. While disabled, edits do not
+    /// rebuild or write the journal, and any explicit deletions or retention
+    /// removals are recorded so the journal catches up completely once
+    /// staging turns back on.
+    internal void SetStagingEnabled(bool enabled) {
+        bool requestTurn = false;
+        lock (NativeSessionAuthority.Gate) {
+            if (stagingEnabled == enabled) return;
+            stagingEnabled = enabled;
+            if (!enabled) {
+                if (stager.SupersedeLocked() is { } replaced) {
+                    deferredEdits = true;
+                    RecordRemovalsLocked(replaced.Removals);
+                }
+                return;
+            }
+            if (!deferredLaunch && !deferredEdits) return;
+            if (Session is not { IsReleased: false } session) return;
+            var current = session.AcceptedSession;
+            var onlyLaunch = !deferredEdits;
+            var removals = TakeDeferredRemovalsLocked();
+            deferredLaunch = false;
+            deferredEdits = false;
+            if (current.DisposableSeedMarker is not null) return;
+            var reason = onlyLaunch ? SyncDeletionReason.Retention : SyncDeletionReason.Superseded;
+            requestTurn = stager.QueueCatchUpLocked(current, reason, SyncRemovals.From(removals));
+        }
+        if (requestTurn) RequestTurn();
+    }
+
+    /// Queues the initial launch stage for `attached`, or defers it when
+    /// staging is currently disabled.
+    internal void QueueLaunch(SessionState attached) {
+        bool requestTurn = false;
+        lock (NativeSessionAuthority.Gate) {
+            if (!stagingEnabled) {
+                deferredLaunch = true;
+                return;
+            }
+            requestTurn = stager.QueueLocked(attached, attached, SyncStaging.Launch);
+        }
+        if (requestTurn) RequestTurn();
+    }
+
     /// Queues `next`, a revision the session accepted in place of `previous`,
-    /// to stage as `staging` says on the worker.
-    internal void Queue(SessionState previous, SessionState next, SyncStaging staging) =>
-        stager.Queue(previous, next, staging);
+    /// to stage as `staging` says on the worker, or records deferred changes
+    /// when staging is disabled.
+    internal void Queue(SessionState previous, SessionState next, SyncStaging staging) {
+        bool requestTurn = false;
+        lock (NativeSessionAuthority.Gate) {
+            if (!stagingEnabled) {
+                deferredEdits = true;
+                if (staging.Reason != SyncDeletionReason.Superseded) {
+                    RecordRemovedRecordsLocked(previous, next, staging.Reason);
+                }
+                return;
+            }
+            requestTurn = stager.QueueLocked(previous, next, staging);
+        }
+        if (requestTurn) RequestTurn();
+    }
+
+    /// Records an edit saved without staging because staging was disabled, or
+    /// queues an immediate stage if staging became enabled before the save
+    /// finished.
+    internal void NoteSkippedSave(SessionState previous, SessionState next, SyncDeletionReason reason) {
+        bool requestTurn = false;
+        lock (NativeSessionAuthority.Gate) {
+            if (!stagingEnabled) {
+                deferredEdits = true;
+                if (reason != SyncDeletionReason.Superseded) {
+                    RecordRemovedRecordsLocked(previous, next, reason);
+                }
+                return;
+            }
+            requestTurn = stager.QueueLocked(previous, next, new SyncStaging(reason, SyncUrgency.Immediate));
+        }
+        if (requestTurn) RequestTurn();
+    }
 
     /// Stages `session`, a revision about to be saved in place of `previous`,
     /// for `reason`, replacing whatever is queued; a record a queued edit
-    /// removed keeps that edit's reason. Answers the sealed transaction the
-    /// revision's reservation saves and publishes; disposing it uncommitted
-    /// queues the replaced stage again. Throws `Rejected` naming why it cannot
-    /// stage.
-    internal NativeSyncTransaction StageWithSave(SessionState previous, SessionState session, SyncDeletionReason reason) {
-        var replaced = stager.Supersede();
+    /// removed keeps that edit's reason. Returns null when staging is disabled.
+    /// Answers the sealed transaction the revision's reservation saves and
+    /// publishes; disposing it uncommitted queues the replaced stage again.
+    /// Throws `Rejected` naming why it cannot stage.
+    internal NativeSyncTransaction? StageWithSave(SessionState previous, SessionState session, SyncDeletionReason reason) {
+        SyncStager.Request? replaced;
+        lock (NativeSessionAuthority.Gate) {
+            if (!stagingEnabled) return null;
+            replaced = SupersedeWithDeferredLocked();
+        }
         var value = Begin(sequence: null);
         value.Superseded = replaced;
         try {
@@ -150,6 +235,47 @@ public sealed class NativeSyncAuthority {
             value.Dispose();
             throw new Rejected(new SyncStagingRefused(Failure(error)));
         }
+    }
+
+    private SyncStager.Request? SupersedeWithDeferredLocked() {
+        var replaced = stager.SupersedeLocked();
+        if (deferredRemovals is { Count: > 0 } && Session is { IsReleased: false } owner) {
+            var precomputed = SyncRemovals.From(TakeDeferredRemovalsLocked());
+            var now = DateTimeOffset.UtcNow;
+            replaced = replaced is null
+                ? new(owner.AcceptedSession, SyncDeletionReason.Superseded, precomputed, now, 0, 0, TimeSpan.Zero, now)
+                : replaced with { Removals = precomputed.Joining(replaced.Removals) };
+        }
+        deferredLaunch = false;
+        deferredEdits = false;
+        return replaced;
+    }
+
+    private void RecordRemovalsLocked(SyncRemovals removals) {
+        if (removals.Precomputed is { } precomputed) {
+            deferredRemovals ??= new(StringComparer.Ordinal);
+            foreach (var (name, reason) in precomputed) {
+                if (reason != SyncDeletionReason.Superseded) deferredRemovals[name] = reason;
+            }
+        }
+        foreach (var edit in removals.Edits) {
+            if (edit.Reason != SyncDeletionReason.Superseded) {
+                RecordRemovedRecordsLocked(edit.Previous, edit.Next, edit.Reason);
+            }
+        }
+    }
+
+    private void RecordRemovedRecordsLocked(SessionState previous, SessionState next, SyncDeletionReason reason) {
+        foreach (var name in SyncRemovals.Removed(previous, next)) {
+            deferredRemovals ??= new(StringComparer.Ordinal);
+            deferredRemovals[name] = reason;
+        }
+    }
+
+    private Dictionary<string, SyncDeletionReason>? TakeDeferredRemovalsLocked() {
+        var taken = deferredRemovals;
+        deferredRemovals = null;
+        return taken;
     }
 
     /// Stages one queued request on the worker. Answers false when a newer

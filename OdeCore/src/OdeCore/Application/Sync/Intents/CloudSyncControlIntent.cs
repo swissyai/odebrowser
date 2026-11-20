@@ -21,7 +21,11 @@ public abstract record CloudSyncControlIntent : Intent {
     #region Actions - Routing
 
     /// Runs outside the app's turns.
-    internal sealed override IReadOnlyList<Change> Route(OdeApp app) => app.CloudSync.Handle(this);
+    internal sealed override IReadOnlyList<Change> Route(OdeApp app) {
+        var changes = app.CloudSync.Handle(this);
+        app.SyncStagingAvailability();
+        return changes;
+    }
 
     #endregion
 }

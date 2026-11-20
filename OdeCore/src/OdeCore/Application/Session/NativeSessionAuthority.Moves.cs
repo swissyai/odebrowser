@@ -118,6 +118,10 @@ public sealed partial class NativeSessionAuthority {
         }
         foreach (var (side, previous) in new[] { (leaving, left), (arriving, arrived) })
             side.Workspace.Published(previous, side.Reserved.Session, side.Reserved.FollowUp, side.Reserved.Events);
+        if (staged is null && keeper is { Workspace: var keptOwner, Previous: var keptPrevious, Reserved: var keptReserved }
+            && keptReserved.Session.DisposableSeedMarker is null) {
+            keptOwner.NoteSkippedSave(keptPrevious, keptReserved.Session, SyncStaging.Transfer.Reason);
+        }
         staged?.Owner.AnnounceStaged();
     }
 

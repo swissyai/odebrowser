@@ -7,7 +7,7 @@ import Foundation
 enum CoreCodec {
     /// SHA-256 of the canonical contract schema. The core refuses any other.
     static let fingerprint: [UInt8] = [
-        0x42, 0xb9, 0x6d, 0xd0, 0xa3, 0xcf, 0x56, 0xa4, 0xdd, 0xd4, 0x15, 0xb5, 0x80, 0xa4, 0x04, 0xa9, 0xbc, 0xb6, 0xea, 0x94, 0xc9, 0xed, 0xa2, 0xbc, 0x13, 0xd5, 0x90, 0x2e, 0x69, 0x97, 0xfe, 0xde
+        0x31, 0xb1, 0x8d, 0xa6, 0xd7, 0x33, 0x6d, 0x0d, 0x92, 0xa6, 0x0b, 0xf8, 0xac, 0x53, 0x70, 0x65, 0x0d, 0xe5, 0x13, 0xba, 0x5f, 0x18, 0xb9, 0xb0, 0x59, 0xa2, 0x69, 0xde, 0x9c, 0x31, 0x95, 0x26
     ]
     /// SHA-256 of the engine contract alone, which an engine binding registers with.
     static let engineFingerprint: [UInt8] = [
@@ -5868,12 +5868,14 @@ extension ConfigureCloudSync {
     init(from reader: inout WireReader) throws(WireError) {
         let isEnabled = try reader.readBool()
         let canReachCloud = try reader.readBool()
-        self.init(isEnabled: isEnabled, canReachCloud: canReachCloud)
+        let hasEntitlement = try reader.readBool()
+        self.init(isEnabled: isEnabled, canReachCloud: canReachCloud, hasEntitlement: hasEntitlement)
     }
 
     func encode(into writer: inout WireWriter) {
         writer.writeBool(isEnabled)
         writer.writeBool(canReachCloud)
+        writer.writeBool(hasEntitlement)
     }
 
     func encodeIntent(into writer: inout WireWriter) {

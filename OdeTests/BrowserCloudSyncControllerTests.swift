@@ -350,6 +350,41 @@ final class BrowserCloudSyncControllerTests: XCTestCase {
         XCTAssertEqual(controller.lastFetchedRecordCount, 4)
     }
 
+    func testDisablingSyncSkipsJournalStagingUntilReenabled() async throws {
+        let device = try await syncedDevice()
+        let space = try XCTUnwrap(device.store.shownSpace)
+        let preferences = TestBrowserCloudSyncPreferences(storedIsEnabled: true)
+        let remote = TestBrowserCloudSyncRemoteService(accountState: .available)
+        let factory = TestBrowserCloudSyncTransportFactory()
+        let controller = BrowserCloudSyncController(
+            core: device.core,
+            configuration: testConfiguration,
+            preferences: preferences,
+            remoteService: remote,
+            transportFactory: factory
+        )
+        await controller.start()
+
+        controller.isEnabled = false
+        let journalWhileOff = try device.storedPart("journal")
+
+        let newTabID = try XCTUnwrap(
+            device.store.openNewTab(url: URL(string: "https://example.com/skipped")!, in: space.id))
+        XCTAssertTrue(device.store.renameSessionTab("Edited While Off", tabID: newTabID, in: space.id))
+        await device.store.flushPendingSyncPersistence()
+
+        XCTAssertEqual(try device.storedPart("journal"), journalWhileOff)
+
+        controller.isEnabled = true
+        await device.core.settleSync()
+        await device.store.flushPendingSyncPersistence()
+
+        let updated = try device.storedJournal()
+        let stagedTab = try XCTUnwrap(updated.record(.tab, newTabID))
+        XCTAssertEqual(stagedTab.value?["customTitle"] as? String, "Edited While Off")
+        XCTAssertTrue(updated.isPending(.tab, newTabID))
+    }
+
     private var testConfiguration: BrowserCloudSyncConfiguration {
         BrowserCloudSyncConfiguration(containerIdentifier: "iCloud.com.odebrowser.ode")
     }

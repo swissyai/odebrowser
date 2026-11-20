@@ -25,6 +25,9 @@ public sealed partial class OdeApp {
         }
     }
 
+    /// <summary>Updates stored sync staging availability from the current cloud sync control state.</summary>
+    internal void SyncStagingAvailability() => storedSync?.SetStagingEnabled(cloudSync.CanStage);
+
     /// Whether the session this core keeps in its file is still the disposable
     /// seed a first launch made.
     private bool StoredSessionIsDisposableSeed() => storedSession is { IsReleased: false, IsDisposableSeed: true };

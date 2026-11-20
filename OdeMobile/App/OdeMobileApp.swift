@@ -84,6 +84,15 @@ private final class BrowserMobileApplication {
         // window's store reads them.
         let legacyDevice = BrowserLegacyDeviceDefaults.read(for: launchEnvironment)
         BrowserLinkPreferenceStore.adopt(legacyDevice.linkPreferences, into: core)
+        // Configure cloud sync availability before opening the stored session so
+        // launch skips journal staging when sync is off or unavailable.
+        let cloudSync =
+            usesIsolatedLaunch
+            ? BrowserCloudSyncController.isolated(core: core)
+            : BrowserCloudSyncController(core: core)
+        core.syncJournalChangeHandler = { [weak cloudSync] in
+            Task { await cloudSync?.localChangesDidStage() }
+        }
         let browser = try BrowserStore.production(core: core, launchEnvironment: launchEnvironment)
         // The search catalog carries the engines the Spaces chose before the
         // device kept one, so it restores once the stored session is open.
@@ -93,13 +102,6 @@ private final class BrowserMobileApplication {
         BrowserAppPreferenceStore.shared.bind(
             to: browser, legacy: LegacyAppPreferences.read(for: launchEnvironment))
         let transientBrowsing = BrowserTransientBrowsingCoordinator()
-        let cloudSync =
-            usesIsolatedLaunch
-            ? BrowserCloudSyncController.isolated(core: core)
-            : BrowserCloudSyncController(core: core)
-        core.syncJournalChangeHandler = { [weak cloudSync] in
-            Task { await cloudSync?.localChangesDidStage() }
-        }
         let spaceAccess = BrowserSpaceAccessController()
         browser.attachSpaceAccess(spaceAccess)
         // The core keeps every Space's site permission choices and decides

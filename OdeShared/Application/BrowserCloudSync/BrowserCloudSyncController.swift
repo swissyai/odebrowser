@@ -116,6 +116,7 @@ final class BrowserCloudSyncController {
         legacyState: BrowserLegacyCloudSyncState? = nil,
         remoteService: (any BrowserCloudSyncRemoteService)?,
         transportFactory: (any BrowserCloudSyncTransportFactory)?,
+        hasEntitlement: Bool = true,
         retryDelay: Duration = .seconds(30),
         accountCheckDeadline: Duration = .seconds(10)
     ) {
@@ -129,7 +130,8 @@ final class BrowserCloudSyncController {
         containerIdentifier = configuration?.containerIdentifier
         let configure = ConfigureCloudSync(
             isEnabled: preferences.loadIsEnabled() ?? true,
-            canReachCloud: configuration != nil && remoteService != nil && transportFactory != nil)
+            canReachCloud: configuration != nil && remoteService != nil && transportFactory != nil,
+            hasEntitlement: hasEntitlement)
         var answered: CloudSyncStatus?
         for case .cloudSyncAdvanced(let advanced) in (try? core.send(configure)) ?? [] { answered = advanced.status }
         guard let answered else { preconditionFailure("The core answered no iCloud sync status.") }

@@ -35,6 +35,17 @@ internal sealed class CloudSyncControl {
 
     internal bool IsEnabled { get; set; } = true;
     internal bool CanReachCloud { get; set; }
+    internal bool HasEntitlement { get; set; } = true;
+    internal bool HasConfigured { get; set; }
+    /// Whether this device may stage accepted edits into the sync journal.
+    /// Defaults to true before `ConfigureCloudSync` runs so standalone sessions
+    /// keep staging; once configured, staging runs only while sync is enabled,
+    /// reachable and entitled.
+    internal bool CanStage {
+        get {
+            lock (gate) return !HasConfigured || (IsEnabled && CanReachCloud && HasEntitlement && Problem != CloudSyncProblem.EntitlementMissing);
+        }
+    }
     internal CloudAccountState Account { get; set; } = CloudAccountState.Checking;
     internal CloudSyncPhase Phase { get; set; } = CloudSyncPhase.Checking;
     internal CloudSyncProblem? Problem { get; set; }

@@ -82,36 +82,47 @@ internal sealed class SyncStager {
     /// without a newer request. An edit still waiting with a shorter delay
     /// keeps it, so a frequent, patient edit never holds back an urgent one,
     /// and a patient edit waits no longer than its urgency's maximum.
-    public void Queue(SessionState previous, SessionState next, SyncStaging edit) {
-        lock (NativeSessionAuthority.Gate) {
-            if (stopped) return;
-            requested++;
-            var removals = Pending.Adding(new(previous, next, edit.Reason));
-            var now = DateTimeOffset.UtcNow;
-            var waiting = queued ?? staging;
-            var delay = waiting is { } earlier && earlier.Delay < edit.Urgency.Delay ? earlier.Delay : edit.Urgency.Delay;
-            var since = waiting?.Since ?? now;
-            var due = now + delay;
-            if (edit.Urgency.MaximumWait is { } maximum && since + maximum < due) due = since + maximum;
-            queued = new(next, edit.Reason, removals, due, turns, requested, delay, since);
-            worker ??= Start();
-            Monitor.PulseAll(NativeSessionAuthority.Gate);
-        }
-        owner.RequestTurn();
+    /// The caller holds `NativeSessionAuthority.Gate`; returns true when the
+    /// host needs a turn wakeup.
+    public bool QueueLocked(SessionState previous, SessionState next, SyncStaging edit) {
+        if (stopped) return false;
+        var removals = Pending.Adding(new(previous, next, edit.Reason));
+        return EnqueueLocked(next, edit.Reason, removals, edit.Urgency);
+    }
+
+    /// Queues a full catch-up stage of `current` using precomputed removals.
+    /// The caller holds `NativeSessionAuthority.Gate`; returns true when the
+    /// host needs a turn wakeup.
+    public bool QueueCatchUpLocked(SessionState current, SyncDeletionReason reason, SyncRemovals removals) {
+        if (stopped) return false;
+        return EnqueueLocked(current, reason, Pending.Joining(removals), SyncUrgency.Immediate);
+    }
+
+    private bool EnqueueLocked(SessionState next, SyncDeletionReason reason, SyncRemovals removals, SyncUrgency urgency) {
+        requested++;
+        var now = DateTimeOffset.UtcNow;
+        var waiting = queued ?? staging;
+        var delay = waiting is { } earlier && earlier.Delay < urgency.Delay ? earlier.Delay : urgency.Delay;
+        var since = waiting?.Since ?? now;
+        var due = now + delay;
+        if (urgency.MaximumWait is { } maximum && since + maximum < due) due = since + maximum;
+        queued = new(next, reason, removals, due, turns, requested, delay, since);
+        worker ??= Start();
+        Monitor.PulseAll(NativeSessionAuthority.Gate);
+        return true;
     }
 
     /// A stage that runs outside the worker now covers every queued edit.
     /// Answers the request it replaced, whose edits it takes over and which
-    /// `Requeue` restores if that stage never commits.
-    public Request? Supersede() {
-        lock (NativeSessionAuthority.Gate) {
-            var replaced = queued ?? staging;
-            queued = null;
-            requested++;
-            settled = requested;
-            Monitor.PulseAll(NativeSessionAuthority.Gate);
-            return replaced;
-        }
+    /// `Requeue` restores if that stage never commits. The caller holds
+    /// `NativeSessionAuthority.Gate`.
+    public Request? SupersedeLocked() {
+        var replaced = queued ?? staging;
+        queued = null;
+        requested++;
+        settled = requested;
+        Monitor.PulseAll(NativeSessionAuthority.Gate);
+        return replaced;
     }
 
     /// Queues again a request whose superseding stage did not commit, unless a

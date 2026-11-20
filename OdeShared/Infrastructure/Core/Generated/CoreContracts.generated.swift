@@ -1955,6 +1955,7 @@ struct ColorPalette: Equatable, Sendable {
 struct ConfigureCloudSync: Intent, CloudSyncControlIntent, Equatable, Sendable {
     let isEnabled: Bool
     let canReachCloud: Bool
+    let hasEntitlement: Bool
 }
 
 struct ContentBlockingApplies: Query, Equatable, Sendable {

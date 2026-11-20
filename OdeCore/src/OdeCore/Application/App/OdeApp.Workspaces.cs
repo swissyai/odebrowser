@@ -34,6 +34,7 @@ public sealed partial class OdeApp {
         if (session.IsReleased) throw new Rejected(new StoredSessionClosed());
         var workspaceId = ids.Next();
         device.AttachPersistent(session, storedSelection, workspaceId);
+        storedSync!.SetStagingEnabled(cloudSync.CanStage);
         session.AttachSync(storedSync!);
         foreach (var (source, copy) in repairedCopies) Announce(new TabCopied(workspaceId, source, copy));
         // A device that never chose a level blocks at Balanced until its
