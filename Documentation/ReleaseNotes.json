@@ -1679,6 +1679,10 @@
     "debug-guard-runtime-test-counters": {
       "category": "internal",
       "message": "Restrict media-session and visited-link test counters to DEBUG builds so Release builds skip test bookkeeping."
+    },
+    "defer-adjacent-space-hosting": {
+      "category": "improved",
+      "message": "Host only the selected Space during initial window layout and prepare adjacent Space pages after the first frame presents."
     }
   }
 }

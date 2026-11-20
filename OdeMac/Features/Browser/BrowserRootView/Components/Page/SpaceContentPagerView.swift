@@ -26,6 +26,8 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
     private var makeRoot: ((SpaceModel, Bool) -> SpacePageRoot<Content>)?
     private var lastSize = CGSize.zero
     private var preparedDestination: UUID?
+    private var hasPreparedInitialNeighbors = false
+    private var deferredNeighborTask: Task<Void, Never>?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -73,16 +75,46 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
         snapshot = current
         prepareHosts(
             at: current.position, destination: current.destinationID, refresh: current.phase == .idle,
-            preparesNeighbors: current.phase == .idle)
+            preparesNeighbors: current.phase == .idle && !shouldDeferNeighbors)
         if transition == nil { positionHosts(at: current.position) }
         updateAccessibility()
+        scheduleDeferredNeighborPreparationIfNeeded()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            deferredNeighborTask?.cancel()
+            deferredNeighborTask = nil
+        } else {
+            scheduleDeferredNeighborPreparationIfNeeded()
+        }
     }
 
     func disconnect() {
+        deferredNeighborTask?.cancel()
+        deferredNeighborTask = nil
         presentation?.removeObserver(owner: self)
         presentation = nil
         transition = nil
         for host in hosts.values { host.layer?.removeAllAnimations() }
+    }
+
+    private var shouldDeferNeighbors: Bool {
+        !hasPreparedInitialNeighbors && (window?.isVisible != true || bounds.width <= 0)
+    }
+
+    private func scheduleDeferredNeighborPreparationIfNeeded() {
+        guard !hasPreparedInitialNeighbors, deferredNeighborTask == nil, window != nil else { return }
+        deferredNeighborTask = Task { @MainActor [weak self] in
+            guard let self, !Task.isCancelled, self.window != nil else { return }
+            self.deferredNeighborTask = nil
+            self.hasPreparedInitialNeighbors = true
+            guard self.transition == nil, let snapshot = self.snapshot, snapshot.phase == .idle else { return }
+            self.prepareHosts(at: snapshot.position, destination: snapshot.destinationID, refresh: false)
+            self.positionHosts(at: snapshot.position)
+            self.updateAccessibility()
+        }
     }
 
     override func layout() {
@@ -104,7 +136,7 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
         if let snapshot {
             prepareHosts(
                 at: snapshot.position, destination: snapshot.destinationID, refresh: false,
-                preparesNeighbors: snapshot.phase == .idle)
+                preparesNeighbors: snapshot.phase == .idle && !shouldDeferNeighbors)
             positionHosts(at: snapshot.position)
         }
         if let transition { resumeSlide(moving, along: transition, beganAt: began) }
@@ -174,7 +206,7 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
             stopAnimations()
             prepareHosts(
                 at: value.position, destination: value.destinationID, refresh: settles,
-                preparesNeighbors: value.phase == .idle)
+                preparesNeighbors: value.phase == .idle && !shouldDeferNeighbors)
             positionHosts(at: value.position)
         }
         updateAccessibility()
@@ -244,6 +276,7 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
         at position: CGFloat, destination: UUID?, refresh: Bool, preparesNeighbors: Bool = true
     ) {
         guard !spaces.isEmpty, let makeRoot else { return }
+        if preparesNeighbors { hasPreparedInitialNeighbors = true }
         let center = min(spaces.count - 1, max(0, Int(position.rounded())))
         let target = destination.flatMap { id in spaces.firstIndex { $0.id == id } } ?? center
         var visible = Set([Int(position.rounded(.down)), Int(position.rounded(.up)), target])

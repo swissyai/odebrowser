@@ -500,6 +500,60 @@ final class SpaceScrollGestureTests: XCTestCase {
         XCTAssertFalse(viewport.endInteractiveMotion(velocity: -500, cancelled: false, token: revealing))
     }
 
+    func testInitialUpdateOnUnshownWindowDefersNeighborHostsUntilAfterPresentation() async throws {
+        let spaces = nativeSpaces(count: 3)
+        let window = NSWindow(
+            contentRect: CGRect(x: -10000, y: -10000, width: 320, height: 500),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let viewport = SpacePagerViewport<Text>(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
+        let contentPager = SpaceContentPagerView<Text>(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
+        container.addSubview(viewport)
+        container.addSubview(contentPager)
+        window.contentView = container
+        let presentation = SpacePagerPresentation()
+        defer {
+            viewport.teardown()
+            contentPager.disconnect()
+            window.contentView = nil
+            window.close()
+        }
+
+        var builtSidebarSpaces: [UUID] = []
+        var builtContentSpaces: [UUID] = []
+        viewport.update(
+            SpacePagerArrangement(
+                spaces: spaces, selectedSpaceID: spaces[0].id, isInteractionLocked: false,
+                reduceMotion: false, layoutDirection: .leftToRight, presentation: presentation),
+            selectSpace: { $0 },
+            makeRoot: { space, isSelected in
+                builtSidebarSpaces.append(space.id)
+                return self.nativeRoot(space, isSelected)
+            })
+        contentPager.update(
+            spaces: spaces, selectedSpaceID: spaces[0].id, lockedSpaceIDs: [], shownPins: [:],
+            layoutDirection: .leftToRight, presentation: presentation,
+            makeRoot: { space, isSelected in
+                builtContentSpaces.append(space.id)
+                return self.nativeRoot(space, isSelected)
+            })
+        container.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(Set(builtSidebarSpaces), Set([spaces[0].id]))
+        XCTAssertEqual(Set(builtContentSpaces), Set([spaces[0].id]))
+        XCTAssertEqual(viewport.subviews.compactMap { $0 as? SpacePageHost<Text> }.count, 1)
+        XCTAssertEqual(contentPager.subviews.compactMap { $0 as? SpacePageHost<Text> }.count, 1)
+
+        window.orderFront(nil)
+        try await Task.sleep(for: .milliseconds(30))
+
+        XCTAssertEqual(Set(builtSidebarSpaces), Set([spaces[0].id, spaces[1].id]))
+        XCTAssertEqual(Set(builtContentSpaces), Set([spaces[0].id, spaces[1].id]))
+        XCTAssertEqual(viewport.subviews.compactMap { $0 as? SpacePageHost<Text> }.count, 2)
+        XCTAssertEqual(contentPager.subviews.compactMap { $0 as? SpacePageHost<Text> }.count, 2)
+    }
+
     // Geometry/lifecycle cases deliver enough display frames for the given
     // drag to arrive. The burst case separately tests coalescing and speed.
     private func track(_ viewport: SpacePagerViewport<Text>, deltaX: CGFloat, token: UInt) -> Bool {

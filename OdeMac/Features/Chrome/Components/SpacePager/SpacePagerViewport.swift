@@ -75,6 +75,8 @@ final class SpacePagerViewport<Content: View>: NSView {
     private var presentation: SpacePagerPresentation?
     private var contentTopInsets: [UUID: CGFloat] = [:]
     private var pendingContentTopInsets: [UUID: CGFloat] = [:]
+    private var hasPreparedInitialNeighbors = false
+    private var deferredNeighborTask: Task<Void, Never>?
     /// Where each page ends its extension strip and its pinned tabs.
     private var bands: SpaceSidebarBands?
     /// A still copy of the band of strip and pinned tabs the two pages a
@@ -129,10 +131,31 @@ final class SpacePagerViewport<Content: View>: NSView {
         applyContentTopInsets(animated: !change.invalidatesMotion && !change.selectionChanged)
         // A changed Space or access policy reaches every retained root, so no
         // root built under an earlier policy lingers offscreen.
-        prepareHosts(around: presentationSpaceID ?? selectedSpaceID, refreshingAll: change.invalidatesMotion)
+        prepareHosts(
+            around: presentationSpaceID ?? selectedSpaceID,
+            refreshingAll: change.invalidatesMotion,
+            preparesNeighbors: !shouldDeferNeighbors)
         positionHosts()
         updateAccessibility()
         publishPresentation()
+        scheduleDeferredNeighborPreparationIfNeeded()
+    }
+
+    private var shouldDeferNeighbors: Bool {
+        !hasPreparedInitialNeighbors && (window?.isVisible != true || bounds.width <= 0)
+    }
+
+    private func scheduleDeferredNeighborPreparationIfNeeded() {
+        guard !hasPreparedInitialNeighbors, deferredNeighborTask == nil, window != nil else { return }
+        deferredNeighborTask = Task { @MainActor [weak self] in
+            guard let self, !Task.isCancelled, self.window != nil else { return }
+            self.deferredNeighborTask = nil
+            self.hasPreparedInitialNeighbors = true
+            guard self.motion == nil, let id = self.presentationSpaceID ?? self.selectedSpaceID else { return }
+            self.prepareHosts(around: id, refreshContent: false)
+            self.positionHosts()
+            self.updateAccessibility()
+        }
     }
 
     /// Takes the arrangement's state, and answers whether it ends any motion
@@ -235,15 +258,20 @@ final class SpacePagerViewport<Content: View>: NSView {
         super.viewDidMoveToWindow()
         gesture.attach(to: window)
         if window == nil {
+            deferredNeighborTask?.cancel()
+            deferredNeighborTask = nil
             presentationSpaceID = expectedSelection ?? selectedSpaceID
             cancelMotion()
             publishPresentation()
         } else if motion == nil, let presentationSpaceID {
             // Detachment can cancel a slide before its deferred root refresh.
-            prepareHosts(around: presentationSpaceID)
+            prepareHosts(around: presentationSpaceID, preparesNeighbors: !shouldDeferNeighbors)
             positionHosts()
             updateAccessibility()
             publishPresentation()
+            scheduleDeferredNeighborPreparationIfNeeded()
+        } else {
+            scheduleDeferredNeighborPreparationIfNeeded()
         }
     }
 
@@ -263,7 +291,7 @@ final class SpacePagerViewport<Content: View>: NSView {
                 cancelMotion()
                 presentationSpaceID = selectedSpaceID
                 if let presentationSpaceID {
-                    prepareHosts(around: presentationSpaceID)
+                    prepareHosts(around: presentationSpaceID, preparesNeighbors: !shouldDeferNeighbors)
                     updateAccessibility()
                 }
             }
@@ -292,6 +320,8 @@ final class SpacePagerViewport<Content: View>: NSView {
     }
 
     func teardown() {
+        deferredNeighborTask?.cancel()
+        deferredNeighborTask = nil
         gesture.attach(to: nil)
         releaseSharedBand()
         presentationSpaceID = expectedSelection ?? selectedSpaceID
@@ -819,10 +849,15 @@ final class SpacePagerViewport<Content: View>: NSView {
     }
 
     private func prepareHosts(
-        around id: UUID, retaining extra: UUID? = nil, refreshContent: Bool = true, refreshingAll: Bool = false
+        around id: UUID, retaining extra: UUID? = nil, refreshContent: Bool = true, refreshingAll: Bool = false,
+        preparesNeighbors: Bool = true
     ) {
         guard let makeRoot, let index = spaces.firstIndex(where: { $0.id == id }) else { return }
-        let neighbors = spaces[max(0, index - 1)...min(spaces.count - 1, index + 1)]
+        if preparesNeighbors { hasPreparedInitialNeighbors = true }
+        let neighbors =
+            preparesNeighbors
+            ? spaces[max(0, index - 1)...min(spaces.count - 1, index + 1)]
+            : spaces[index...index]
         var required = Set(neighbors.map { BrowserSpaceRuntimeAssignment(space: $0) })
         if let extra, let key = assignment(for: extra) { required.insert(key) }
         let spare = spaces.enumerated().filter {
