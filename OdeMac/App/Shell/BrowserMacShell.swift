@@ -309,7 +309,6 @@ final class BrowserMacShell {
         recovery = nil
         guard application.presentsInstalledApplicationUI else { return }
         BrowserMacAppearance.shared.start()
-        BrowserMacDockTile.shared.start(following: application.browser.core)
         let background = application.launchesInBackground
         windows.openLaunchWindows(activation: background ? .background : .key)
         BrowserMacHarness.phase(.firstWindow)
@@ -317,7 +316,11 @@ final class BrowserMacShell {
         BrowserMoments.shared.afterNextCommit {
             _ = try? application.browser.core.send(CompleteLaunchRecovery())
         }
-        menuBar.install()
+        Task { @MainActor [weak self, core = application.browser.core] in
+            guard let self, let running = self.running, !running.quit.isQuitting else { return }
+            BrowserMacDockTile.shared.start(following: core)
+            running.menuBar.install()
+        }
         finishLaunchRecordOnceSettled()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.windows?.activeContext?.chrome.walkthrough?.observeKeyDown(event)

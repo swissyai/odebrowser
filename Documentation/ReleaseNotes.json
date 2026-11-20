@@ -1687,6 +1687,10 @@
     "on-demand-tab-status-favicon-bounds": {
       "category": "improved",
       "message": "Replace unconditional per-row TabFaviconBoundsKey preference bubbling with on-demand coordinate-space bounds tracking only for tabs that currently show a status badge."
+    },
+    "defer-menubar-dock-and-unnavigated-pip": {
+      "category": "improved",
+      "message": "Defer menu bar installation and Dock tile updates until after first window presentation, and skip Picture-in-Picture JavaScript probes on unnavigated web views."
     }
   }
 }

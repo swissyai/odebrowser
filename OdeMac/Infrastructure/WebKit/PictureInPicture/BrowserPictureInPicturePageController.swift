@@ -26,6 +26,11 @@ final class BrowserPictureInPicturePageController: BrowserPagePictureInPictureCo
         didSet { residencyProtectionMayHaveChanged() }
     }
     private var acceptsEvents = true
+    private var hasCommittedDocument = false
+    private var hasReceivedBridgeMessage = false
+    #if DEBUG
+        private(set) var candidateRefreshCountForTesting = 0
+    #endif
     private var automaticRequest: AutomaticRequest?
     private var completion: (@MainActor (Bool) -> Void)? {
         didSet { residencyProtectionMayHaveChanged() }
@@ -62,12 +67,19 @@ final class BrowserPictureInPicturePageController: BrowserPagePictureInPictureCo
 
     func returnToTab() {
         coordinator.cancel(self)
+        guard let webView, hasCommittedDocument || (webView.url != nil && hasReceivedBridgeMessage) else { return }
         refreshCandidates()
     }
 
-    func navigationDidCommit() { refreshCandidates() }
+    func navigationDidCommit() {
+        hasCommittedDocument = true
+        refreshCandidates()
+    }
 
     private func refreshCandidates() {
+        #if DEBUG
+            candidateRefreshCountForTesting += 1
+        #endif
         acceptsEvents = true
         webView?.evaluateJavaScript(
             "globalThis.__crestPictureInPicture?.emit(); null",
@@ -84,6 +96,7 @@ final class BrowserPictureInPicturePageController: BrowserPagePictureInPictureCo
     }
 
     func invalidate() {
+        hasCommittedDocument = false
         acceptsEvents = false
         coordinator.cancel(self)
         if isPictureInPictureActive { webView?.closeAllMediaPresentations(completionHandler: {}) }
@@ -98,6 +111,7 @@ final class BrowserPictureInPicturePageController: BrowserPagePictureInPictureCo
             let documentID = body["documentID"] as? String, documentID.count <= 64,
             let kind = body["kind"] as? String
         else { return }
+        hasReceivedBridgeMessage = true
         if kind == "removed" {
             candidates[documentID] = nil
             activeDocuments.remove(documentID)

@@ -154,6 +154,23 @@ final class BrowserPictureInPicturePlayerTests: XCTestCase {
         }
     }
 
+    func testReturnToTabSkipsJavaScriptEvaluationBeforeDocumentCommits() {
+        let webView = makeWebView()
+        let controller = BrowserPictureInPicturePageController(webView: webView)
+        defer { controller.invalidate() }
+
+        controller.returnToTab()
+        XCTAssertEqual(
+            controller.candidateRefreshCountForTesting, 0,
+            "Unnavigated tabs must not call evaluateJavaScript on initial tab selection.")
+
+        controller.navigationDidCommit()
+        XCTAssertEqual(controller.candidateRefreshCountForTesting, 1)
+
+        controller.returnToTab()
+        XCTAssertEqual(controller.candidateRefreshCountForTesting, 2)
+    }
+
     private func waitForEligibility(
         _ expected: Bool, controller: BrowserPictureInPicturePageController
     ) async throws {
