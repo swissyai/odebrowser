@@ -1643,6 +1643,10 @@
     "chromium-package-size-cleanup": {
       "category": "internal",
       "message": "Strip packaged host binaries, remove unused framework Headers and Modules, prune duplicate UI framework resources, and trim Chromium and app locale bundles to en, en_GB, and ar."
+    },
+    "native-core-size-optimization": {
+      "category": "internal",
+      "message": "Enable NativeAOT size optimization and system exception resource keys on OdeCore.Native while keeping globalization data for inline translation lookup."
     }
   }
 }

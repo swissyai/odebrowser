@@ -4,6 +4,8 @@
     <NativeLib>Shared</NativeLib>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <!-- The apps' deployment target (project.yml), which the content filter is built for too. -->
     <AppleMinOSVersion>26.1</AppleMinOSVersion>
   </PropertyGroup>
