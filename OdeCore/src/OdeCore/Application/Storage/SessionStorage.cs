@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
 using OdeCore.Contracts;
 
 namespace OdeCore.Application;
@@ -43,6 +46,22 @@ internal sealed class SessionStorage : IDisposable {
         #endregion
     }
 
+    private readonly record struct Hash256(ulong P0, ulong P1, ulong P2, ulong P3);
+
+    /// Fixed-size digest of a stored checkpoint part so `SessionStorage`
+    /// detects unchanged parts without pinning multi-megabyte `byte[]` blobs.
+    private readonly record struct PartDigest(int Length, Hash256 Sha256) {
+        public static PartDigest Of(ReadOnlySpan<byte> data) {
+            Span<byte> hash = stackalloc byte[32];
+            SHA256.HashData(data, hash);
+            return new(data.Length, new(
+                MemoryMarshal.Read<ulong>(hash),
+                MemoryMarshal.Read<ulong>(hash.Slice(8)),
+                MemoryMarshal.Read<ulong>(hash.Slice(16)),
+                MemoryMarshal.Read<ulong>(hash.Slice(24))));
+        }
+    }
+
     #endregion
 
     #region Variables
@@ -77,8 +96,8 @@ internal sealed class SessionStorage : IDisposable {
     private readonly object queue = new();
     /// One writer at a time, and the only owner of the connection.
     private readonly Lock writing = new();
-    /// The bytes of every part the file holds, as last committed.
-    private readonly Dictionary<string, byte[]> written;
+    /// Digests of every part the file holds, as last committed.
+    private readonly Dictionary<string, PartDigest> written;
     private SessionState? writtenSession;
     private NativeSyncJournal? writtenJournal;
     /// The newest accepted session revision not yet written.
@@ -177,7 +196,8 @@ internal sealed class SessionStorage : IDisposable {
         Action<Change> announce, int openPartReads) {
         Directory = directory;
         this.connection = connection;
-        written = parts;
+        written = new Dictionary<string, PartDigest>(parts.Count, StringComparer.Ordinal);
+        foreach (var (name, data) in parts) written[name] = PartDigest.Of(data);
         OpenPartReads = openPartReads;
         Device = device;
         DeviceUnreadable = deviceUnreadable;
@@ -605,7 +625,7 @@ internal sealed class SessionStorage : IDisposable {
                 foreach (var (part, data) in puts) connection.Write(part, data);
                 foreach (var part in removals) connection.Remove(part);
             });
-            foreach (var (part, data) in puts) written[part] = data;
+            foreach (var (part, data) in puts) written[part] = PartDigest.Of(data);
             foreach (var part in removals) written.Remove(part);
         }
         if (session is not null) writtenSession = session;
@@ -613,7 +633,8 @@ internal sealed class SessionStorage : IDisposable {
     }
 
     private void AddIfChanged(List<(string Part, byte[] Data)> puts, StoragePart part, byte[] data) {
-        if (!written.TryGetValue(part.Name, out var current) || !current.AsSpan().SequenceEqual(data)) puts.Add((part.Name, data));
+        var digest = PartDigest.Of(data);
+        if (!written.TryGetValue(part.Name, out var current) || !current.Equals(digest)) puts.Add((part.Name, data));
     }
 
     private void RequireOpen() {
@@ -918,8 +939,11 @@ internal sealed class SessionStorage : IDisposable {
     private static NativeSyncJournal RestorableJournal(string checkpoint) {
         try {
             var validated = Validate(checkpoint);
-            if (validated is { Session: { Session: not null, Journal: { } journal } }) return journal;
-        } catch (Rejected) {
+            if (validated is { Session: { Session: not null, Journal: { } journal } }) {
+                journal.EnsureMaterialized();
+                return journal;
+            }
+        } catch (Exception error) when (error is Rejected || StoredSession.IsUndecodable(error)) {
             // A checkpoint no build could have written is as unusable as a damaged one.
         }
         throw new Rejected(new RecoveryCheckpointUnusable(StorageFailure.Damaged));

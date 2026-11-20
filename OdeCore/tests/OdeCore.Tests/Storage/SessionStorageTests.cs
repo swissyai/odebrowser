@@ -759,4 +759,36 @@ public sealed unsafe partial class BrowserContractsTests {
         var session2 = session1.Replacing(mutatedSpace1);
         AssertByteForByte(session2);
     }
+
+    [Fact]
+    public void SessionStorageRetainsNoRawPartByteArraysAfterOpenOrWrite() {
+        using var directory = new StorageDirectory();
+        var fixture = SavedSession();
+        var document = fixture.Document["session"]!.AsObject();
+        WriteStoredFile(directory.File, document, JournalDocument(SyncTabRecord(fixture.Tab, fixture.Space, 1, Guid.NewGuid())));
+
+        using var storage = SessionStorage.Open(directory.Path, _ => { }, out var loaded);
+        Assert.NotNull(loaded.Session);
+
+        // No field on SessionStorage may hold raw byte[] part blobs or Dictionary<string, byte[]>.
+        foreach (var field in typeof(SessionStorage).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)) {
+            var value = field.GetValue(storage);
+            Assert.False(value is byte[], $"Field {field.Name} retained a byte[].");
+            Assert.False(value is System.Collections.IDictionary dict
+                && dict.Values.Cast<object?>().Any(v => v is byte[]),
+                $"Dictionary field {field.Name} retained raw byte[] values.");
+        }
+
+        // Save once to canonicalize, then writing the exact same session skips rewriting parts.
+        storage.Save(loaded.Session!, 2);
+        var canonicalParts = StoredParts(directory.File);
+        storage.Save(loaded.Session!, 3);
+        AssertSameParts(canonicalParts, StoredParts(directory.File));
+
+        var updatedSpace = loaded.Session!.Spaces[0] with {
+            Tabs = [loaded.Session.Spaces[0].Tabs[0] with { Title = "Updated via Digest" }, .. loaded.Session.Spaces[0].Tabs.Skip(1)]
+        };
+        storage.Save(loaded.Session.Replacing(updatedSpace), 4);
+        Assert.Equal("Updated via Digest", StoredCore(StoredParts(directory.File))["spaces"]![0]!["tabs"]![0]!["title"]!.GetValue<string>());
+    }
 }

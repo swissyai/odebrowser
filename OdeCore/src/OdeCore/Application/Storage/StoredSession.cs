@@ -12,7 +12,6 @@ namespace OdeCore.Application;
 internal sealed record StoredSession(SessionState? Session, NativeSyncJournal? Journal, JsonObject? LegacySelection) {
     #region Variables
 
-    private const string SchemaVersionField = "schemaVersion";
     private const int JournalSchemaVersion = 1;
     private static readonly JsonDocumentOptions DocumentOptions = new() { MaxDepth = 64 };
 
@@ -37,13 +36,14 @@ internal sealed record StoredSession(SessionState? Session, NativeSyncJournal? J
 
     /// A sync journal on its own. Throws `Rejected` when it does not decode or
     /// was written by a newer release.
-    internal static NativeSyncJournal DecodeJournal(ReadOnlySpan<byte> journal) {
+    internal static NativeSyncJournal DecodeJournal(ReadOnlySpan<byte> journal) => DecodeJournalBytes(journal.ToArray());
+
+    private static NativeSyncJournal DecodeJournalBytes(byte[] journal) {
         try {
-            if (journal.Length is 0 or > NativeSyncJournal.MaximumBytes) throw new Rejected(new StorageUnreadable(StorageFailure.Damaged));
-            // The journal is read once: the version first, then the journal itself.
-            var document = JsonNode.Parse(journal, documentOptions: DocumentOptions)!.AsObject();
-            if (document[SchemaVersionField]!.GetValue<int>() > JournalSchemaVersion) throw new Rejected(new StorageFromNewerApp());
-            return new NativeSyncJournal(document);
+            NativeSyncJournal.ValidateStored(journal, out int schemaVersion, out int recordCount, out int pendingCount);
+            if (schemaVersion > JournalSchemaVersion) throw new Rejected(new StorageFromNewerApp());
+            if (schemaVersion != JournalSchemaVersion) throw new BrowserRuleException(BrowserRule.VersionMismatch);
+            return NativeSyncJournal.FromValidated(journal, recordCount, pendingCount);
         } catch (Exception error) when (IsUndecodable(error)) {
             throw new Rejected(new StorageUnreadable(StorageFailure.Damaged));
         }
@@ -70,7 +70,7 @@ internal sealed record StoredSession(SessionState? Session, NativeSyncJournal? J
     }
 
     private static NativeSyncJournal? DecodeJournal(IReadOnlyDictionary<string, byte[]> parts) =>
-        parts.TryGetValue(StoragePart.Journal.Name, out var journal) ? DecodeJournal(journal) : null;
+        parts.TryGetValue(StoragePart.Journal.Name, out var journal) ? DecodeJournalBytes(journal) : null;
 
     /// The Space and per-Space tabs an older session part stored, kept so the
     /// first window without a record of its own can adopt them once.

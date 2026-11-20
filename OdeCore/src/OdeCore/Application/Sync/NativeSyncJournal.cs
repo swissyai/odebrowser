@@ -10,45 +10,68 @@ namespace OdeCore.Application;
 /// Immutable sync state. Copies share records until a semantic transition
 /// replaces them; failed transitions never publish clocks, records or pending IDs.
 public sealed class NativeSyncJournal {
+    #region Types
+
+    private sealed class ParsedJournal(JsonObject metadata, Dictionary<string, JsonObject> records, HashSet<string> pending) {
+        public JsonObject Metadata { get; } = metadata;
+        public Dictionary<string, JsonObject> Records { get; } = records;
+        public HashSet<string> Pending { get; } = pending;
+    }
+
+    #endregion
+
     #region Variables
 
     public const int MaximumBytes = 64 * 1024 * 1024;
     public const int MaximumRecords = 250_000;
-    private readonly JsonObject metadata;
-    private readonly Dictionary<string, JsonObject> records;
-    private readonly HashSet<string> pending;
+    private readonly byte[]? rawBytes;
+    private readonly int lazyRecordCount;
+    private readonly int lazyPendingCount;
+    private readonly Lazy<ParsedJournal> parsed;
     private readonly Lazy<byte[]> encoded;
-    internal IEnumerable<JsonObject> Records => records.Values;
-    internal JsonNode Preferences => metadata["preferences"]!.DeepClone();
+    private ParsedJournal Materialized => parsed.Value;
+    internal bool IsMaterialized => parsed.IsValueCreated;
+    internal IEnumerable<JsonObject> Records => Materialized.Records.Values;
+    internal JsonNode Preferences => Materialized.Metadata["preferences"]!.DeepClone();
     /// How many records wait to upload.
-    internal int PendingCount => pending.Count;
+    internal int PendingCount => parsed.IsValueCreated ? parsed.Value.Pending.Count : lazyPendingCount;
     /// How many records the journal holds, tombstones included.
-    internal int RecordCount => records.Count;
+    internal int RecordCount => parsed.IsValueCreated ? parsed.Value.Records.Count : lazyRecordCount;
 
     #endregion
 
     #region Constructors
 
-    public NativeSyncJournal(ReadOnlySpan<byte> bytes) : this(Parse(bytes)) { }
+    public NativeSyncJournal(ReadOnlySpan<byte> bytes)
+        : this(FromBytes(bytes)) { }
+
+    private NativeSyncJournal(NativeSyncJournal other) {
+        rawBytes = other.rawBytes;
+        lazyRecordCount = other.lazyRecordCount;
+        lazyPendingCount = other.lazyPendingCount;
+        parsed = other.parsed;
+        encoded = other.encoded;
+    }
+
+    private NativeSyncJournal(byte[] rawBytes, int recordCount, int pendingCount) {
+        this.rawBytes = rawBytes;
+        lazyRecordCount = recordCount;
+        lazyPendingCount = pendingCount;
+        parsed = new(() => ParseFull(this.rawBytes), LazyThreadSafetyMode.ExecutionAndPublication);
+        encoded = new(() => this.rawBytes, LazyThreadSafetyMode.PublicationOnly);
+    }
 
     /// The journal `source`, a stored journal parsed once, which it takes
     /// over: nothing else may hold it.
-    internal NativeSyncJournal(JsonObject source) {
-        if (SyncJson.Int(source["schemaVersion"]!) != 1) throw new BrowserRuleException(BrowserRule.VersionMismatch);
-        // Every member but the records, which the journal keeps by name.
-        metadata = new JsonObject(source.Where(member => member.Key is not ("records" or "pendingRecordIDs"))
-            .Select(member => KeyValuePair.Create(member.Key, member.Value?.DeepClone())));
-        _ = Id(metadata["deviceID"]);
-        records = RecordMap(source["records"]!.AsArray());
-        pending = source["pendingRecordIDs"]!.AsArray().Select(n => SyncJournalRecord.NameOf(n!)).ToHashSet(StringComparer.Ordinal);
-        if (!pending.IsSubsetOf(records.Keys)) throw new BrowserRuleException(BrowserRule.InvalidSyncPending);
-        ulong clock = SyncJson.ULong(metadata["logicalClock"]!);
-        foreach (var record in records.Values) clock = Math.Max(clock, new SyncJournalRecord(record).Clock);
-        metadata["logicalClock"] = clock;
+    internal NativeSyncJournal(JsonObject source) : this(ParseObject(source)) { }
+
+    private NativeSyncJournal(ParsedJournal alreadyParsed) {
+        parsed = new(alreadyParsed);
         encoded = new(Encode, true);
     }
 
-    private NativeSyncJournal(JsonObject metadata, Dictionary<string, JsonObject> records, HashSet<string> pending) { this.metadata = metadata; this.records = records; this.pending = pending; encoded = new(Encode, true); }
+    private NativeSyncJournal(JsonObject metadata, Dictionary<string, JsonObject> records, HashSet<string> pending)
+        : this(new ParsedJournal(metadata, records, pending)) { }
 
     /// The journal of a device that has staged nothing yet: no records, the
     /// clock at zero, and every record category synced.
@@ -70,9 +93,143 @@ public sealed class NativeSyncJournal {
 
     #region Actions - Decoding
 
-    private static JsonObject Parse(ReadOnlySpan<byte> bytes) {
+    private static NativeSyncJournal FromBytes(ReadOnlySpan<byte> bytes) {
+        ValidateStored(bytes, out int schemaVersion, out int recordCount, out int pendingCount);
+        if (schemaVersion != 1) throw new BrowserRuleException(BrowserRule.VersionMismatch);
+        return new(bytes.ToArray(), recordCount, pendingCount);
+    }
+
+    /// Validates top-level JSON structure, `schemaVersion`, `deviceID`,
+    /// `logicalClock`, `preferences`, `records` and `pendingRecordIDs` using
+    /// a zero-allocation reader, returning `schemaVersion` and record counts
+    /// without materializing the `JsonObject` DOM.
+    internal static void ValidateStored(ReadOnlySpan<byte> bytes, out int schemaVersion, out int recordCount, out int pendingCount) {
         if (bytes.Length is 0 or > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
-        return JsonNode.Parse(bytes, documentOptions: new() { MaxDepth = 64 })!.AsObject();
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = 64 });
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            throw new JsonException("Sync journal must be a JSON object.");
+        schemaVersion = 0;
+        recordCount = 0;
+        pendingCount = 0;
+        bool hasSchemaVersion = false, hasDeviceId = false, hasLogicalClock = false,
+            hasPreferences = false, hasRecords = false, hasPending = false;
+        while (reader.Read()) {
+            if (reader.TokenType == JsonTokenType.EndObject) break;
+            if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Expected property name.");
+            string property = reader.GetString()!;
+            if (!reader.Read()) throw new JsonException("Unexpected end of journal.");
+            switch (property) {
+                case "schemaVersion":
+                    if (reader.TokenType != JsonTokenType.Number || !TryReadInt(ref reader, out schemaVersion))
+                        throw new InvalidOperationException("Invalid schemaVersion.");
+                    hasSchemaVersion = true;
+                    break;
+                case "deviceID":
+                    ValidateIdentity(ref reader);
+                    hasDeviceId = true;
+                    break;
+                case "logicalClock":
+                    if (reader.TokenType != JsonTokenType.Number || !TryReadULong(ref reader))
+                        throw new InvalidOperationException("Invalid logicalClock.");
+                    hasLogicalClock = true;
+                    break;
+                case "preferences":
+                    if (reader.TokenType != JsonTokenType.StartObject)
+                        throw new InvalidOperationException("Sync preferences must be an object.");
+                    reader.Skip();
+                    hasPreferences = true;
+                    break;
+                case "records":
+                    if (reader.TokenType != JsonTokenType.StartArray)
+                        throw new InvalidOperationException("Sync records must be an array.");
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) {
+                        recordCount++;
+                        if (recordCount > MaximumRecords) throw new BrowserRuleException(BrowserRule.SyncRecordLimit);
+                        if (reader.TokenType != JsonTokenType.StartObject)
+                            throw new InvalidOperationException("Sync record must be an object.");
+                        reader.Skip();
+                    }
+                    hasRecords = true;
+                    break;
+                case "pendingRecordIDs":
+                    if (reader.TokenType != JsonTokenType.StartArray)
+                        throw new InvalidOperationException("Sync pendingRecordIDs must be an array.");
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) {
+                        pendingCount++;
+                        reader.Skip();
+                    }
+                    hasPending = true;
+                    break;
+                default:
+                    reader.Skip();
+                    break;
+            }
+        }
+        if (reader.Read()) throw new JsonException("Trailing tokens after sync journal.");
+        if (!hasSchemaVersion) throw new KeyNotFoundException("Missing schemaVersion.");
+        if (schemaVersion > 1) return;
+        if (!hasDeviceId || !hasLogicalClock || !hasPreferences || !hasRecords || !hasPending)
+            throw new KeyNotFoundException("Missing required sync journal fields.");
+    }
+
+    internal static NativeSyncJournal FromValidated(byte[] rawBytes, int recordCount, int pendingCount) =>
+        new(rawBytes, recordCount, pendingCount);
+
+    internal void EnsureMaterialized() => _ = parsed.Value;
+
+    private static ParsedJournal ParseFull(byte[] bytes) =>
+        ParseObject(JsonNode.Parse(bytes, documentOptions: new() { MaxDepth = 64 })!.AsObject());
+
+    private static ParsedJournal ParseObject(JsonObject source) {
+        if (SyncJson.Int(source["schemaVersion"]!) != 1) throw new BrowserRuleException(BrowserRule.VersionMismatch);
+        // Every member but the records, which the journal keeps by name.
+        var metadata = new JsonObject(source.Where(member => member.Key is not ("records" or "pendingRecordIDs"))
+            .Select(member => KeyValuePair.Create(member.Key, member.Value?.DeepClone())));
+        _ = Id(metadata["deviceID"]);
+        var records = RecordMap(source["records"]!.AsArray());
+        var pending = source["pendingRecordIDs"]!.AsArray().Select(n => SyncJournalRecord.NameOf(n!)).ToHashSet(StringComparer.Ordinal);
+        if (!pending.IsSubsetOf(records.Keys)) throw new BrowserRuleException(BrowserRule.InvalidSyncPending);
+        ulong clock = SyncJson.ULong(metadata["logicalClock"]!);
+        foreach (var record in records.Values) clock = Math.Max(clock, new SyncJournalRecord(record).Clock);
+        metadata["logicalClock"] = clock;
+        return new(metadata, records, pending);
+    }
+
+    private static bool TryReadInt(ref Utf8JsonReader reader, out int value) {
+        if (reader.TryGetInt32(out value)) return true;
+        if (reader.TryGetDouble(out double d) && double.IsFinite(d) && d == Math.Floor(d) && d is >= int.MinValue and <= int.MaxValue) {
+            value = (int)d;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TryReadULong(ref Utf8JsonReader reader) {
+        if (reader.TryGetUInt64(out _)) return true;
+        if (reader.TryGetDouble(out double d) && double.IsFinite(d) && d == Math.Floor(d) && d >= 0 && d <= ulong.MaxValue) return true;
+        return false;
+    }
+
+    private static void ValidateIdentity(ref Utf8JsonReader reader) {
+        if (reader.TokenType == JsonTokenType.String) {
+            if (!Guid.TryParse(reader.GetString(), out var id) || id == Guid.Empty)
+                throw new BrowserRuleException(BrowserRule.InvalidIdentity);
+            return;
+        }
+        if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("Invalid deviceID.");
+        string? rawValue = null;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject) {
+            if (reader.TokenType != JsonTokenType.PropertyName) throw new InvalidOperationException("Invalid deviceID.");
+            string key = reader.GetString()!;
+            if (!reader.Read()) throw new InvalidOperationException("Invalid deviceID.");
+            if (key == StoredSessionCodec.Key.RawValue) {
+                rawValue = reader.TokenType == JsonTokenType.String ? reader.GetString() : throw new InvalidOperationException("Invalid deviceID.");
+            } else {
+                reader.Skip();
+            }
+        }
+        if (!Guid.TryParse(rawValue, out var wrappedId) || wrappedId == Guid.Empty)
+            throw new BrowserRuleException(BrowserRule.InvalidIdentity);
     }
 
     private static Guid Id(JsonNode? node) => SyncJson.Identity(node);
@@ -92,15 +249,16 @@ public sealed class NativeSyncJournal {
     /// it never reissues a version it issued after the checkpoint was taken.
     /// Its records, clock and pending uploads are unchanged.
     public NativeSyncJournal Recovered(Guid deviceId) {
-        if (deviceId == Id(metadata["deviceID"])) throw new ArgumentException("A recovered journal takes a new device identity.", nameof(deviceId));
-        var fields = metadata.DeepClone().AsObject();
+        var state = Materialized;
+        if (deviceId == Id(state.Metadata["deviceID"])) throw new ArgumentException("A recovered journal takes a new device identity.", nameof(deviceId));
+        var fields = state.Metadata.DeepClone().AsObject();
         fields["deviceID"] = deviceId.ToString("D").ToUpperInvariant();
-        return new(fields, new(records, StringComparer.Ordinal), new(pending, StringComparer.Ordinal));
+        return new(fields, new(state.Records, StringComparer.Ordinal), new(state.Pending, StringComparer.Ordinal));
     }
 
     /// The Space the record `name` names belongs to here, or null when the
     /// journal holds no such record.
-    internal Guid? SpaceOf(string name) => records.TryGetValue(name, out var record) ? new SyncJournalRecord(record).SpaceId : null;
+    internal Guid? SpaceOf(string name) => Materialized.Records.TryGetValue(name, out var record) ? new SyncJournalRecord(record).SpaceId : null;
 
     /// The journal after staging `session`, a whole session in the stored
     /// format that nothing else holds, under this journal's preferences.
@@ -113,7 +271,7 @@ public sealed class NativeSyncJournal {
             .SelectMany(space => NativeSyncProjection.Items(space!, StoredSessionCodec.Key.ArchivedTabs))
             .ToDictionary(archived => Id(archived![StoredSessionCodec.Key.Tab]![StoredSessionCodec.Key.Id]),
                 archived => Known(NativeSyncProjection.ArchiveReasonName(archived!)));
-        return Stage(NativeSyncProjection.Project(session, Preferences, records.Values), archiveReasons, Cleaning(session), reason, now,
+        return Stage(NativeSyncProjection.Project(session, Preferences, Materialized.Records.Values), archiveReasons, Cleaning(session), reason, now,
             removals);
     }
 
@@ -126,7 +284,7 @@ public sealed class NativeSyncJournal {
         var draft = new Draft(this);
         var desired = draft.Desired(payloads, cleaning);
         // Parent evidence is from the accepted journal before staging.
-        var accepted = records.Values.Select(r => new SyncJournalRecord(r)).ToArray();
+        var accepted = Materialized.Records.Values.Select(r => new SyncJournalRecord(r)).ToArray();
         var spaces = accepted.Where(r => r.KindName == SyncRecordKind.Space.Name).Select(r => r.SpaceId).ToHashSet();
         var folders = accepted.Where(r => r.KindName == SyncRecordKind.Folder.Name).ToDictionary(r => r.Id);
         foreach (var (name, payload) in desired.OrderBy(p => p.Key, StringComparer.Ordinal)) {
@@ -195,7 +353,7 @@ public sealed class NativeSyncJournal {
         var draft = new Draft(this);
         foreach (var (name, remote) in draft.Arrive(cloud)) draft.Records[name] = remote;
         var cleaning = Cleaning(session);
-        var desired = draft.Desired(NativeSyncProjection.Project(session, Preferences, records.Values), cleaning);
+        var desired = draft.Desired(NativeSyncProjection.Project(session, Preferences, Materialized.Records.Values), cleaning);
         draft.Pending.Clear();
         foreach (string name in draft.Records.Keys.Union(desired.Keys).Order(StringComparer.Ordinal).ToArray()) {
             if (draft.Records.TryGetValue(name, out var held) && cleaning.Contains(new SyncJournalRecord(held).SpaceId)) continue;
@@ -236,11 +394,13 @@ public sealed class NativeSyncJournal {
     #region Actions - Uploads
 
     /// The records that wait to upload, in the order of their names.
-    internal IReadOnlyList<SyncRecordReference> PendingReferences() =>
-        [.. pending.Order(StringComparer.Ordinal).Select(name => new SyncJournalRecord(records[name]).Reference)];
+    internal IReadOnlyList<SyncRecordReference> PendingReferences() {
+        var state = Materialized;
+        return [.. state.Pending.Order(StringComparer.Ordinal).Select(name => new SyncJournalRecord(state.Records[name]).Reference)];
+    }
 
     /// Whether the journal holds the record `reference` names.
-    internal bool Holds(SyncRecordReference reference) => records.ContainsKey(reference.Kind.RecordName(reference.Id));
+    internal bool Holds(SyncRecordReference reference) => Materialized.Records.ContainsKey(reference.Kind.RecordName(reference.Id));
 
     /// The record `reference` names as the cloud transport uploads it, its
     /// body in the CloudKit form at the schema it needs, or null when the
@@ -248,7 +408,7 @@ public sealed class NativeSyncJournal {
     /// one no client reads, or one naming an address it cannot spell as every
     /// client parses it.
     internal SyncRecord? Uploading(SyncRecordReference reference) {
-        if (!records.TryGetValue(reference.Kind.RecordName(reference.Id), out var json)) return null;
+        if (!Materialized.Records.TryGetValue(reference.Kind.RecordName(reference.Id), out var json)) return null;
         var record = new SyncJournalRecord(json);
         try {
             var body = SyncRecordBody.Read(record.Body, record.IsTombstone, SyncPayloadForm.Journal);
@@ -265,12 +425,13 @@ public sealed class NativeSyncJournal {
     /// written again since, or no longer held, is left as it is. The records
     /// themselves do not change.
     internal NativeSyncJournal Acknowledge(IReadOnlyList<UploadedRecord> uploaded) {
-        var queued = new HashSet<string>(pending, StringComparer.Ordinal);
+        var state = Materialized;
+        var queued = new HashSet<string>(state.Pending, StringComparer.Ordinal);
         foreach (var upload in uploaded) {
             string name = upload.Record.Kind.RecordName(upload.Record.Id);
-            if (records.TryGetValue(name, out var record) && new SyncJournalRecord(record).Version == upload.Version) queued.Remove(name);
+            if (state.Records.TryGetValue(name, out var record) && new SyncJournalRecord(record).Version == upload.Version) queued.Remove(name);
         }
-        return new(metadata.DeepClone().AsObject(), records, queued);
+        return new(state.Metadata.DeepClone().AsObject(), state.Records, queued);
     }
 
     /// How this journal compares with `cloud`, every record the cloud holds;
@@ -286,7 +447,7 @@ public sealed class NativeSyncJournal {
     /// converts back exactly. Comparing in the journal's form would see the
     /// last bit of a converted date differ where nothing did.
     internal CloudContentComparison Comparing(IReadOnlyList<SyncRecord> cloud, bool holdsNothing) {
-        IReadOnlyDictionary<string, JsonObject> device = holdsNothing ? new Dictionary<string, JsonObject>() : records;
+        IReadOnlyDictionary<string, JsonObject> device = holdsNothing ? new Dictionary<string, JsonObject>() : Materialized.Records;
         var arrived = new Dictionary<string, (Guid Space, bool IsTombstone, JsonNode Body)>(StringComparer.Ordinal);
         foreach (var record in cloud) {
             if (record.Schema is < 1 or > SyncRecordBody.NewestSchema) continue;
@@ -325,10 +486,11 @@ public sealed class NativeSyncJournal {
     public byte[] Read() => encoded.Value;
 
     private byte[] Encode() {
-        var value = metadata.DeepClone().AsObject();
-        value["records"] = new JsonArray(records.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.DeepClone()).ToArray());
-        value["pendingRecordIDs"] = new JsonArray(pending.Order(StringComparer.Ordinal)
-            .Select(id => records[id][SyncJournalRecord.Key.Id]!.DeepClone()).ToArray());
+        var state = Materialized;
+        var value = state.Metadata.DeepClone().AsObject();
+        value["records"] = new JsonArray(state.Records.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.DeepClone()).ToArray());
+        value["pendingRecordIDs"] = new JsonArray(state.Pending.Order(StringComparer.Ordinal)
+            .Select(id => state.Records[id][SyncJournalRecord.Key.Id]!.DeepClone()).ToArray());
         var result = Encoding.UTF8.GetBytes(value.ToJsonString());
         if (result.Length > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
         return result;
@@ -369,9 +531,10 @@ public sealed class NativeSyncJournal {
         #region Constructors
 
         public Draft(NativeSyncJournal journal) {
-            fields = journal.metadata.DeepClone().AsObject();
-            Records = new(journal.records, StringComparer.Ordinal);
-            Pending = new(journal.pending, StringComparer.Ordinal);
+            var state = journal.Materialized;
+            fields = state.Metadata.DeepClone().AsObject();
+            Records = new(state.Records, StringComparer.Ordinal);
+            Pending = new(state.Pending, StringComparer.Ordinal);
             clock = SyncJson.ULong(fields["logicalClock"]!);
         }
 

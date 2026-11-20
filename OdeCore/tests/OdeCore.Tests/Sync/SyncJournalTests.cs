@@ -193,4 +193,75 @@ public sealed partial class BrowserContractsTests {
         Assert.False(Equivalent("""[1,2]""", """[1,2,3]"""));
         Assert.False(Equivalent("""{"a":1}""", """[1]"""));
     }
+
+    [Fact]
+    public void StoredJournalAnswersCountsAndReadLazilyRejectsNewerSchemaAndCatchesUpWhenSyncEnables() {
+        var spaceId = Guid.NewGuid();
+        var deviceId = Guid.NewGuid();
+        var r1 = SyncTabRecord(Guid.NewGuid(), spaceId, 1, deviceId);
+        var r2 = SyncTabRecord(Guid.NewGuid(), spaceId, 2, deviceId);
+        var r3 = SyncTabRecord(Guid.NewGuid(), spaceId, 3, deviceId);
+        var doc = new JsonObject {
+            ["schemaVersion"] = 1,
+            ["deviceID"] = deviceId.ToString("D").ToUpperInvariant(),
+            ["logicalClock"] = 3UL,
+            ["preferences"] = new JsonObject { ["savedStructure"] = true, ["currentTabs"] = true, ["historyAndArchive"] = true, ["extensionSettings"] = true },
+            ["records"] = new JsonArray(r1, r2, r3),
+            ["pendingRecordIDs"] = new JsonArray(r1["id"]!.DeepClone(), r2["id"]!.DeepClone())
+        };
+        var raw = Bytes(doc);
+
+        var direct = new NativeSyncJournal(raw);
+        Assert.False(direct.IsMaterialized);
+        Assert.Equal(3, direct.RecordCount);
+        Assert.Equal(2, direct.PendingCount);
+        Assert.True(raw.AsSpan().SequenceEqual(direct.Read()));
+        Assert.False(direct.IsMaterialized);
+
+        var decoded = OdeCore.Application.StoredSession.DecodeJournal(raw);
+        Assert.False(decoded.IsMaterialized);
+        Assert.Equal(3, decoded.RecordCount);
+        Assert.Equal(2, decoded.PendingCount);
+        Assert.True(raw.AsSpan().SequenceEqual(decoded.Read()));
+        Assert.False(decoded.IsMaterialized);
+
+        var newer = doc.DeepClone().AsObject();
+        newer["schemaVersion"] = 2;
+        var newerBytes = Bytes(newer);
+        Assert.Equal(BrowserRule.VersionMismatch, Assert.Throws<BrowserRuleException>(() => new NativeSyncJournal(newerBytes)).Rule);
+        Assert.IsType<StorageFromNewerApp>(Assert.Throws<Rejected>(() => OdeCore.Application.StoredSession.DecodeJournal(newerBytes)).Rejection);
+
+        // With sync off, opening a stored session + journal keeps the journal unmaterialized
+        // across edits and catches up completely once sync is turned on.
+        using var directory = new StorageDirectory();
+        var fixture = SavedSession();
+        var session = fixture.Document["session"]!.AsObject();
+        session.Remove("disposableSeedMarker");
+        var storedJournal = JournalDocument(SyncTabRecord(fixture.Tab, fixture.Space, 1, deviceId));
+        WriteStoredFile(directory.File, session, storedJournal);
+
+        using var app = new OdeApp(new AppConfiguration(directory.Path, DevicePlatform.Desktop));
+        app.Send(new ConfigureCloudSync(IsEnabled: false, CanReachCloud: false));
+        var workspace = TestWorkspaces.OpenStored(app).Workspace;
+        var window = Guid.NewGuid();
+        var openedSpace = SpaceId(session["spaces"]![0]!);
+        app.Send(new OpenWindow(window, workspace, Saved: true, null, openedSpace, [], RestoresTabs: true));
+        Assert.False(app.StoredSync!.Snapshot.IsMaterialized);
+
+        var addedTab = Guid.NewGuid();
+        app.Send(new OpenTab(workspace, window, openedSpace, addedTab, new TabContent("https://example.com/lazy-catchup", null, null),
+            TabPlacement.Current, null, Shows: true));
+        app.EndTurn();
+        app.SettleSync();
+        while (app.Query(new PendingSave()).Revision is not null) Thread.Sleep(2);
+        Assert.False(app.StoredSync!.Snapshot.IsMaterialized);
+
+        app.Send(new ConfigureCloudSync(IsEnabled: true, CanReachCloud: true, HasEntitlement: true));
+        app.EndTurn();
+        app.SettleSync();
+        _ = DrainUntil(app, changes => changes.OfType<SyncJournalChanged>().Any());
+        Assert.True(app.StoredSync!.Snapshot.IsMaterialized);
+        var records = JsonNode.Parse(app.StoredSync!.Snapshot.Read())!["records"]!.AsArray();
+        Assert.Contains(records, r => Guid.Parse(r!["id"]!["value"]!.GetValue<string>()) == addedTab);
+    }
 }

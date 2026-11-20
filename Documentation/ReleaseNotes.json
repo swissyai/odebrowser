@@ -1651,6 +1651,10 @@
     "session-save-write-coalescing": {
       "category": "internal",
       "message": "Bound session and history SQLite WAL growth to 4 MiB, coalesce title-only session saves for 5 seconds while flushing on quit or PendingSave, and reuse cached UTF-8 fragments across session checkpoint encodes."
+    },
+    "session-part-digests-and-lazy-journal": {
+      "category": "internal",
+      "message": "Replace retained raw part byte arrays in SessionStorage with SHA-256 digests and decode stored sync journals lazily until sync is enabled."
     }
   }
 }
