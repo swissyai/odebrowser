@@ -1627,6 +1627,10 @@
     "pause-idle-timers-and-timelines": {
       "category": "improved",
       "message": "Ode pauses the main-thread watchdog when inactive, the media playback tracker when nothing is playing, tab previews when no window is visible, and the focus and paused Now Playing timelines when idle."
+    },
+    "release-whole-module-compilation": {
+      "category": "internal",
+      "message": "Release builds of the macOS app target compile with whole-module Swift optimization."
     }
   }
 }
