@@ -213,6 +213,12 @@ extension BrowserStore {
                 workspaceID: owner.family.workspaceID, spaceID: spaceID, provider: provider?.seed,
                 suggestionsEnabled: suggestions))
     }
+
+    /// Chooses the preferred engine new pages open on in `spaceID`, or nil to
+    /// follow the device's default engine.
+    func setSpaceEngine(_ engine: EngineKind?, in spaceID: UUID) {
+        sendSpaceSettings(SelectSpaceEngine(spaceID: spaceID, engine: engine))
+    }
 }
 
 // MARK: - Folders

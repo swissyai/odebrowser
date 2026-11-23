@@ -64,7 +64,6 @@
                 chromiumEngine = chromium
                 adoptLegacyWindowList(into: application)
                 extensions.resumeImportedInstalls(in: application.browser)
-                idleProfileRelease.start()
                 return application
             }
         }
@@ -102,7 +101,6 @@
                 chromiumEngine = runtime.engine
                 adoptLegacyWindowList(into: application)
                 extensions.resumeImportedInstalls(in: application.browser)
-                idleProfileRelease.start()
                 return application
             }
         }

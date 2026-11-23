@@ -96,6 +96,7 @@ internal sealed class ClosePreparations(Device device, Pages pages, Downloads do
                 device.Choose(page.SpaceId, origin, engine.Kind);
             }
             pages.Rehost(page, engine, address, reason, new PageTurn(changes, turn.Issue, this));
+            if (remembersSite) page.ClearPageOverride();
         });
     }
 

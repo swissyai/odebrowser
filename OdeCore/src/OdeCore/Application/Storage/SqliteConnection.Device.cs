@@ -27,6 +27,7 @@ internal sealed partial class SqliteConnection {
         DevicePart(records => records.SitePermissions, (now, was) => now.SequenceEqual(was),
             (connection, permissions) => connection.WriteSitePermissions(permissions)),
         DevicePart(records => records.SiteEngines, (now, was) => now.SequenceEqual(was), (connection, engines) => connection.WriteSiteEngines(engines)),
+        DevicePart(records => records.SpaceEngines, SameSpaceEngines, (connection, engines) => connection.WriteSpaceEngines(engines)),
         DevicePart(records => records.DefaultEngine, (now, was) => now == was, (connection, engine) => connection.WriteDefaultEngine(engine)),
         DevicePart(records => records.Shortcuts, (now, was) => now.SameAs(was), (connection, shortcuts) => connection.WriteShortcuts(shortcuts)),
         DevicePart(records => records.Links, (now, was) => now.Equals(was), (connection, links) => connection.WriteLinks(links)),
@@ -71,6 +72,7 @@ internal sealed partial class SqliteConnection {
             + "modified_at REAL NOT NULL, position INTEGER NOT NULL)");
         Execute("CREATE TABLE IF NOT EXISTS device_site_engine (scheme TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, "
             + "engine TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY (scheme, host, port))");
+        Execute("CREATE TABLE IF NOT EXISTS device_space_engine (space TEXT PRIMARY KEY, engine TEXT NOT NULL)");
         Execute("CREATE TABLE IF NOT EXISTS device_engine (id INTEGER PRIMARY KEY CHECK (id = 0), engine TEXT NOT NULL)");
         Execute("CREATE TABLE IF NOT EXISTS device_shortcut (command TEXT PRIMARY KEY, key TEXT, special INTEGER NOT NULL, "
             + "modifiers INTEGER NOT NULL)");
@@ -114,6 +116,7 @@ internal sealed partial class SqliteConnection {
     public DeviceRecords ReadDevice() => new(ReadWindows(), ReadReopening(), ReadSitePermissions(), ReadSiteEngines(), ReadShortcuts(),
         ReadLinks(), ReadSetupDraft(), ReadSetupCompleted(), ReadAdoptions(), ReadTabGroups(), ReadDefaultEngine()) {
         PaletteMemories = ReadPaletteMemories(),
+        SpaceEngines = ReadSpaceEngines(),
         SearchCatalog = ReadSearchCatalog(),
         Agents = ReadAgents(),
         Downloads = ReadDownloads(),
@@ -217,6 +220,17 @@ internal sealed partial class SqliteConnection {
         EngineKind? engine = null;
         Rows("SELECT engine FROM device_engine WHERE id = 0", statement => engine = EngineKind.Named(statement.Text(0)));
         return engine;
+    }
+
+    /// Each persistent Space's preferred engine on this device. A row naming a
+    /// Space or engine this build does not know is left out.
+    private Dictionary<Guid, EngineKind> ReadSpaceEngines() {
+        var engines = new Dictionary<Guid, EngineKind>();
+        Rows("SELECT space, engine FROM device_space_engine", statement => {
+            if (Identity(statement, 0) is { } space && EngineKind.Named(statement.Text(1)) is { } engine)
+                engines[space] = engine;
+        });
+        return engines;
     }
 
     private List<SavedWindow> ReadWindows() {
@@ -582,6 +596,19 @@ internal sealed partial class SqliteConnection {
                 statement.Bind(3, choice.Origin.Port);
                 statement.Bind(4, choice.Engine.Name);
                 statement.Bind(5, index);
+            });
+    }
+
+    private static bool SameSpaceEngines(IReadOnlyDictionary<Guid, EngineKind> a, IReadOnlyDictionary<Guid, EngineKind> b) =>
+        a.Count == b.Count && a.All(entry => b.TryGetValue(entry.Key, out var engine) && engine == entry.Value);
+
+    /// Each Space's preferred engine on this device, each engine by `Name`.
+    private void WriteSpaceEngines(IReadOnlyDictionary<Guid, EngineKind> engines) {
+        Execute("DELETE FROM device_space_engine");
+        foreach (var (space, engine) in engines)
+            Insert("INSERT INTO device_space_engine(space, engine) VALUES(?,?)", statement => {
+                statement.Bind(1, Spelling(space));
+                statement.Bind(2, engine.Name);
             });
     }
 

@@ -45,3 +45,29 @@ struct BrowserSpaceSuggestionChoice: Identifiable, Hashable {
         return enabled ? String(localized: "On") : String(localized: "Off")
     }
 }
+
+/// Which engine a Space opens new pages on, as its picker offers it: the
+/// device's default engine, which it then follows, or one registered engine.
+struct BrowserSpaceEngineChoice: Identifiable, Hashable {
+    // MARK: - Variables
+
+    /// The Space's own engine, or nil to follow the device's default.
+    let engine: EngineKind?
+
+    var id: String { engine?.name ?? "" }
+
+    // MARK: - Actions - Presentation
+
+    /// What the picker says for the choice, naming the device's default when following it.
+    func title(defaultEngine: EngineKind?) -> String {
+        guard let engine else {
+            if let defaultEngine {
+                return String(
+                    localized: "Default (\(String(localized: defaultEngine.title)))",
+                    comment: "A Space follows the device's default engine, named in parentheses.")
+            }
+            return String(localized: "Default")
+        }
+        return String(localized: engine.title)
+    }
+}

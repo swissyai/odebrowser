@@ -31,6 +31,9 @@ struct BrowserSpaceBrowsingSection: View {
             searchPicker
             suggestionsPicker
             cleanupPolicyPicker
+            if availableEngines.count > 1 {
+                enginePicker
+            }
 
             Button("Archive Now") {
                 browser.cleanupCurrentTabs(in: space.id)
@@ -145,6 +148,48 @@ struct BrowserSpaceBrowsingSection: View {
             },
             selectedValue: {
                 Text(currentPreferences.currentTabCleanup.title)
+                    .foregroundStyle(.secondary)
+            })
+    }
+
+    // MARK: - Engine
+
+    private var availableEngines: [EngineKind] {
+        browser.core.state.engines?.engines.map(\.kind) ?? []
+    }
+
+    private var deviceDefaultEngine: EngineKind? {
+        browser.core.state.engines?.engines.first(where: \.isDefault)?.kind
+    }
+
+    private var engineChoice: Binding<BrowserSpaceEngineChoice> {
+        Binding {
+            let preferred = browser.core.state.enginePreferences.spaceRules.first { $0.spaceID == space.id }?.engine
+            return BrowserSpaceEngineChoice(engine: preferred)
+        } set: { choice in
+            dismissKeyboard()
+            browser.setSpaceEngine(choice.engine, in: space.id)
+        }
+    }
+
+    private var engineChoices: [BrowserSpaceEngineChoice] {
+        [BrowserSpaceEngineChoice(engine: nil)] + availableEngines.map { BrowserSpaceEngineChoice(engine: $0) }
+    }
+
+    private var enginePicker: some View {
+        BrowserSpaceBrowsingPreferencePicker(
+            title: "Preferred engine",
+            presentation: pickerPresentation,
+            selection: engineChoice,
+            choices: engineChoices,
+            choiceTitle: { $0.title(defaultEngine: deviceDefaultEngine) },
+            accessibilityIdentifier: "space-preferred-engine",
+            dismissKeyboard: dismissKeyboard,
+            choiceLabel: { choice in
+                Text(choice.title(defaultEngine: deviceDefaultEngine))
+            },
+            selectedValue: {
+                Text(engineChoice.wrappedValue.title(defaultEngine: deviceDefaultEngine))
                     .foregroundStyle(.secondary)
             })
     }

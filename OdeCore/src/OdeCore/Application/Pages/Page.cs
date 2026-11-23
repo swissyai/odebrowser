@@ -148,6 +148,10 @@ internal sealed class Page {
     /// Why the page moved to another engine, each reason once.
     private readonly HashSet<RehostReason> movedFor = [];
 
+    /// The per-page engine override from an explicit move without a site rule,
+    /// paired with the origin on which it was asked.
+    private (EngineKind Engine, SiteOrigin? Origin)? perPageOverride;
+
     /// The document already offered a protected-media fallback, if any.
     private long? protectedMediaAttempt;
 
@@ -196,6 +200,9 @@ internal sealed class Page {
     /// `address` at once.
     public void Rehost(Engine engine, string? address, RehostReason reason) {
         movedFor.Add(reason);
+        perPageOverride = reason == RehostReason.PersonAsked
+            ? (engine.Kind, address is null ? null : new WebAddress(address).Origin)
+            : null;
         History.Leave(engine.Kind, address);
         Arrive(engine, address, load: address, entry: null);
     }
@@ -204,8 +211,10 @@ internal sealed class Page {
     /// and `engine` opens it anew, heading to `address`: restoring the
     /// history it kept, or loading `entry` afresh once it created the page.
     /// A return is no move of the page's own, so it records no reason.
-    public void Return(Engine engine, string address, Guid? entry) =>
+    public void Return(Engine engine, string address, Guid? entry) {
+        perPageOverride = null;
         Arrive(engine, address, load: entry is null ? null : address, entry);
+    }
 
     /// The page opens anew on `engine`, heading to `address`, and loads
     /// `load` once created, as `entry` when it names one.
@@ -236,6 +245,17 @@ internal sealed class Page {
 
     /// Whether the page ever moved to another engine for `reason`.
     public bool MovedFor(RehostReason reason) => movedFor.Contains(reason);
+
+    /// Clears the per-page override, e.g. when a site rule was saved.
+    internal void ClearPageOverride() => perPageOverride = null;
+
+    /// Whether `url` stays on this page's explicit per-page override engine.
+    internal bool KeepsPageOverride(string url) {
+        if (perPageOverride is not { } active || active.Engine != Engine.Kind) return false;
+        if (new WebAddress(url).Origin == active.Origin) return true;
+        perPageOverride = null;
+        return false;
+    }
 
     /// The load the page makes now that its new engine created it, taken
     /// once: its address and the history entry it stands for, if any; null

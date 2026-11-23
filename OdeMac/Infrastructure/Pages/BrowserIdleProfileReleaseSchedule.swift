@@ -57,8 +57,10 @@ struct BrowserIdleProfileReleaseSchedule {
 
         var ready: [UUID] = []
         for state in states {
-            if !state.isIdle {
+            if state.hasLivePages {
                 trackedProfiles.insert(state.profileID)
+            }
+            if !state.isIdle {
                 idleSince.removeValue(forKey: state.profileID)
                 continue
             }

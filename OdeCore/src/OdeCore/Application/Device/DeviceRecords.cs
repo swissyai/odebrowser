@@ -39,6 +39,9 @@ internal sealed record DeviceRecords(IReadOnlyList<SavedWindow> Windows, IReadOn
     /// What each persistent Space's palette remembers, by Space.
     public IReadOnlyDictionary<Guid, PaletteMemory> PaletteMemories { get; init; } = new Dictionary<Guid, PaletteMemory>();
 
+    /// Each persistent Space's preferred engine on this device.
+    public IReadOnlyDictionary<Guid, EngineKind> SpaceEngines { get; init; } = new Dictionary<Guid, EngineKind>();
+
     /// The device's search catalog, or null before the platform first restored it.
     public SearchCatalog? SearchCatalog { get; init; }
 
@@ -89,6 +92,8 @@ internal sealed record DeviceRecords(IReadOnlyList<SavedWindow> Windows, IReadOn
         && Reopening.SequenceEqual(other.Reopening)
         && SitePermissions.SequenceEqual(other.SitePermissions)
         && SiteEngines.SequenceEqual(other.SiteEngines)
+        && SpaceEngines.Count == other.SpaceEngines.Count
+        && SpaceEngines.All(entry => other.SpaceEngines.TryGetValue(entry.Key, out var engine) && engine == entry.Value)
         && DefaultEngine == other.DefaultEngine
         && Shortcuts.SameAs(other.Shortcuts)
         && Links.Equals(other.Links);

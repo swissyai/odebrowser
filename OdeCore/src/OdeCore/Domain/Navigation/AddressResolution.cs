@@ -99,7 +99,7 @@ public sealed record AddressResolution(string Url, string? SearchQuery) {
     }
 
     /// Whether `value` names one of the browser's own pages.
-    private static bool IsInternalPage(string value) =>
+    internal static bool IsInternalPage(string value) =>
         value.StartsWith(ChromePrefix, StringComparison.OrdinalIgnoreCase)
         || value.StartsWith(OdePrefix, StringComparison.OrdinalIgnoreCase)
         || value.StartsWith(ChromeExtensionPrefix, StringComparison.OrdinalIgnoreCase);

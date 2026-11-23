@@ -132,6 +132,33 @@ final class BrowserIdleProfileReleaseScheduleTests: XCTestCase {
             [])
     }
 
+    func testShownOnlySpaceWithoutLivePagesIsNotTrackedOrReleased() {
+        var schedule = BrowserIdleProfileReleaseSchedule()
+        let webKitOnlyProfile = UUID()
+
+        // Showing a Space with zero live Chromium pages must not track or
+        // schedule it for Chromium profile release.
+        XCTAssertEqual(
+            schedule.profilesToRelease(
+                among: [.init(profileID: webKitOnlyProfile, isShown: true, hasLivePages: false, hasActiveWork: false)],
+                at: start),
+            [])
+        XCTAssertTrue(schedule.trackedProfiles.isEmpty)
+
+        let hiddenAt = start.addingTimeInterval(30)
+        XCTAssertEqual(
+            schedule.profilesToRelease(
+                among: [.init(profileID: webKitOnlyProfile, isShown: false, hasLivePages: false, hasActiveWork: false)],
+                at: hiddenAt),
+            [])
+        XCTAssertEqual(
+            schedule.profilesToRelease(
+                among: [.init(profileID: webKitOnlyProfile, isShown: false, hasLivePages: false, hasActiveWork: false)],
+                at: hiddenAt.addingTimeInterval(BrowserIdleProfileReleaseSchedule.defaultGracePeriod * 2)),
+            [])
+        XCTAssertTrue(schedule.trackedProfiles.isEmpty)
+    }
+
     func testReopenedProfileCanBeReleasedAgainAfterBecomingIdle() {
         var schedule = BrowserIdleProfileReleaseSchedule()
         let profile = UUID()

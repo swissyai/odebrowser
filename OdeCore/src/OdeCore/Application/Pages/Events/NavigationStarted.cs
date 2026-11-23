@@ -16,8 +16,8 @@ public sealed record NavigationStarted(Guid PageId, string Url, bool SameDocumen
     /// would. A navigation that replays the page's history stays on the
     /// engine that holds it: going back or forward is not a new navigation.
     internal override void Apply(Pages pages, Page page, PageTurn turn) {
-        if (!SameDocument && !page.OpenedByPage && !page.History.Replays(Url) && pages.Shown(page) is { } space && pages.Chosen(space, Url) is { } chosen
-            && !ReferenceEquals(chosen, page.Engine))
+        if (!SameDocument && !page.OpenedByPage && !page.History.Replays(Url) && !page.KeepsPageOverride(Url)
+            && pages.Shown(page) is { } space && pages.Chosen(space, Url) is { } chosen && !ReferenceEquals(chosen, page.Engine))
             pages.Rehost(page, chosen, Url, RehostReason.SiteChoice, turn);
     }
 

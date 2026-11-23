@@ -51,4 +51,80 @@ final class BrowserPageEngineMoveTests: XCTestCase {
         XCTAssertEqual(movedView.url?.absoluteString, "about:blank")
         XCTAssertNil(leftView.url)
     }
+
+    func testWebKitSpaceRoutesToWebKitWithoutStartingChromiumEvenWhenDeviceDefaultIsChromium() throws {
+        let webKitTab = TabState.Seed(
+            title: "WebKit Tab", url: URL(string: "https://example.com/")!, placement: .current)
+        let webKitSpace = SpaceState.Seed(
+            id: UUID(), profileID: UUID(), name: "WebKit Space", symbol: "safari",
+            accent: .teal, folders: [], tabs: [webKitTab])
+        let defaultTab = TabState.Seed(
+            title: "Default Tab", url: URL(string: "https://example.org/")!, placement: .current)
+        let defaultSpace = SpaceState.Seed(
+            id: UUID(), profileID: UUID(), name: "Default Space", symbol: "globe",
+            accent: .teal, folders: [], tabs: [defaultTab])
+
+        let core = OdeCore()
+        let recordingChromium = RecordingChromiumBinding()
+        core.engines.register(recordingChromium, isDefault: true)
+        core.engines.register(WebKitEngineBinding(keepsProfilesInMemory: true), isDefault: false)
+
+        let browser = BrowserStore(
+            seed: SessionState.Seed(spaces: [webKitSpace, defaultSpace]),
+            showing: webKitSpace.id,
+            tabs: [webKitSpace.id: webKitTab.id, defaultSpace.id: defaultTab.id],
+            core: core)
+        let pool = BrowserPagePool(browser: browser, usesEphemeralWebsiteDataStores: true)
+
+        try core.send(SelectSpaceEngine(spaceID: webKitSpace.id, engine: .webKit))
+        XCTAssertEqual(core.state.effectiveDefaultEngine(forSpace: webKitSpace.id), .webKit)
+        XCTAssertFalse(core.state.defaultEngineSupports(.extensions, inSpace: webKitSpace.id))
+        XCTAssertEqual(core.state.effectiveDefaultEngine(forSpace: defaultSpace.id), .chromium)
+        XCTAssertTrue(core.state.defaultEngineSupports(.extensions, inSpace: defaultSpace.id))
+        XCTAssertTrue(recordingChromium.commands.isEmpty)
+
+        // Opening a tab in the WebKit Space hosts it on WebKit and never touches Chromium.
+        pool.present(tab: webKitTab.id, in: webKitSpace.id)
+        let webKitPage = try XCTUnwrap(pool.presentedPage(for: webKitTab.id))
+        XCTAssertNotNil(webKitPage.webKitView)
+        XCTAssertEqual(webKitPage.corePage.state?.engine, .webKit)
+        XCTAssertTrue(recordingChromium.commands.isEmpty)
+
+        // A Space without an override continues to route to Chromium (device/product default).
+        pool.present(tab: defaultTab.id, in: defaultSpace.id)
+        XCTAssertTrue(
+            recordingChromium.commands.contains {
+                if case .createPage = $0 { return true }
+                return false
+            })
+
+        // Clearing the Space override returns it to the device default.
+        try core.send(SelectSpaceEngine(spaceID: webKitSpace.id, engine: nil))
+        XCTAssertEqual(core.state.effectiveDefaultEngine(forSpace: webKitSpace.id), .chromium)
+        XCTAssertTrue(core.state.defaultEngineSupports(.extensions, inSpace: webKitSpace.id))
+    }
 }
+
+@MainActor
+private final class RecordingChromiumBinding: EngineBinding {
+    let integration = BrowserEngineRegistration.chromium
+    private(set) var commands: [EngineCommand] = []
+    private weak var engines: Engines?
+
+    func attach(to engines: Engines) {
+        self.engines = engines
+    }
+
+    func host(_ page: CorePage) -> any EngineHostedPage {
+        StubHostedPage()
+    }
+
+    func run(_ command: EngineCommand) {
+        commands.append(command)
+    }
+
+    func icon(of pageID: UUID) -> Data? { nil }
+}
+
+@MainActor
+private final class StubHostedPage: EngineHostedPage {}

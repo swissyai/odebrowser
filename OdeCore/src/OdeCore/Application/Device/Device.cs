@@ -107,6 +107,7 @@ internal sealed partial class Device {
         lastUse = records.Windows.Count == 0 ? 0 : records.Windows.Max(record => record.Used);
         keptPermissions.Restore(records.SitePermissions);
         keptEngines.Restore(records.SiteEngines);
+        foreach (var (space, engine) in records.SpaceEngines) spaceEngines[space] = engine;
         defaultEngine = records.DefaultEngine;
         shortcuts = records.Shortcuts;
         links = records.Links;
@@ -345,6 +346,7 @@ internal sealed partial class Device {
         [.. keptPermissions.PersistentRecords], [.. keptEngines.Choices], shortcuts, links, keptSetupDraft, setupCompleted,
         new HashSet<DeviceAdoption>(adopted), [.. keptTabGroups], defaultEngine) {
         PaletteMemories = paletteMemories,
+        SpaceEngines = new Dictionary<Guid, EngineKind>(spaceEngines),
         SearchCatalog = searchCatalog,
         Agents = agents,
         Downloads = keptDownloads,

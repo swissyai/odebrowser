@@ -26,7 +26,7 @@ public sealed record Navigate(Guid PageId, string Input) : PageIntent {
         bool isPrivate = pages.Device.Workspace(page.WorkspaceId).Kind.IsPrivate;
         var url = resolve(pages.Device.SearchCatalog.For(space.Settings.BrowsingPreferences, isPrivate),
             page.Engine.Supports(EngineCapability.InternalPages));
-        if (pages.Chosen(space, url) is { } chosen && !ReferenceEquals(chosen, page.Engine)) {
+        if (!page.KeepsPageOverride(url) && pages.Chosen(space, url) is { } chosen && !ReferenceEquals(chosen, page.Engine)) {
             turn.Closing.Move(page, chosen, url, RehostReason.SiteChoice, remembersSite: false, turn);
             return;
         }

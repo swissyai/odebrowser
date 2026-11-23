@@ -183,9 +183,10 @@ internal sealed class Pages(Device device, Engines engines, IClock clock, IIdSou
     /// The engine a new page in `space` opens on: its opener's, when another
     /// page opened it, so a page never leaves the engine of the page that
     /// opened it; otherwise the registered engine chosen for the site `tab`
-    /// shows, or the default engine. Null when no engine is the default.
+    /// shows, or the Space's preferred engine, or the default engine. Null when
+    /// no engine is the default.
     internal Engine? Opening(SpaceState space, TabState? tab, Page? opener) =>
-        opener?.Engine ?? Chosen(space, tab) ?? engines.Default;
+        opener?.Engine ?? Chosen(space, tab) ?? SpaceEngine(space, tab?.Url) ?? engines.Default;
 
     /// The page `pageId` names as the opener of a new page in `space` of
     /// `workspaceId`: one the core hosts in that workspace and the Space's
@@ -196,18 +197,33 @@ internal sealed class Pages(Device device, Engines engines, IClock clock, IIdSou
             ? opener
             : null;
 
-    /// The registered engine chosen for the site `tab` shows, or null when
-    /// none is, or for a page without a tab, which opens before it has an
-    /// address.
+    /// The registered engine chosen for the site `tab` shows (or its Space), or
+    /// null when none is, or for a page without a tab, which opens before it
+    /// has an address.
     internal Engine? Chosen(SpaceState space, TabState? tab) => tab?.Url is { } url ? Chosen(space, url) : null;
 
     /// The registered engine chosen in `space` for the site `url` belongs to,
-    /// or null when none is. The person's choice comes first; a protected
-    /// video service otherwise opens in an engine that plays its media.
+    /// or `space`'s preferred engine when no site choice or protected-media
+    /// routing applies. Internal pages are skipped when the Space's engine
+    /// cannot host them.
     internal Engine? Chosen(SpaceState space, string url) {
-        if (new WebAddress(url).Origin is not { } origin) return null;
-        if (device.ChosenEngine(space.Id, origin) is { } kind) return engines.Registered(kind);
-        return ProtectedMediaService.Serving(origin) is not null ? engines.PlayingProtectedMedia(except: null) : null;
+        if (Domain.AddressResolution.IsInternalPage(url)) return SpaceEngine(space, url);
+        if (new WebAddress(url).Origin is { } origin) {
+            if (device.ChosenEngine(space.Id, origin) is { } kind) return engines.Registered(kind);
+            if (ProtectedMediaService.Serving(origin) is not null
+                && engines.PlayingProtectedMedia(except: null) is { } media)
+                return media;
+        }
+        return SpaceEngine(space, url);
+    }
+
+    /// The registered engine preferred for `space`, skipping internal URLs when
+    /// that engine does not support internal pages.
+    private Engine? SpaceEngine(SpaceState space, string? url = null) {
+        if (device.SpaceEngine(space.Id) is not { } kind || engines.Registered(kind) is not { } engine) return null;
+        if (url is not null && Domain.AddressResolution.IsInternalPage(url) && !engine.Supports(EngineCapability.InternalPages))
+            return null;
+        return engine;
     }
 
     #endregion

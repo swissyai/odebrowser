@@ -50,7 +50,7 @@
         let pages: BrowserPagePool
 
         var body: some View {
-            if browser.core.state.defaultEngineSupports(.extensions) || pinnedActionPage != nil {
+            if browser.core.state.defaultEngineSupports(.extensions, inSpace: space.id) || pinnedActionPage != nil {
                 BrowserPinnedExtensionStrip(
                     page: pinnedActionPage,
                     space: space,
@@ -75,7 +75,7 @@
         let browser: BrowserStore
 
         var body: some View {
-            if browser.core.state.defaultEngineSupports(.extensions) || page?.chromiumPage != nil {
+            if browser.core.state.defaultEngineSupports(.extensions, inSpace: space.id) || page?.chromiumPage != nil {
                 BrowserPinnedExtensionStrip(page: page?.chromiumPage, space: space, placement: .toolbar)
             }
         }

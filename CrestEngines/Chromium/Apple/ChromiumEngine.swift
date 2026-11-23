@@ -78,6 +78,11 @@
         // MARK: - Actions - Pages
 
         func host(_ page: CorePage) -> any EngineHostedPage {
+            if let state = page.state,
+                let profileID = core?.state.workspaces[state.workspaceID]?.spaces.model(state.spaceID)?.profileID
+            {
+                ChromiumComposition.idleProfileRelease.noteProfileLoaded(profileID)
+            }
             let native = ChromiumNativePage(id: page.id, engine: self)
             hold(native)
             return ChromiumPageAdapter(native)

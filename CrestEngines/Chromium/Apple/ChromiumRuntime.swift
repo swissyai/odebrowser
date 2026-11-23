@@ -9,17 +9,30 @@
     final class ChromiumRuntime: NativeEngineBinding {
         // MARK: - Static Variables
 
+        private static var userDataDirectory: URL {
+            let support = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support", isDirectory: true)
+            let prefix = "--user-data-dir="
+            return ProcessInfo.processInfo.arguments.last { $0.hasPrefix(prefix) }
+                .map { URL(fileURLWithPath: String($0.dropFirst(prefix.count)), isDirectory: true) }
+                ?? support.appendingPathComponent("Crest/Chromium", isDirectory: true)
+        }
+
         /// The companion-app registrations the engine reads from its own
         /// profile folder: the one the launch names, or the product's.
         private static var nativeMessagingHosts: BrowserNativeMessagingHosts {
             let support = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support", isDirectory: true)
-            let prefix = "--user-data-dir="
-            let userData =
-                ProcessInfo.processInfo.arguments.last { $0.hasPrefix(prefix) }
-                .map { URL(fileURLWithPath: String($0.dropFirst(prefix.count)), isDirectory: true) }
-                ?? support.appendingPathComponent("Crest/Chromium", isDirectory: true)
-            return BrowserNativeMessagingHosts(userData: userData, applicationSupport: support)
+            return BrowserNativeMessagingHosts(userData: userDataDirectory, applicationSupport: support)
+        }
+
+        private static func hasProfileDirectory(for profileID: UUID) -> Bool {
+            let userData = userDataDirectory
+            let candidates = [
+                userData.appendingPathComponent("Crest-\(profileID.uuidString.lowercased())", isDirectory: true),
+                userData.appendingPathComponent("Crest-\(profileID.uuidString)", isDirectory: true),
+            ]
+            return candidates.contains { FileManager.default.fileExists(atPath: $0.path) }
         }
 
         // MARK: - Variables
@@ -86,11 +99,29 @@
 
         fileprivate func run(_ bytes: [UInt8]) {
             guard let binding else {
+                var reader = WireReader(bytes)
+                if let command = try? EngineCommand(from: &reader),
+                    case .eraseProfileData(let erase) = command,
+                    erase.ephemeral || !Self.hasProfileDirectory(for: erase.profileID)
+                {
+                    let erasureID = erase.erasureID
+                    DispatchQueue.main.async { [weak self] in
+                        self?.reportDataErased(erasureID)
+                    }
+                    return
+                }
                 commands.append(bytes)
                 requestStart()
                 return
             }
             bytes.withUnsafeBufferPointer { binding.run?(binding.context, $0.baseAddress, $0.count) }
+        }
+
+        private func reportDataErased(_ erasureID: UUID) {
+            guard binding == nil, let report else { return }
+            var writer = WireWriter()
+            DataErased(erasureID: erasureID, erased: true).encodeEngineEvent(into: &writer)
+            _ = writer.bytes.withUnsafeBufferPointer { report(app, engineID, $0.baseAddress, $0.count) }
         }
 
         // MARK: - Actions - Pages

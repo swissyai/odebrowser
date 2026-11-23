@@ -204,6 +204,25 @@ struct BrowserSettingsSpaceMenu: View {
         Divider()
         BrowserSpaceGroupMenuItems(
             browser: browser, space: space, requestGroupChange: requestGroupChange, addSubSpace: addSubSpace)
+        if availableEngines.count > 1 {
+            Divider()
+            Menu("Preferred Engine", systemImage: "cpu") {
+                ForEach(engineChoices) { choice in
+                    Button {
+                        browser.setSpaceEngine(choice.engine, in: space.id)
+                    } label: {
+                        Label {
+                            Text(choice.title(defaultEngine: deviceDefaultEngine))
+                        } icon: {
+                            if choice.engine == currentSpaceEngine {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                .odeMenuActionLabelStyle()
+            }
+        }
         Divider()
         Toggle("Lock Space", systemImage: "lock", isOn: lock)
         Divider()
@@ -222,5 +241,21 @@ struct BrowserSettingsSpaceMenu: View {
                 )
             }
         }
+    }
+
+    private var availableEngines: [EngineKind] {
+        browser.core.state.engines?.engines.map(\.kind) ?? []
+    }
+
+    private var deviceDefaultEngine: EngineKind? {
+        browser.core.state.engines?.engines.first(where: \.isDefault)?.kind
+    }
+
+    private var currentSpaceEngine: EngineKind? {
+        browser.core.state.enginePreferences.spaceRules.first { $0.spaceID == space.id }?.engine
+    }
+
+    private var engineChoices: [BrowserSpaceEngineChoice] {
+        [BrowserSpaceEngineChoice(engine: nil)] + availableEngines.map { BrowserSpaceEngineChoice(engine: $0) }
     }
 }

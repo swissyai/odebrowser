@@ -29,6 +29,10 @@ internal sealed partial class Device {
     private readonly SiteEngineLedger keptEngines = new();
     /// Every other Space's choices, which live as long as the process.
     private readonly SiteEngineLedger passingEngines = new();
+    /// Each persistent Space's preferred engine, which the device store keeps.
+    private readonly Dictionary<Guid, EngineKind> spaceEngines = [];
+    /// Each private or unkept Space's preferred engine, which lives as long as the process.
+    private readonly Dictionary<Guid, EngineKind> passingSpaceEngines = [];
     private EngineKind? defaultEngine;
 
     /// The person's default choice, separate from what this composition carries.
@@ -37,7 +41,9 @@ internal sealed partial class Device {
     /// Persistent engine choices only. Private choices never enter Settings.
     internal EnginePreferences EnginePreferences {
         get {
-            lock (gate) return new(defaultEngine, [.. keptEngines.Choices.Select(choice => new SiteEngineRule(choice.Origin, choice.Engine))]);
+            lock (gate) return new(defaultEngine,
+                [.. keptEngines.Choices.Select(choice => new SiteEngineRule(choice.Origin, choice.Engine))],
+                [.. spaceEngines.OrderBy(entry => entry.Key).Select(entry => new SpaceEngineRule(entry.Key, entry.Value))]);
         }
     }
 
@@ -77,6 +83,38 @@ internal sealed partial class Device {
             if (defaultEngine == engine) return;
             defaultEngine = engine;
             KeepEnginePreferences(changes);
+        }
+    }
+
+    /// Chooses the engine new pages open on in `spaceId`; null returns the
+    /// Space to the device's default. Refused for a locked Space.
+    internal void SelectSpaceEngine(Guid spaceId, EngineKind? engine, ChangeFeed changes) {
+        ArgumentNullException.ThrowIfNull(changes);
+        var (_, locked) = ChoiceScope(spaceId);
+        if (locked) throw new Rejected(new SpaceLocked(spaceId));
+        bool isPrivate = IsPrivate(spaceId);
+        lock (gate) {
+            if (isPrivate) {
+                if (engine is null) passingSpaceEngines.Remove(spaceId);
+                else passingSpaceEngines[spaceId] = engine;
+                return;
+            }
+            bool changed = engine is null
+                ? spaceEngines.Remove(spaceId)
+                : !spaceEngines.TryGetValue(spaceId, out var current) || current != engine;
+            if (!changed) return;
+            if (engine is null) spaceEngines.Remove(spaceId);
+            else spaceEngines[spaceId] = engine;
+            KeepEnginePreferences(changes);
+        }
+    }
+
+    /// Forgets a deleted Space's preferred engine.
+    public void ForgetSpaceEngine(Guid spaceId, ChangeFeed changes) {
+        ArgumentNullException.ThrowIfNull(changes);
+        lock (gate) {
+            passingSpaceEngines.Remove(spaceId);
+            if (spaceEngines.Remove(spaceId)) KeepEnginePreferences(changes);
         }
     }
 
@@ -132,6 +170,16 @@ internal sealed partial class Device {
         ArgumentNullException.ThrowIfNull(origin);
         var (keeps, _) = ChoiceScope(spaceId);
         lock (gate) return (keeps ? null : passingEngines.Chosen(spaceId, origin)) ?? keptEngines.Chosen(null, origin);
+    }
+
+    /// The engine chosen for new pages in `spaceId`, or null when the Space
+    /// follows the device's default. Called without the device lock, since it
+    /// reads the sessions.
+    public EngineKind? SpaceEngine(Guid spaceId) {
+        bool isPrivate = IsPrivate(spaceId);
+        lock (gate) return isPrivate
+            ? (passingSpaceEngines.TryGetValue(spaceId, out var passing) ? passing : null)
+            : (spaceEngines.TryGetValue(spaceId, out var kept) ? kept : null);
     }
 
     #endregion

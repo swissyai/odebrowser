@@ -52,6 +52,7 @@ public sealed record FinishDeletingSpace(Guid WorkspaceId, Guid WindowId, Guid S
         app.Device.ForgetLinks(SpaceId, changes);
         app.Device.ForgetAgents(SpaceId, changes);
         app.Device.ForgetBlockingSites(SpaceId, changes);
+        app.Device.ForgetSpaceEngine(SpaceId, changes);
     }
 
     #endregion

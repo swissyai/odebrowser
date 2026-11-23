@@ -36,10 +36,14 @@
 
         func noteProfileLoaded(_ profileID: UUID) {
             schedule.noteLoaded(profileID)
+            start()
         }
 
         func noteProfileReleased(_ profileID: UUID) {
             schedule.noteReleased(profileID)
+            if schedule.trackedProfiles.isEmpty {
+                stop()
+            }
         }
 
         // MARK: - Actions - Evaluation
@@ -88,6 +92,8 @@
             for space in spaces
             where shownProfileIDs.contains(space.profileID)
                 && ChromiumComposition.extensions.isProfileReleased(space.profileID)
+                && (core.state.defaultEngineSupports(.extensions, inSpace: space.id)
+                    || liveChromiumProfileIDs.contains(space.profileID))
             {
                 ChromiumComposition.extensions.prepare(space.identity)
             }
@@ -132,10 +138,14 @@
 
             let toRelease = schedule.profilesToRelease(
                 among: states, at: now, efficiencyMode: BrowserEfficiencyModeMonitor.shared.isActive)
-            guard !toRelease.isEmpty else { return }
-            DiagnosticLog.pages.notice(
-                "Releasing idle Chromium profiles: \(toRelease.map(\.uuidString))")
-            engineHost.disposePages([], windows: [], releaseProfiles: toRelease)
+            if !toRelease.isEmpty {
+                DiagnosticLog.pages.notice(
+                    "Releasing idle Chromium profiles: \(toRelease.map(\.uuidString))")
+                engineHost.disposePages([], windows: [], releaseProfiles: toRelease)
+            }
+            if schedule.trackedProfiles.isEmpty {
+                stop()
+            }
         }
     }
 #endif

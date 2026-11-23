@@ -2779,6 +2779,7 @@ struct EngineNotRegistered: Equatable, Sendable {
 struct EnginePreferences: Equatable, Sendable {
     let defaultEngine: EngineKind?
     let rules: [SiteEngineRule]
+    let spaceRules: [SpaceEngineRule]
 }
 
 struct EnginePreferencesChanged: CoreChange, Equatable, Sendable {
@@ -6337,6 +6338,11 @@ struct SelectDefaultEngine: Intent, Equatable, Sendable {
     let engine: EngineKind?
 }
 
+struct SelectSpaceEngine: Intent, Equatable, Sendable {
+    let spaceID: UUID
+    let engine: EngineKind?
+}
+
 struct SelectedRoot: Equatable, Sendable, Identifiable {
     let id: UUID
     let kind: SidebarRowKind
@@ -7271,6 +7277,11 @@ struct SpaceEmblem: Equatable, Sendable {
     var sealTeeth: Int
     var showsOutline: Bool
     var depth: EmblemDepth
+}
+
+struct SpaceEngineRule: Equatable, Sendable {
+    let spaceID: UUID
+    let engine: EngineKind
 }
 
 struct SpaceIsPrivate: Equatable, Sendable {

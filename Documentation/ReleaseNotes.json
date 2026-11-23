@@ -1707,6 +1707,10 @@
     "chromium-idle-profile-release": {
       "category": "improved",
       "message": "Release idle Chromium Space profiles after 5 minutes (1 minute in Efficiency Mode) when no window shows the Space and no Chromium pages, downloads, extension installs, or data operations are active, and reload extension inventories when shown again."
+    },
+    "per-space-engine-choice": {
+      "category": "new",
+      "message": "Allow each Space to choose a preferred browser engine (Default, Chromium, or WebKit) in Space settings while preserving site rules, per-page overrides, and protected media routing without starting Chromium for WebKit-only Spaces."
     }
   }
 }

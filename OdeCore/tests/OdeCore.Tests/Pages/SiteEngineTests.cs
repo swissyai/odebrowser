@@ -327,4 +327,132 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(EngineKind.WebKit, CreatedOn(kept, chromiumAgain, webKitAgain));
         Assert.Equal(EngineKind.Chromium, CreatedOn(unkept, chromiumAgain, webKitAgain));
     }
+
+    [Fact]
+    public void SpaceEnginePersistsClearsCleansUpOnDeletionAndRespectsPrecedence() {
+        using var directory = new StorageDirectory();
+        Guid webKitSpace, defaultSpace;
+        {
+            var (app, workspace, spaces) = DeviceApp(directory);
+            using var disposal = app;
+            var (chromium, webKit) = (new RecordingEngine(), new RecordingEngine());
+            var chromiumEngine = app.RegisterEngine(
+                new EngineRegistration(EngineKind.Chromium, [.. EngineCapability.Required, EngineCapability.InternalPages], IsDefault: true),
+                chromium.Run);
+            var webKitEngine = app.RegisterEngine(
+                new EngineRegistration(EngineKind.WebKit, [.. EngineCapability.Required, EngineCapability.ProtectedMedia], IsDefault: false),
+                webKit.Run);
+            webKitSpace = SpaceId(spaces[0]!);
+            defaultSpace = SpaceId(spaces[1]!);
+            var window = Guid.NewGuid();
+            app.Send(new OpenWindow(window, workspace, Saved: false, null, webKitSpace, [], RestoresTabs: true));
+
+            // Assigning WebKit to a Space updates EnginePreferences without starting Chromium or moving open pages.
+            var changed = app.Send(new SelectSpaceEngine(webKitSpace, EngineKind.WebKit));
+            Assert.Equal([new SpaceEngineRule(webKitSpace, EngineKind.WebKit)],
+                Assert.Single(changed.OfType<EnginePreferencesChanged>()).Preferences.SpaceRules);
+            Assert.Empty(chromium.Commands);
+            Assert.Empty(webKit.Commands);
+
+            // Space engine > Device default > Product default.
+            var (_, webKitTabPage) = LiveTab(app, webKitEngine, workspace, window, webKitSpace, "https://example.com/start");
+            Assert.Equal(EngineKind.WebKit, CreatedOn(webKitTabPage, chromium, webKit));
+            Assert.Empty(chromium.Commands);
+
+            var (_, defaultTabPage) = LiveTab(app, chromiumEngine, workspace, window, defaultSpace, "https://example.com/other");
+            Assert.Equal(EngineKind.Chromium, CreatedOn(defaultTabPage, chromium, webKit));
+
+            // Site rule > Space engine; leaving a site-ruled origin returns to the Space's engine.
+            var siteRuleUrl = "https://site-ruled.example/app";
+            app.Send(new ChooseSiteEngine(webKitSpace, new WebAddress(siteRuleUrl).Origin!, EngineKind.Chromium));
+            app.Report(webKitEngine, new NavigationStarted(webKitTabPage, siteRuleUrl, SameDocument: false));
+            app.Drain();
+            Assert.Equal(webKitTabPage, Assert.IsType<CreatePage>(chromium.Commands[^1]).PageId);
+            app.Report(chromiumEngine, new PageCreated(webKitTabPage));
+            app.Drain();
+
+            // Internal URLs skip rehosting when the Space engine lacks InternalPages.
+            app.Report(chromiumEngine, new NavigationStarted(webKitTabPage, "chrome://settings", SameDocument: false));
+            Assert.Empty(app.Drain().OfType<PageRehosted>());
+
+            // Navigating to a non-ruled site returns to the Space's WebKit engine.
+            app.Report(chromiumEngine, new NavigationStarted(webKitTabPage, "https://example.com/back", SameDocument: false));
+            app.Drain();
+            Assert.Equal(webKitTabPage, Assert.IsType<CreatePage>(webKit.Commands[^1]).PageId);
+            app.Report(webKitEngine, new PageCreated(webKitTabPage));
+            app.Drain();
+
+            // Per-page override > Site rule > Space engine (same origin does not bounce back to WebKit).
+            app.Send(new RehostPage(webKitTabPage, EngineKind.Chromium));
+            app.Report(webKitEngine, new BeforeUnloadAnswered(webKitTabPage, Proceeds: true));
+            app.Drain();
+            app.Report(chromiumEngine, new PageCreated(webKitTabPage));
+            app.Drain();
+            app.Report(chromiumEngine, new NavigationStarted(webKitTabPage, "https://example.com/subpage", SameDocument: false));
+            app.Report(chromiumEngine, new NavigationCommitted(webKitTabPage, "https://example.com/subpage", SameDocument: false));
+            Assert.Empty(app.Drain().OfType<PageRehosted>());
+
+            // Protected media auto-move > Per-page override (unless an explicit site rule exists).
+            app.Report(chromiumEngine, new ProtectedMediaUnavailable(webKitTabPage, KeySystem.Widevine));
+            app.Report(chromiumEngine, new BeforeUnloadAnswered(webKitTabPage, Proceeds: true));
+            var mediaMove = app.Drain();
+            Assert.Equal(RehostReason.ProtectedMedia, Assert.Single(mediaMove.OfType<PageRehosted>()).Reason);
+            app.Report(webKitEngine, new PageCreated(webKitTabPage));
+            app.Drain();
+
+            // Known protected-media service > Space engine when the Space engine is Chromium.
+            app.Send(new SelectSpaceEngine(defaultSpace, EngineKind.Chromium));
+            var (_, netflixPage) = LiveTab(app, webKitEngine, workspace, window, defaultSpace, "https://www.netflix.com/browse");
+            Assert.Equal(EngineKind.WebKit, CreatedOn(netflixPage, chromium, webKit));
+
+            // Locked Space and unregistered engine are refused.
+            app.Send(new LockSpace(defaultSpace));
+            Assert.Equal(new SpaceLocked(defaultSpace), Assert.Throws<Rejected>(() =>
+                app.Send(new SelectSpaceEngine(defaultSpace, EngineKind.WebKit))).Rejection);
+            TestGrants.Unlock(app.Send, workspace, defaultSpace);
+            app.Send(new SelectSpaceEngine(defaultSpace, null));
+            Assert.Equal([new SpaceEngineRule(webKitSpace, EngineKind.WebKit)],
+                app.Query(new GetEnginePreferences()).SpaceRules);
+        }
+
+        // Persists across relaunch in device_space_engine, clears back to null, and cleans up on Space deletion.
+        {
+            var (relaunched, workspace, spaces) = DeviceApp(directory);
+            using var disposal = relaunched;
+            var (chromium, webKit) = (new RecordingEngine(), new RecordingEngine());
+            var chromiumEngine = relaunched.RegisterEngine(
+                new EngineRegistration(EngineKind.Chromium, EngineCapability.Required, IsDefault: true), chromium.Run);
+            var webKitEngine = relaunched.RegisterEngine(new EngineRegistration(EngineKind.WebKit, EngineCapability.Required, IsDefault: false),
+                webKit.Run);
+            Assert.Equal([new SpaceEngineRule(webKitSpace, EngineKind.WebKit)],
+                relaunched.Query(new GetEnginePreferences()).SpaceRules);
+
+            var window = Guid.NewGuid();
+            relaunched.Send(new OpenWindow(window, workspace, Saved: false, null, webKitSpace, [], RestoresTabs: true));
+            var page = Guid.NewGuid();
+            var tab = relaunched.Workspace(workspace).Current.Spaces.Single(space => space.Id == webKitSpace).Tabs.First();
+            relaunched.Send(new OpenPage(page, workspace, webKitSpace, tab.Id, window));
+            Assert.Equal(EngineKind.WebKit, CreatedOn(page, chromium, webKit));
+            Assert.Empty(chromium.Commands);
+
+            // Clearing back to Default (null) removes the Space rule.
+            relaunched.Send(new SelectSpaceEngine(webKitSpace, null));
+            Assert.Empty(relaunched.Query(new GetEnginePreferences()).SpaceRules);
+
+            // Deleting a Space cleans up its device_space_engine entry.
+            relaunched.Send(new SelectSpaceEngine(defaultSpace, EngineKind.WebKit));
+            Assert.Equal([new SpaceEngineRule(defaultSpace, EngineKind.WebKit)],
+                relaunched.Query(new GetEnginePreferences()).SpaceRules);
+            var operation = Guid.NewGuid();
+            relaunched.Send(new BeginDeletingSpace(workspace, window, defaultSpace, operation));
+            var profileId = ProfileId(spaces[1]!);
+            relaunched.Send(new DeleteProfileData(Guid.NewGuid(), profileId, Ephemeral: false));
+            relaunched.Report(chromiumEngine, new DataErased(
+                Assert.IsType<EraseProfileData>(chromium.Commands.Last(c => c is EraseProfileData)).ErasureId, Erased: true));
+            relaunched.Report(webKitEngine, new DataErased(
+                Assert.IsType<EraseProfileData>(webKit.Commands.Last(c => c is EraseProfileData)).ErasureId, Erased: true));
+            relaunched.Send(new FinishDeletingSpace(workspace, window, defaultSpace, operation));
+            Assert.Empty(relaunched.Query(new GetEnginePreferences()).SpaceRules);
+        }
+    }
 }

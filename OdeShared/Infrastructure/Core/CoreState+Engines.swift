@@ -21,6 +21,27 @@ extension CoreState {
         return engines.engines.first(where: \.isDefault)?.capabilities.contains(capability) == true
     }
 
+    /// The engine new pages in `spaceID` open on when no site rule applies:
+    /// the Space's own choice when set and registered, else the device's
+    /// default engine.
+    func effectiveDefaultEngine(forSpace spaceID: UUID) -> EngineKind? {
+        if let spaceEngine = enginePreferences.spaceRules.first(where: { $0.spaceID == spaceID })?.engine,
+            engines?.engines.contains(where: { $0.kind == spaceEngine }) == true
+        {
+            return spaceEngine
+        }
+        return engines?.engines.first(where: \.isDefault)?.kind
+    }
+
+    /// Whether `spaceID`'s effective default engine supports `capability`.
+    func defaultEngineSupports(_ capability: EngineCapability, inSpace spaceID: UUID) -> Bool {
+        guard let engines else { return true }
+        guard let effective = effectiveDefaultEngine(forSpace: spaceID) else {
+            return defaultEngineSupports(capability)
+        }
+        return engines.engines.first(where: { $0.kind == effective })?.capabilities.contains(capability) == true
+    }
+
     // MARK: - Actions - Badges
 
     /// The engine whose badge the tab's icon wears: the one its page runs on,

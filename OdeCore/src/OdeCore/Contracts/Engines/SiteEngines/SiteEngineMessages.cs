@@ -5,6 +5,9 @@ namespace OdeCore.Contracts;
 /// A website explicitly assigned to an engine on this device.
 public sealed record SiteEngineRule(SiteOrigin Origin, EngineKind Engine);
 
+/// A Space explicitly assigned to an engine on this device.
+public sealed record SpaceEngineRule(Guid SpaceId, EngineKind Engine);
+
 #endregion
 
 #region Changes
