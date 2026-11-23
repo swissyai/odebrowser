@@ -25,6 +25,15 @@ enum BrowserExtensionSidePanelHosts {
         }
         return host
     }
+    /// Every page ID that currently holds an extension side panel in any open
+    /// browser window.
+    static var activePageIDs: Set<UUID> {
+        hosts.values.reduce(into: Set<UUID>()) { result, reference in
+            guard let host = reference.host else { return }
+            result.formUnion(host.activePageIDs)
+        }
+    }
+
     /// The page's panel document went away with the page, or gave way to
     /// another, in whichever window last showed it.
     static func release(_ pageID: UUID) {

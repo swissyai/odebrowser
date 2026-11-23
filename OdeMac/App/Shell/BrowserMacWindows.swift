@@ -71,6 +71,10 @@ final class BrowserMacWindows {
     private var controllers: [BrowserMacWindowController] = []
     /// The content of each Quick Window open now, by its identity.
     private var quickWindows: [UUID: QuickWindow] = [:]
+    /// Profiles currently shown in open Quick Windows.
+    var quickWindowProfileIDs: Set<UUID> {
+        Set(quickWindows.values.map(\.request.value.assignment.profileID))
+    }
     /// The windows this launch opens, held back while first-run setup stands
     /// in front of them.
     private var heldLaunch: LaunchWindowPlan?

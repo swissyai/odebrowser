@@ -70,6 +70,9 @@ final class ChromiumExtensionStore {
 
     // MARK: - Variables
 
+    /// Profiles whose Chromium profile was released while idle and whose
+    /// extension inventory in core state needs re-loading when shown again.
+    @ObservationIgnored private var releasedProfiles: Set<UUID> = []
     /// Advances for a change that reaches every Space's rows.
     var revision = 0
     @ObservationIgnored private var profileRevisions: [UUID: ProfileExtensionRevision] = [:]
@@ -139,16 +142,29 @@ final class ChromiumExtensionStore {
     /// Asks the core to list `space`'s extensions, which the engine loads the
     /// Space's profile for. A Space the core refuses lists nothing.
     func load(_ space: BrowserSpaceIdentity) {
+        releasedProfiles.remove(space.profileID)
+        ChromiumComposition.idleProfileRelease.noteProfileLoaded(space.profileID)
         send(ListExtensions(spaceID: space.id, engine: .chromium), reportsRefusal: false)
     }
 
     /// Makes sure the Space's engine profile is listed, so its pinned row
     /// shows before anything has been opened in it. Idempotent: a Space the
-    /// core already lists is left as it is, so the row can ask on every
-    /// appearance and every Space change.
+    /// core already lists is left as it is, unless its profile was released
+    /// while idle.
     func prepare(_ space: BrowserSpaceIdentity) {
-        guard core?.state.installedExtensions[.chromium]?[space.profileID] == nil else { return }
-        load(space)
+        if releasedProfiles.remove(space.profileID) != nil
+            || core?.state.installedExtensions[.chromium]?[space.profileID] == nil
+        {
+            load(space)
+        }
+    }
+
+    func noteProfileReleased(_ profileID: UUID) {
+        releasedProfiles.insert(profileID)
+    }
+
+    func isProfileReleased(_ profileID: UUID) -> Bool {
+        releasedProfiles.contains(profileID)
     }
 
     /// The name of the password manager extension on in the Space that

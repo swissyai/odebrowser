@@ -1703,6 +1703,10 @@
     "efficiency-mode-battery-saver": {
       "category": "new",
       "message": "Add Efficiency Mode (Automatic with macOS Low Power Mode, On, or Off) in Appearance settings to cap sleeping-tab delays at 5 minutes and pause background tab preview polling."
+    },
+    "chromium-idle-profile-release": {
+      "category": "improved",
+      "message": "Release idle Chromium Space profiles after 5 minutes (1 minute in Efficiency Mode) when no window shows the Space and no Chromium pages, downloads, extension installs, or data operations are active, and reload extension inventories when shown again."
     }
   }
 }

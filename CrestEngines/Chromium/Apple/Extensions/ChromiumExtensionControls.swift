@@ -19,6 +19,7 @@ struct BrowserPinnedExtensionStrip: View {
     /// The Space whose row this is, in the read model.
     let space: SpaceModel
     var placement = Placement.sidebar
+    var isShown = true
     private var store: ChromiumExtensionStore { ChromiumComposition.extensions }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(BrowserExtensionSidePanelHost.self) private var sidePanel: BrowserExtensionSidePanelHost?
@@ -56,7 +57,8 @@ struct BrowserPinnedExtensionStrip: View {
             }
         }
         .animation(reduceMotion ? nil : SpacePagerSettlement.standardAnimation, value: actions.map(\.id))
-        .task(id: PreparationKey(space: space.id, profile: space.profileID)) {
+        .task(id: PreparationKey(space: space.id, profile: space.profileID, isShown: isShown)) {
+            guard isShown else { return }
             store.prepare(space.identity)
         }
     }
@@ -66,6 +68,7 @@ struct BrowserPinnedExtensionStrip: View {
     private struct PreparationKey: Equatable {
         let space: UUID
         let profile: UUID
+        let isShown: Bool
     }
 
     private func presentMenu(_ action: BrowserExtensionActionPresentation, anchor: BrowserExtensionPopupAnchor?) {

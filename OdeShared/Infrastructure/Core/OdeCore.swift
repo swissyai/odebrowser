@@ -104,6 +104,10 @@ final class OdeCore {
     @ObservationIgnored private var dataDeletionWaiters: [UUID: @MainActor (Bool) -> Void] = [:]
     /// What waits for each website data reading to end, by its request.
     @ObservationIgnored private var websiteDataWaiters: [UUID: @MainActor (WebsiteDataRead?) -> Void] = [:]
+    /// Whether any profile data deletion or website data lookup is in flight.
+    var hasPendingProfileDataOperations: Bool {
+        !dataDeletionWaiters.isEmpty || !websiteDataWaiters.isEmpty
+    }
     #if DEBUG
         /// Hears each batch of changes once `state` has applied it, so a test
         /// can apply the same batch again.

@@ -11,6 +11,7 @@
         // MARK: - Static Variables
 
         static let extensions = ChromiumExtensionStore()
+        static let idleProfileRelease = ChromiumIdleProfileReleaseController()
         /// The shell Ode runs in, from the engine's start on.
         private(set) static var shell: BrowserMacShell?
         /// Chromium's Mac shell, for what only AppKit does.
@@ -63,6 +64,7 @@
                 chromiumEngine = chromium
                 adoptLegacyWindowList(into: application)
                 extensions.resumeImportedInstalls(in: application.browser)
+                idleProfileRelease.start()
                 return application
             }
         }
@@ -100,6 +102,7 @@
                 chromiumEngine = runtime.engine
                 adoptLegacyWindowList(into: application)
                 extensions.resumeImportedInstalls(in: application.browser)
+                idleProfileRelease.start()
                 return application
             }
         }
@@ -146,6 +149,8 @@
         /// it. A private window's profile never derives from a Space's, so it
         /// is not affected.
         static func profileReleased(_ released: ProfileReleased) {
+            idleProfileRelease.noteProfileReleased(released.profileID)
+            extensions.noteProfileReleased(released.profileID)
             extensions.refresh()
         }
 

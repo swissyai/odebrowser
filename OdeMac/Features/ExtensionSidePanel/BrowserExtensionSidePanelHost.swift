@@ -51,6 +51,15 @@ final class BrowserExtensionSidePanelHost {
     /// page, which the next page's tab may still show.
     @ObservationIgnored private var carried: Panel?
 
+    /// The page IDs that currently hold or carry an extension side panel in
+    /// this window.
+    var activePageIDs: Set<UUID> {
+        var ids = Set(panels.keys)
+        if let panel { ids.insert(panel.pageID) }
+        if let carried { ids.insert(carried.pageID) }
+        return ids
+    }
+
     // MARK: - Actions - Panels
 
     /// The panel the tab showing `pageID` shows: the window's while that tab
