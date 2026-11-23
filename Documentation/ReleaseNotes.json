@@ -1719,6 +1719,10 @@
     "help-center-lazy-search-and-accessibility": {
       "category": "improved",
       "message": "Lazy-load the Help Center search index, add semantic search result markup and favicon metadata, and optimize Help Center logo and image sizing."
+    },
+    "help-center-llms-txt-and-markdown-alternates": {
+      "category": "new",
+      "message": "Generate /guides/llms.txt, clean Markdown alternates for every Help Center article, and link rel=\"alternate\" type=\"text/markdown\" head tags."
     }
   }
 }

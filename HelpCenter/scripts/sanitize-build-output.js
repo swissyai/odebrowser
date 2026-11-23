@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const textExtensions = new Set(['.css', '.html', '.js', '.json', '.map', '.xml']);
+const textExtensions = new Set(['.css', '.html', '.js', '.json', '.map', '.md', '.txt', '.xml']);
 
 async function filesUnder(directory) {
   const entries = await fs.readdir(directory, {withFileTypes: true});

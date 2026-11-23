@@ -18,7 +18,10 @@ const config = {
     defaultLocale: 'en',
     locales: ['en'],
   },
-  plugins: [require.resolve('./plugins/help-search-index')],
+  plugins: [
+    require.resolve('./plugins/help-search-index'),
+    require.resolve('./plugins/help-markdown-alternates'),
+  ],
   presets: [
     [
       'classic',
