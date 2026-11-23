@@ -69,21 +69,32 @@ struct BrowserLookAndFeelSettingsPane: View {
 }
 
 #if os(macOS)
-    /// How long a tab no window shows keeps its page loaded.
+    /// How long a tab no window shows keeps its page loaded, and when
+    /// Efficiency Mode tightens background activity.
     private struct BrowserSleepingTabsSettingsSection: View {
         // MARK: - Variables
 
         @AppStorage(SleepingTabsPreference.key)
         private var minutes = SleepingTabsPreference.defaultValue
+        @AppStorage(EfficiencyModePreference.key)
+        private var efficiencyModeRaw = EfficiencyModePreference.defaultValue.rawValue
 
         var body: some View {
             let delay = OdeSettingValue($minutes, default: SleepingTabsPreference.defaultValue)
+            let efficiencyBinding = Binding<EfficiencyModePreference>(
+                get: { EfficiencyModePreference.resolve(efficiencyModeRaw) },
+                set: { efficiencyModeRaw = $0.rawValue }
+            )
+            let efficiency = OdeSettingValue(efficiencyBinding, default: EfficiencyModePreference.defaultValue)
 
             OdeSettingsGroup(
                 "Sleeping tabs",
-                settings: [delay.resettable("Put tabs to sleep after")],
+                settings: [
+                    delay.resettable("Put tabs to sleep after"),
+                    efficiency.resettable("Efficiency mode"),
+                ],
                 footnote:
-                    "Inactive pages unload and reload when reopened."
+                    "Inactive pages unload and reload when reopened. Efficiency mode follows Low Power Mode in Automatic, caps sleep at 5 minutes, and pauses background tab previews."
             ) {
                 OdeSettingRow("Put tabs to sleep after", setting: delay.resettable("Put tabs to sleep after")) {
                     Picker("Put tabs to sleep after", selection: delay.binding) {
@@ -96,6 +107,18 @@ struct BrowserLookAndFeelSettingsPane: View {
                     .accessibilityIdentifier("sleep-tabs-after")
                 }
                 .settingsSearchTarget(.sleepingTabs)
+
+                OdeSettingRow("Efficiency mode", setting: efficiency.resettable("Efficiency mode")) {
+                    Picker("Efficiency mode", selection: efficiency.binding) {
+                        ForEach(EfficiencyModePreference.choices, id: \.self) { choice in
+                            Text(title(for: choice)).tag(choice)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("efficiency-mode")
+                }
+                .settingsSearchTarget(.efficiencyMode)
             }
         }
 
@@ -109,6 +132,14 @@ struct BrowserLookAndFeelSettingsPane: View {
             case 60: "1 hour"
             case 180: "3 hours"
             default: "Never"
+            }
+        }
+
+        private func title(for mode: EfficiencyModePreference) -> LocalizedStringKey {
+            switch mode {
+            case .automatic: "Automatic"
+            case .on: "On"
+            case .off: "Off"
             }
         }
     }

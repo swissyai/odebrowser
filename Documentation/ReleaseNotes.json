@@ -1699,6 +1699,10 @@
     "webkit-website-data-store-singleton-cache": {
       "category": "improved",
       "message": "Cache persistent WebKit website data stores by resolved identifier across page releases and concurrent lookups, and evict cached entries before profile erasure."
+    },
+    "efficiency-mode-battery-saver": {
+      "category": "new",
+      "message": "Add Efficiency Mode (Automatic with macOS Low Power Mode, On, or Off) in Appearance settings to cap sleeping-tab delays at 5 minutes and pause background tab preview polling."
     }
   }
 }

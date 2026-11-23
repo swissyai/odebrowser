@@ -65,6 +65,9 @@ struct BrowserSettingsSearchTarget: Hashable, Identifiable, Sendable {
     static let sleepingTabs = Self(
         name: "sleeping-tabs", on: .lookAndFeel, title: "Put tabs to sleep after",
         terms: "sleeping tabs sleep memory unload")
+    static let efficiencyMode = Self(
+        name: "efficiency-mode", on: .lookAndFeel, title: "Efficiency mode",
+        terms: "efficiency battery low power mode energy power saver")
     static let intelligence = Self(
         name: "intelligence", on: .search, title: "Tab organization",
         terms:
@@ -127,7 +130,7 @@ struct BrowserSettingsSearchTarget: Hashable, Identifiable, Sendable {
             searchSuggestions, privateSearch, tabToSearch, intelligence, resultsLayout, topHit, preferOpenTabs,
             matchReasons,
             completeAddresses, learnChoices, clearLearnedChoices,
-            tabLayout, sidebarSide, windowBorder, sleepingTabs, externalLinks,
+            tabLayout, sidebarSide, windowBorder, sleepingTabs, efficiencyMode, externalLinks,
             allowAgents, agentScripts, camera, microphone, location, notifications, passkeys, files, rememberMedia,
             importBrowser, automaticExport, automaticUpdates, automaticInstall, idleRestart,
             updateChannel, earlierVersion, crashReports,

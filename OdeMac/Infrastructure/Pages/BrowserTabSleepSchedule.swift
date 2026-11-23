@@ -61,6 +61,8 @@ struct BrowserTabSleepSchedule {
     static let protectedRecentCount = 5
     /// The share of the delay a tab waits when no window shows its Space.
     static let hiddenSpaceDelayShare = 0.5
+    /// Maximum sleeping-tab delay when Efficiency Mode is active.
+    static let efficiencyModeMaxDelay: TimeInterval = 5 * 60
 
     // MARK: - Variables
 
@@ -77,12 +79,18 @@ struct BrowserTabSleepSchedule {
 
     /// The schedule the stored preference `stored` asks for, with nil for a
     /// preference never set, over the Spaces `shownSpaceIDs` some window
-    /// shows; nil when tabs never sleep.
-    init?(stored: Int?, shownSpaceIDs: Set<UUID>, protectedRecentCount: Int = Self.protectedRecentCount) {
-        guard let delay = SleepingTabsPreference.delay(stored ?? SleepingTabsPreference.defaultValue) else {
+    /// shows; nil when tabs never sleep. When `efficiencyMode` is true, non-zero
+    /// delays are capped at 5 minutes while preserving an explicit Never (0).
+    init?(
+        stored: Int?,
+        shownSpaceIDs: Set<UUID>,
+        protectedRecentCount: Int = Self.protectedRecentCount,
+        efficiencyMode: Bool = false
+    ) {
+        guard let configuredDelay = SleepingTabsPreference.delay(stored ?? SleepingTabsPreference.defaultValue) else {
             return nil
         }
-        self.delay = delay
+        self.delay = efficiencyMode ? min(configuredDelay, Self.efficiencyModeMaxDelay) : configuredDelay
         self.shownSpaceIDs = shownSpaceIDs
         self.protectedRecentCount = protectedRecentCount
     }

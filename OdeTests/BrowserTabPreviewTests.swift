@@ -319,7 +319,15 @@ final class BrowserTabPreviewTests: XCTestCase {
             BrowserPagePool.isWindowVisible(
                 isVisible: true, isMiniaturized: false, isAppHidden: false, isOccluded: true))
 
-        let pool = BrowserPagePool(browser: .hostingPages(.preview))
+        let suiteName = "BrowserTabPreviewTests.visibility.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let efficiencyMode = BrowserEfficiencyModeMonitor(
+            defaults: defaults,
+            notificationCenter: NotificationCenter(),
+            isLowPowerModeEnabled: { false })
+        let runtimeStore = BrowserPageRuntimeStore(efficiencyMode: efficiencyMode)
+        let pool = BrowserPagePool(browser: .hostingPages(.preview), runtimeStore: runtimeStore)
         let spaceAccess = BrowserSpaceAccessController()
         pool.startTabPreviews(spaceAccess: spaceAccess)
         defer { pool.runtimeStore.tabPreviews.stop() }

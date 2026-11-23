@@ -481,6 +481,28 @@ final class BrowserPagePoolTests: XCTestCase {
         XCTAssertTrue(pool.containsResidentPage(for: shown.id))
     }
 
+    func testEfficiencyModeTightensPoolSleepDelayFromFifteenToFiveMinutes() throws {
+        let hidden = TabState.Seed(title: "Hidden", url: nil, placement: .current)
+        let shown = TabState.Seed(title: "Shown", url: nil, placement: .current)
+        let space = makeSpace(tabs: [hidden, shown], selectedTabID: hidden.id)
+        let pool = BrowserPagePool(browser: hosting(space), usesEphemeralWebsiteDataStores: true)
+        defer { pool.reconcile(validTabIDs: []) }
+        for tab in [hidden, shown] {
+            present(pool, tab: tab.id, in: space.id)
+            try XCTUnwrap(pool.activePage).receiveTypedTextMessage(false, isMainFrame: true)
+        }
+        let now = Date()
+
+        pool.sleepUnshownTabs(
+            at: now.addingTimeInterval(6 * 60), stored: 15, protectingRecent: 0, efficiencyMode: false)
+        XCTAssertTrue(pool.containsResidentPage(for: hidden.id))
+
+        pool.sleepUnshownTabs(
+            at: now.addingTimeInterval(6 * 60), stored: 15, protectingRecent: 0, efficiencyMode: true)
+        XCTAssertFalse(pool.containsResidentPage(for: hidden.id))
+        XCTAssertTrue(pool.containsResidentPage(for: shown.id))
+    }
+
     func testNativeWhitespaceDraftSurvivesCanceledSubmitAndIdleSleepInMainAndChildFrames() async throws {
         guard !NSApp.isActive, BrowserPointerLocation.current() == BrowserPointerLocation.outsideEveryWindow else {
             XCTFail("Native input requires the isolated test host's activation and pointer protections.")

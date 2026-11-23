@@ -1092,7 +1092,10 @@ final class BrowserPagePool:
     /// puts to sleep now, for the delay `SleepingTabsPreference` holds. The
     /// page comes back when the tab is shown again.
     private func sleepUnshownTabs(at time: Date = .now) {
-        sleepUnshownTabs(at: time, stored: UserDefaults.standard.object(forKey: SleepingTabsPreference.key) as? Int)
+        sleepUnshownTabs(
+            at: time,
+            stored: UserDefaults.standard.object(forKey: SleepingTabsPreference.key) as? Int,
+            efficiencyMode: runtimeStore.efficiencyMode.isActive)
     }
 
     /// Sleeps the tabs `sleepUnshownTabs` would at `time` for the stored
@@ -1101,11 +1104,17 @@ final class BrowserPagePool:
     /// over the workspace ranks for recency; only the tabs this window routes
     /// sleep here.
     func sleepUnshownTabs(
-        at time: Date, stored: Int?, protectingRecent: Int = BrowserTabSleepSchedule.protectedRecentCount
+        at time: Date,
+        stored: Int?,
+        protectingRecent: Int = BrowserTabSleepSchedule.protectedRecentCount,
+        efficiencyMode: Bool = false
     ) {
         guard isWindowOpen,
             let schedule = BrowserTabSleepSchedule(
-                stored: stored, shownSpaceIDs: shownSpaceIDs, protectedRecentCount: protectingRecent)
+                stored: stored,
+                shownSpaceIDs: shownSpaceIDs,
+                protectedRecentCount: protectingRecent,
+                efficiencyMode: efficiencyMode)
         else { return }
         lastPresentedAt = lastPresentedAt.filter { tabRuntimes[$0.key] != nil }
         var tabs: [BrowserTabSleepSchedule.Tab] = []

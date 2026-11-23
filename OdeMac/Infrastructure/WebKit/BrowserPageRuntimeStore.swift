@@ -16,6 +16,7 @@ final class BrowserPageRuntimeStore {
     let host: BrowserPageHost
     /// The previews of the workspace's pinned and saved tabs.
     let tabPreviews = BrowserTabPreviewCenter()
+    let efficiencyMode: BrowserEfficiencyModeMonitor
     @ObservationIgnored private var tabPreviewsStarted = false
     @ObservationIgnored private var pools: [UUID: WeakPool] = [:]
     @ObservationIgnored private var presentations: [UUID: [UUID]] = [:]
@@ -35,9 +36,16 @@ final class BrowserPageRuntimeStore {
     var tabState: BrowserTabStateCoordinator { host.tabState }
     var nativeTabs: BrowserNativeTabStore { host.nativeTabs }
 
-    init(archive: (any BrowserTabStateArchiving)? = nil) {
+    init(
+        archive: (any BrowserTabStateArchiving)? = nil,
+        efficiencyMode: BrowserEfficiencyModeMonitor = .shared
+    ) {
+        self.efficiencyMode = efficiencyMode
         host = BrowserPageHost(archive: archive)
         host.dropPresentation = { [weak self] in self?.removePresentation(of: $0) }
+        efficiencyMode.observe(self) { [weak self] _ in
+            self?.reconcileTabPreviewsActivity()
+        }
     }
 
     var registeredPools: [BrowserPagePool] { pools.values.compactMap(\.value) }
@@ -66,7 +74,7 @@ final class BrowserPageRuntimeStore {
 
     func reconcileTabPreviewsActivity() {
         guard tabPreviewsStarted else { return }
-        if registeredPools.contains(where: \.hasVisibleWindowForTabPreviews) {
+        if !efficiencyMode.isActive, registeredPools.contains(where: \.hasVisibleWindowForTabPreviews) {
             tabPreviews.resume()
         } else {
             tabPreviews.pause()

@@ -72,4 +72,23 @@ final class BrowserTabSleepScheduleTests: XCTestCase {
         let free = Tab(id: UUID(), spaceID: parkedSpace, lastShown: start)
         XCTAssertEqual(schedule.tabsToSleep(among: [free], at: nextWeek), [free.id])
     }
+
+    func testEfficiencyModeCapsNonZeroDelaysAtFiveMinutesWhileRespectingNever() throws {
+        let capped = try XCTUnwrap(
+            BrowserTabSleepSchedule(
+                stored: 15, shownSpaceIDs: [shownSpace], protectedRecentCount: 0, efficiencyMode: true))
+        XCTAssertEqual(capped.delay, 5 * 60)
+
+        let parked = Tab(id: UUID(), spaceID: parkedSpace, lastShown: start)
+        let hidden = Tab(id: UUID(), spaceID: shownSpace, lastShown: start)
+        XCTAssertEqual(capped.delay(for: parked), 2.5 * 60)
+        XCTAssertEqual(capped.delay(for: hidden), 5 * 60)
+        XCTAssertEqual(
+            Set(capped.tabsToSleep(among: [parked, hidden], at: start.addingTimeInterval(5 * 60))),
+            [parked.id, hidden.id])
+
+        XCTAssertNil(
+            BrowserTabSleepSchedule(
+                stored: SleepingTabsPreference.never, shownSpaceIDs: [shownSpace], efficiencyMode: true))
+    }
 }
