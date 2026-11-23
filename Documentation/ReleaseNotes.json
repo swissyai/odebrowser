@@ -1723,6 +1723,10 @@
     "help-center-llms-txt-and-markdown-alternates": {
       "category": "new",
       "message": "Generate /guides/llms.txt, clean Markdown alternates for every Help Center article, and link rel=\"alternate\" type=\"text/markdown\" head tags."
+    },
+    "help-center-efficiency-mode-space-engines-and-style": {
+      "category": "improved",
+      "message": "Document Efficiency mode, idle Chromium profile release, and per-Space preferred engines across Help Center guides and Command Bar answers, reconcile sync status, and align guide formatting."
     }
   }
 }

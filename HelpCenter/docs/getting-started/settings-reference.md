@@ -32,7 +32,7 @@ Default search, the search engine for Private windows, Search suggestions, Tab t
 
 ## Appearance
 
-Layout: Tabs (Sidebar or Top), Sidebar (Full or Icons), Sidebar on right, Density (Comfortable or Compact) and Nest tabs opened from a page. Window: Appearance, Animate pages when switching Spaces, Show sidebar at window edge, Sidebar hover area, the window border, Material and Follow Space accent. Page: Default page zoom. Tabs and pins: Tab scale (Small, Default or Large), corner radius, pin layout, colors and Dim unloaded tabs. Address field, Folders, Sleeping tabs and, for Chromium pages, Content blocking. Reset All… puts everything back.
+Layout: Tabs (Sidebar or Top), Sidebar (Full or Icons), Sidebar on right, Density (Comfortable or Compact) and Nest tabs opened from a page. Window: Appearance, Animate pages when switching Spaces, Show sidebar at window edge, Sidebar hover area, the window border, Material and Follow Space accent. Page: Default page zoom. Tabs and pins: Tab scale (Small, Default or Large), corner radius, pin layout, colors and Dim unloaded tabs. Address field, Folders, Sleeping tabs (Put tabs to sleep after and Efficiency mode) and, for Chromium pages, Content blocking. Reset All… puts everything back.
 
 ## Links
 
@@ -52,7 +52,7 @@ Sync with iCloud and its status. Sync isn't available in Ode yet; see [Sync and 
 
 ## Privacy & Permissions
 
-System permissions: whether macOS lets Ode use the Camera, Microphone, Location, Notifications, Passkeys and Files & Folders. Below that, each Space's privacy page.
+System permissions: whether macOS lets Ode use the Camera, Microphone, Location, Notifications, Passkeys and Files & Folders. For each Space's privacy settings, see the Space's Privacy page under [Your Spaces](#your-spaces).
 
 ## Ad Blocking
 
@@ -63,7 +63,7 @@ Off, Balanced or Strict, the filter lists with Update Now, Your Lists, My Filter
 Click a Space to see its pages:
 
 - Appearance: name, color and icon.
-- Browsing: Search with, Search suggestions, Archive current tabs and Archive Now, Downloads, and deleting the Space.
+- Browsing: Search with, Search suggestions, Archive current tabs, Preferred engine, Archive Now, Downloads and deleting the Space.
 - Privacy: Lock, Keep (how long history, Archive and download records are kept), Site permissions, Website data and Clear browsing data.
 - Passwords: Ode Passwords, Sync with iCloud Keychain, Import Passwords… and Export Passwords….
 - Extensions: Open Chrome Web Store, Chromium Extension Manager, Shortcuts… and the installed extensions.

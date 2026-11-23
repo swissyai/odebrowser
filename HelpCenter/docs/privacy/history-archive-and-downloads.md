@@ -25,9 +25,8 @@ Right-click a History row to open, pin or save the page. Pin and Save keep it in
 
 ### Find a page you visited before {#search-history}
 
-1. Open the Command Bar and type part of the page's title or address.
-2. Type @history and a space first to see only history.
-3. Or choose View > Show History and use its search field.
+- Open the Command Bar and type part of the page's title or address, or type @history and a space first to see only history.
+- Choose View > Show History and use its search field.
 
 Shortcut: **Command-T**
 

@@ -379,7 +379,7 @@
         "search providers"
       ],
       "steps": [
-        "In Settings > Search, enable a site and Tab to search providers, and check its shortcut.",
+        "In Settings > Search, turn on a site and Tab to search providers, and check its shortcut.",
         "Type that shortcut in the Command Bar. Press Tab when the site is offered.",
         "Type your search and press Return."
       ],
@@ -419,7 +419,7 @@
         "chat"
       ],
       "steps": [
-        "In Settings > Search, enable an AI website and Tab to search providers, and check its shortcut.",
+        "In Settings > Search, turn on an AI website and Tab to search providers, and check its shortcut.",
         "Type that shortcut in the Command Bar. Press Tab when the assistant is offered.",
         "Type your question and press Return. It opens on the assistant's own site."
       ],
@@ -741,8 +741,7 @@
         "timezone"
       ],
       "steps": [
-        "Type a conversion, such as 5 km in miles or how many ounces in a pound.",
-        "Or type time in and a place, such as time in Tokyo, or a time to convert, such as 3pm New York in London.",
+        "Type a conversion, such as 5 km in miles or how many ounces in a pound, or type time in and a place, such as time in Tokyo, or a time to convert, such as 3pm New York in London.",
         "The answer shows below the search. Press Down, then Return to copy it."
       ],
       "note": "Conversions and times are worked out on your Mac, so nothing is sent. Turn them off with Conversions under Also show in Settings > Search.",
@@ -1505,15 +1504,15 @@
       ],
       "steps": [
         "Drag the tab above the line in the sidebar.",
-        "Or right-click it and choose Save in Folder > Saved Tabs.",
-        "Saved tabs stay until you delete them and keep the address you saved."
+        "Right-click the tab and choose Save in Folder > Saved Tabs."
       ],
       "help": "/organize-tabs-and-folders/#save-tab",
       "related": [
         "pin-tab",
         "return-to-saved-url",
         "create-folder"
-      ]
+      ],
+      "note": "Saved tabs stay until you delete them and keep the address you saved."
     },
     {
       "id": "remove-saved-tab",
@@ -1574,7 +1573,7 @@
       ],
       "steps": [
         "Double-click the pinned or saved tab in the sidebar.",
-        "Or right-click it and choose Edit Tab > Return to Saved URL."
+        "Right-click the tab and choose Edit Tab > Return to Saved URL."
       ],
       "help": "/organize-tabs-and-folders/#return-to-saved-url",
       "related": [
@@ -1782,7 +1781,7 @@
       ],
       "steps": [
         "Right-click the tab in the sidebar and choose Duplicate Tab.",
-        "Or choose Tabs > Duplicate Tab."
+        "Choose Tabs > Duplicate Tab."
       ],
       "action": {
         "command": "duplicateTab"
@@ -1920,7 +1919,8 @@
       "aliases": [
         "Sleeping tabs",
         "Put tabs to sleep after",
-        "memory saver"
+        "memory saver",
+        "Efficiency mode"
       ],
       "keywords": [
         "sleep",
@@ -1928,16 +1928,18 @@
         "ram",
         "minutes",
         "never",
-        "battery"
+        "battery",
+        "efficiency",
+        "low power"
       ],
       "steps": [
         "Choose Ode > Settings, then click Appearance.",
-        "Under Sleeping tabs, set Put tabs to sleep after to 5, 15 or 30 minutes, 1 or 3 hours, or Never."
+        "Under Sleeping tabs, set Put tabs to sleep after to 5, 15 or 30 minutes, 1 or 3 hours, or Never, and set Efficiency mode to Automatic, On or Off."
       ],
       "action": {
         "settings": "lookAndFeel"
       },
-      "note": "The default is 15 minutes. The five tabs you looked at most recently never sleep, and a tab in a Space that no window shows sleeps after half the time.",
+      "note": "The default is 15 minutes with Efficiency mode on Automatic, which follows macOS Low Power Mode, caps sleep at 5 minutes, and pauses background tab previews. The five tabs you looked at most recently never sleep, a tab in a Space that no window shows sleeps after half the time, and tabs playing Picture in Picture or held by an agent stay loaded.",
       "help": "/organize-tabs-and-folders/#sleeping-tabs",
       "related": [
         "keep-tab-loaded",
@@ -2163,9 +2165,8 @@
         "tree"
       ],
       "steps": [
-        "Right-click an open tab and choose Nest Under Tab Above.",
-        "To take it out again, right-click it and choose Move Out a Level.",
-        "Or drag a tab onto the middle of another open tab to nest it there."
+        "Right-click an open tab and choose Nest Under Tab Above, or drag a tab onto the middle of another open tab to nest it there.",
+        "To take it out again, right-click the tab and choose Move Out a Level."
       ],
       "note": "These need Nest tabs opened from a page turned on in Settings > Appearance > Layout. With it off, dropping a tab on another makes a folder.",
       "help": "/organize-tabs-and-folders/#nest-tab",
@@ -2204,8 +2205,7 @@
         "number"
       ],
       "steps": [
-        "Move the pointer over a tab that has tabs under it and click the arrow beside its close button.",
-        "Or right-click the tab and choose Hide Nested Tabs. The number beside it shows how many are hidden.",
+        "Move the pointer over a tab that has tabs under it and click the arrow beside its close button, or right-click the tab and choose Hide Nested Tabs. The number beside it shows how many are hidden.",
         "Click the number, or choose Show Nested Tabs, to see them again."
       ],
       "note": "Next Tab and Previous Tab skip hidden tabs. Closing a collapsed tab doesn't close the tabs under it.",
@@ -2241,8 +2241,7 @@
         "new"
       ],
       "steps": [
-        "Click the ••• button beside the Space's name and choose New Folder, then type its name.",
-        "Or right-click an open tab and choose Add to Current Tabs Folder > New Folder.",
+        "Click the ••• button beside the Space's name and choose New Folder, then type its name, or right-click an open tab and choose Add to Current Tabs Folder > New Folder.",
         "Drag tabs onto the folder to file them."
       ],
       "help": "/organize-tabs-and-folders/#create-folder",
@@ -2276,7 +2275,7 @@
       ],
       "steps": [
         "Right-click a folder and choose New Nested Folder.",
-        "Or drag a folder onto another folder."
+        "Drag a folder onto another folder."
       ],
       "note": "Folders can nest up to 16 levels deep.",
       "help": "/organize-tabs-and-folders/#nested-folder",
@@ -2309,7 +2308,7 @@
       ],
       "steps": [
         "Drag the tab onto the folder in the sidebar.",
-        "Or right-click the tab and choose Save in Folder, or Add to Current Tabs Folder for an open tab.",
+        "Right-click the tab and choose Save in Folder, or Add to Current Tabs Folder for an open tab.",
         "To move several, select them first, then right-click and choose Move to Folder."
       ],
       "help": "/organize-tabs-and-folders/#move-tab-into-folder",
@@ -2406,14 +2405,14 @@
         "move to folder"
       ],
       "steps": [
-        "Right-click the folder.",
-        "Choose Move to Saved Tabs or Move to Current Tabs. Its tabs and nested folders go with it.",
-        "Or drag the folder across the line."
+        "Right-click the folder and choose Move to Saved Tabs or Move to Current Tabs.",
+        "Drag the folder across the line."
       ],
       "help": "/organize-tabs-and-folders/#move-folder",
       "related": [
         "sidebar-sections"
-      ]
+      ],
+      "note": "Its tabs and nested folders go with it."
     },
     {
       "id": "delete-folder",
@@ -2472,8 +2471,7 @@
         "screen"
       ],
       "steps": [
-        "Open two pages, then drag one tab from the sidebar onto the other page.",
-        "Or right-click a tab in the sidebar and choose Split with Current Tab.",
+        "Open two pages, then drag one tab from the sidebar onto the other page, or right-click a tab in the sidebar and choose Split with Current Tab.",
         "Click a side to choose which page the keyboard and address bar use."
       ],
       "action": {
@@ -2511,13 +2509,13 @@
       ],
       "steps": [
         "Drag another tab from the sidebar onto the Split View.",
-        "Or right-click the tab and choose Split with Current Tab.",
-        "A Split View holds up to four tabs."
+        "Right-click the tab and choose Split with Current Tab."
       ],
       "help": "/split-view/#split-view-add-tab",
       "related": [
         "split-view-create"
-      ]
+      ],
+      "note": "A Split View holds up to four tabs."
     },
     {
       "id": "open-link-in-split-view",
@@ -2576,7 +2574,7 @@
       ],
       "steps": [
         "Click the side you want to use. Its border shows it has focus.",
-        "Or use Focus Next Split Card and Focus Previous Split Card from the Tabs menu."
+        "Use Focus Next Split Card and Focus Previous Split Card from the Tabs menu."
       ],
       "keys": "⌃⌘→",
       "action": {
@@ -2858,9 +2856,8 @@
         "profile"
       ],
       "steps": [
-        "Right-click an empty part of the sidebar and choose New Space.",
-        "Give it a name, a color and an icon.",
-        "Or choose Ode > Settings and click + beside the Spaces heading."
+        "Right-click an empty part of the sidebar and choose New Space, or choose Ode > Settings and click + beside the Spaces heading.",
+        "Give it a name, a color and an icon."
       ],
       "note": "You can have up to 64 Spaces.",
       "help": "/customize-spaces/#create-space",
@@ -2899,15 +2896,15 @@
         "fingers"
       ],
       "steps": [
-        "With one Space, show the sidebar and right-click an empty area, then choose New Space… Press Control-1 to Control-9 to jump to a Space.",
-        "Or click the Space's icon at the bottom of the sidebar.",
-        "Or swipe left or right with two fingers over the sidebar."
+        "Press Control-1 to Control-9 to jump to a Space.",
+        "Click the Space's icon at the bottom of the sidebar.",
+        "Swipe left or right with two fingers over the sidebar."
       ],
       "keys": "⌥⌘→",
       "action": {
         "command": "nextSpace"
       },
-      "note": "Option-Command-Right Arrow and Option-Command-Left Arrow move to the next or previous Space. Control-Right Arrow and Control-Left Arrow do too, once macOS stops using them for Mission Control.",
+      "note": "With only one Space, show the sidebar, right-click an empty area, and choose New Space… to add another.",
       "help": "/spaces-and-isolation/#switch-space",
       "related": [
         "switch-space-keys",
@@ -3026,8 +3023,7 @@
       ],
       "steps": [
         "Choose Ode > Settings.",
-        "Click the pencil beside the Spaces heading, drag the Spaces into order, then click the checkmark.",
-        "Or right-click a Space there and choose Move Up or Move Down."
+        "Click the pencil beside the Spaces heading, drag the Spaces into order, and click the checkmark, or right-click a Space there and choose Move Up or Move Down."
       ],
       "note": "The order sets which Space Control-1 to Control-9 open.",
       "help": "/customize-spaces/#reorder-spaces",
@@ -3093,7 +3089,7 @@
       ],
       "steps": [
         "Right-click the tab and choose Move to Space, then pick the Space.",
-        "Or drag the tab onto the Space's icon at the bottom of the sidebar."
+        "Drag the tab onto the Space's icon at the bottom of the sidebar."
       ],
       "note": "The tab opens with the other Space's sign-ins, not the ones it had.",
       "help": "/spaces-and-isolation/#move-tab-to-space",
@@ -3815,7 +3811,7 @@
       ],
       "steps": [
         "Click the player's artwork or title at the bottom of the sidebar, or its Back to Tab button.",
-        "Or choose Tabs > Back to Playing Tab from any window."
+        "Choose Tabs > Back to Playing Tab from any window."
       ],
       "keys": "⌥⌘↩",
       "action": {
@@ -5006,7 +5002,7 @@
       ],
       "steps": [
         "Click the back or forward arrow at the top of the sidebar.",
-        "Or swipe left or right with two fingers on the page."
+        "Swipe left or right with two fingers on the page."
       ],
       "keys": "⌘[",
       "action": {
@@ -5329,8 +5325,7 @@
       ],
       "steps": [
         "Go to the site the style is for.",
-        "Click Site Controls at the right of the address, then click Edit beside Style.",
-        "Or choose Page > Style This Site."
+        "Click Site Controls at the right of the address, then click Edit beside Style, or choose Page > Style This Site."
       ],
       "action": {
         "command": "boostSite"
@@ -5741,7 +5736,7 @@
       ],
       "steps": [
         "Previews read from the tab itself, so open the pinned tab once after Ode starts.",
-        "A sleeping tab keeps its last preview. Choose Keep Loaded on the tab to keep it fresh.",
+        "A sleeping tab keeps its last preview, and Efficiency mode pauses background tab previews while keeping cached and hover previews. Choose Keep Loaded on the tab to keep it fresh.",
         "If it says you're signed out, sign in to the site in that tab."
       ],
       "note": "Previews work for Gmail and Google Calendar, in pinned and saved tabs.",
@@ -5782,8 +5777,7 @@
       ],
       "steps": [
         "Choose View > Show Downloads.",
-        "Or click the list button at the bottom of the sidebar and choose Downloads.",
-        "Each Space shows only its own downloads."
+        "Click the list button at the bottom of the sidebar and choose Downloads."
       ],
       "keys": "⇧⌘J",
       "action": {
@@ -5793,7 +5787,8 @@
       "related": [
         "download-folder",
         "downloads-sidebar-foot"
-      ]
+      ],
+      "note": "Each Space shows only its own downloads."
     },
     {
       "id": "downloads-sidebar-foot",
@@ -6158,9 +6153,8 @@
         "@history"
       ],
       "steps": [
-        "Open the Command Bar and type part of the page's title or address.",
-        "Type @history and a space first to see only history.",
-        "Or choose View > Show History and use its search field."
+        "Open the Command Bar and type part of the page's title or address, or type @history and a space first to see only history.",
+        "Choose View > Show History and use its search field."
       ],
       "keys": "⌘T",
       "action": {
@@ -6463,7 +6457,7 @@
       ],
       "steps": [
         "Hold Shift while you open Ode, then choose Start in safe mode. Ode offers this by itself after two failed starts.",
-        "Safe mode pauses sync and loads pages only when you open them. Nothing is deleted.",
+        "Safe mode opens on your start page and loads pages only when you open them. Nothing is deleted.",
         "If that fails too, choose Restore from an earlier copy."
       ],
       "help": "/backups-and-recovery/#ode-wont-start",
@@ -8211,7 +8205,7 @@
       "steps": [
         "Tab organization is off until you turn on Enable suggestions in Settings > Search > Tab organization.",
         "When it's on, it only tidies tab titles and suggests folders for open tabs. It can run on your Mac only, with nothing sent to an AI service.",
-        "Private answers in Command-T use Apple’s on-device model and are enabled separately in Settings > Search > Ode."
+        "Private answers in Command-T use Apple’s on-device model and are turned on separately in Settings > Search > Ode."
       ],
       "action": {
         "settings": "search"

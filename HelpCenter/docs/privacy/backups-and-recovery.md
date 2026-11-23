@@ -19,7 +19,7 @@ Ode keeps copies of your tabs on your Mac and writes an export you can open in o
 
 Ode keeps a copy each time it starts and before each update.
 
-Ode keeps a copy each time it starts, a copy before each update and each restore, and one from each of the last seven days. Each copy in the list says when and why it was kept.
+It also keeps a copy before each restore and one from each of the last seven days. Each copy in the list says when and why it was kept.
 
 ### What “Some tabs are missing” means {#missing-tabs-banner}
 
@@ -32,7 +32,7 @@ If you closed a tab yourself, it's quicker to find it in Archive. See [History a
 ### Ode won't open or keeps crashing at startup {#ode-wont-start}
 
 1. Hold Shift while you open Ode, then choose Start in safe mode. Ode offers this by itself after two failed starts.
-2. Safe mode pauses sync and loads pages only when you open them. Nothing is deleted.
+2. Safe mode opens on your start page and loads pages only when you open them. Nothing is deleted.
 3. If that fails too, choose Restore from an earlier copy.
 
 ### Find a crash report to share {#crash-reports}
@@ -51,7 +51,7 @@ Ode writes your Spaces, tabs, bookmarks and history to Documents > Ode Export ev
 
 Exports wait while any Space is locked.
 
-Each export is a dated folder with three files: Ode Browser Data.json with your Spaces, tabs, folders, Archive, history and site styles; Ode Bookmarks.html, which other browsers can import; and Ode History.jsonl.
+Each export is a dated folder with three files: `Ode Browser Data.json` with your Spaces, tabs, folders, Archive, history and site styles; `Ode Bookmarks.html`, which other browsers can import; and `Ode History.jsonl`.
 
 ### Export your tabs and bookmarks {#export-now}
 

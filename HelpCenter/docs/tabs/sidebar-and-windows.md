@@ -73,8 +73,8 @@ The keyboard's play-pause key controls it too. The player hides while its tab is
 
 ### Go back to the tab that's playing {#back-to-playing-tab}
 
-1. Click the player's artwork or title at the bottom of the sidebar, or its Back to Tab button.
-2. Or choose Tabs > Back to Playing Tab from any window.
+- Click the player's artwork or title at the bottom of the sidebar, or its Back to Tab button.
+- Choose Tabs > Back to Playing Tab from any window.
 
 Shortcut: **Option-Command-Return**
 

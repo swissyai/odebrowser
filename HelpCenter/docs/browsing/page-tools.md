@@ -63,8 +63,8 @@ Translation runs on your Mac with Apple's languages. Macs may need to download a
 
 ### Go back or forward a page {#back-forward}
 
-1. Click the back or forward arrow at the top of the sidebar.
-2. Or swipe left or right with two fingers on the page.
+- Click the back or forward arrow at the top of the sidebar.
+- Swipe left or right with two fingers on the page.
 
 Shortcut: **Command-[**
 

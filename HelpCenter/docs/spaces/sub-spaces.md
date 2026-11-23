@@ -81,9 +81,9 @@ Deleting a primary asks which Sub-Space keeps the group, with its sign-ins, hist
 
 Right-click a link and choose a Space from Open Link in. The page opens in a Quick Window with that Space's sign-ins. Open This Page in, in Site Controls, does the same for the page you're on.
 
-## Older versions of Ode on your other devices {#older-devices}
+## Sync across your other devices {#older-devices}
 
-Devices with an earlier version of Ode keep syncing. They show each Sub-Space as a Space of its own, signed out, until they update. The first group you make reminds you to update Ode on your other devices.
+Cross-device sync isn't available yet, so your Spaces and Sub-Space groups stay on this Mac. See [Sync and iPhone](../sync-across-devices/).
 
 ## Groups from Arc and Zen {#import-groups}
 

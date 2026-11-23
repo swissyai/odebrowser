@@ -17,21 +17,29 @@ Chromium is the engine behind Chrome. It runs Chrome extensions and is the defau
 | --- | --- | --- |
 | Chrome Web Store extensions | Yes | No |
 | Reader | No | Yes |
-| Ad and tracker blocking | Ode's own blocker | Ode's own blocker |
+| Ad and tracker blocking | Ode's own blocker | Ode's own blocker (with scriptlets and per-page blocked counts) |
 | Protected video | Opens in WebKit when supported | Yes, where the site supports Safari |
 | Third-party cookies | Allowed, except in private windows | Limited by WebKit's tracking prevention |
 | Find in Page | Shows how many matches | Shows whether there's a match |
-| Save Web Archive | .mhtml file | .webarchive file |
+| Save Web Archive | `.mhtml` file | `.webarchive` file |
 | Inspect a page | Chromium DevTools | Web Inspector |
 
 Tabs, Spaces, Split View, Peek, site styles, Ode Passwords, site permissions, Picture in Picture and downloads work on both.
 
-Chromium starts the first time a page needs it, and then runs until you quit Ode. Ode's Chromium sends Google none of your browsing, form or account data. Its background update services contact Google for certificate checks, download warnings and extensions.
+Chromium starts the first time a page needs it, and releases idle Space profiles after 5 minutes without open Chromium pages or active work (1 minute in Efficiency mode). Ode's Chromium sends Google none of your browsing, form or account data. Its background update services contact Google for certificate checks, lists of risky file types for download warnings, and extensions.
 
 ## Choose the engine new pages open in {#default-engine}
 
 1. Choose Ode > Settings, then click Engines.
 2. Under Default engine, choose Chromium or WebKit. Pages already open keep their engine.
+
+## Choose a Space's preferred engine {#space-engine}
+
+1. Choose Ode > Settings, click the Space in the sidebar, then click Browsing.
+2. Under Preferred engine, choose Default, Chromium or WebKit.
+3. Or open the Space's menu in Settings and choose Preferred Engine.
+
+Site rules, per-page overrides and protected video auto-move take precedence over a Space's preferred engine. A Space set to WebKit does not start Chromium or show Chromium extensions unless a site rule or page opens in Chromium.
 
 ## Open a page in the other engine {#open-page-in-other-engine}
 
@@ -55,7 +63,7 @@ Choose Page > Open Page in WebKit to try the current page there.
 
 Use Site Controls to keep opening that site in WebKit.
 
-Ode’s Chromium does not include Widevine. Netflix, Disney+, Max and Prime Video open in WebKit unless you have chosen another engine for the site. When another page requests protected video that Chromium cannot play, Ode can move it to WebKit after checking for unsaved changes. Later visits to that site open in WebKit too. Click Move Back if you change your mind.
+Netflix, Disney+, Max and Prime Video open in WebKit unless you have chosen another engine for the site. When another page requests protected video that Chromium cannot play, Ode can move it to WebKit after checking for unsaved changes. Later visits to that site open in WebKit too. Click Move Back if you change your mind.
 
 Playback still depends on the site supporting Safari.
 
@@ -66,5 +74,5 @@ The mark shows the tab runs in the engine that isn't your default. A blue globe 
 ## Current limits on Chromium pages
 
 - Ode doesn't fill addresses or payment cards.
-- Sites can show notifications only while Ode is open.
+- Sites can show notifications only while Ode is open; service worker and extension notifications are closed without showing.
 - Screen sharing offers tabs in the same Space first. Choosing a window or the whole screen shares no sound.

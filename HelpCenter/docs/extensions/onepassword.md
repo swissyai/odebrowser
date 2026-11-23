@@ -24,6 +24,8 @@ Bitwarden, Proton Pass, Dashlane and other managers install the same way, from t
 
 ## Before you begin
 
+Complete both steps before installing the extension:
+
 - Install and unlock **1Password for Mac**.
 - Switch to the Ode Space that should own the extension. Installations do not copy to another Space or device on their own.
 
@@ -47,7 +49,7 @@ Bitwarden, Proton Pass, Dashlane and other managers install the same way, from t
 
 ## If it does not connect
 
-Reinstalling the extension does not change the signature 1Password checks. Confirm that you added the Ode app in `/Applications`, then see [Native companions](./native-companion-limits.md) and [Troubleshoot an extension](./troubleshoot-partial-compatibility.md).
+Reinstalling the extension does not change the signature 1Password checks. Confirm that you added the Ode app in `/Applications`, then see [Native companions](../native-companion-limits/) and [Troubleshoot an extension](../troubleshoot-extension-compatibility/).
 
 ## Official references
 

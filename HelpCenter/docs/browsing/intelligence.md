@@ -17,7 +17,7 @@ Ode is available for Mac only. Use a compatible Mac with its language and Siri l
 
 <GuideScreenshot
   src="/img/guides/intelligence/apple-setup.svg"
-  alt="In macOS 26 System Settings, open Apple Intelligence & Siri. Wait for Apple’s model, then enable Answers in the command bar in Ode’s Search settings."
+  alt="In macOS 26 System Settings, open Apple Intelligence & Siri. Wait for Apple’s model, then turn on Answers in the command bar in Ode’s Search settings."
   caption="Setup diagram for OS 26. Apple Intelligence is automatically available on eligible devices with OS 27."
   width={480}
   height={400}
@@ -33,13 +33,13 @@ With macOS 27, Apple Intelligence is [automatically available on eligible Macs i
 
 Apple supplies and manages the system model; Ode’s installer doesn’t include it. Downloads use device storage. Once Ode shows **Available**, open **Ode Settings > Search > Ode** and turn on **Answers in the command bar**.
 
-Private answers are **off by default**. Calculations and conversions work without enabling them. Private answers use only Apple’s on-device system model, with no cloud provider, API key or separate server. Answers can be wrong, so check important information.
+Private answers are **off by default**. Calculations and conversions work without turning them on. Private answers use only Apple’s on-device system model, with no cloud provider, API key or separate server. Answers can be wrong, so check important information.
 
 ### Not ready yet? {#apple-intelligence-not-ready}
 
 - **Model downloading or not ready:** connect to power and Wi-Fi, allow time and check free storage. Ode can’t force Apple’s download. Try again after it finishes.
 - **Language unavailable:** check that device and Siri languages match and are supported. A language change may need another download.
-- **Not eligible or still unavailable:** check Apple’s requirements above. You can leave private answers off and keep using search, calculations and conversions.
+- **Not eligible or still unavailable:** check [Apple’s requirements](#apple-intelligence-setup). You can leave private answers off and keep using search, calculations and conversions.
 
 ## Does Ode use AI? {#intelligence-off}
 
@@ -49,7 +49,7 @@ Choose Apple’s model or a local model server for processing on your Mac. With 
 
 When it's on, it only tidies tab titles and suggests folders for open tabs. It can run on your Mac only, with nothing sent to an AI service.
 
-Private answers in Command-T use Apple’s on-device model and are enabled separately in Settings > Search > Ode. Written help answers come from these guides, not an AI model.
+Private answers in Command-T use Apple’s on-device model and are turned on separately in Settings > Search > Ode. Written help answers come from these guides, not an AI model.
 
 ## Organize tabs with AI {#turn-on-intelligence}
 
@@ -57,7 +57,7 @@ Private answers in Command-T use Apple’s on-device model and are enabled separ
 2. Under Tab organization, turn on Enable suggestions.
 3. Pick a Tab organization model: Apple on-device model, Model on this Mac, or ChatGPT with your own plan.
 
-Choose **Apple on-device model** to keep tab organization on your Mac. Use the setup steps above if it isn’t available. With ChatGPT, the tab titles and website domains a feature works on are sent to OpenAI.
+Choose **Apple on-device model** to keep tab organization on your Mac. Use the [setup steps](#apple-intelligence-setup) if it isn’t available. With ChatGPT, the tab titles and website domains a feature works on are sent to OpenAI.
 
 The Tab organization model never changes the model used for private answers.
 
@@ -73,6 +73,6 @@ For **tab organization only**:
 - **Model on this Mac:** uses a model server you run locally, such as Ollama.
 - **ChatGPT:** sends tab titles and website domains to OpenAI using your plan. Signing in also sends OpenAI a random identifier that Ode creates for this installation.
 
-AI Websites switches only add [website shortcuts](../command-palette/#ask-ai-from-command-bar). They don’t enable private answers or tab organization.
+AI Websites switches only add [website shortcuts](../command-palette/#ask-ai-from-command-bar). They don’t turn on private answers or tab organization.
 
 To skip AI answers in search results, see [Hide AI answers in Google and other search results](../command-palette/#hide-ai-overviews).

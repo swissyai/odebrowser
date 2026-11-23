@@ -29,7 +29,7 @@ Ode reads a preview from the tab's own page, with the sign-in that tab already h
 
 ## Why a tab preview is empty or out of date {#tab-preview-not-showing}
 
-Previews read from the tab itself, so open the pinned tab once after Ode starts. A sleeping tab keeps its last preview. Choose Keep Loaded on the tab to keep it fresh. If it says you're signed out, sign in to the site in that tab.
+Previews read from the tab itself, so open the pinned tab once after Ode starts. A sleeping tab keeps its last preview, and Efficiency mode pauses background tab previews while keeping cached and hover previews. Choose Keep Loaded on the tab to keep it fresh. If it says you're signed out, sign in to the site in that tab.
 
 Previews work for Gmail and Google Calendar, in pinned and saved tabs.
 

@@ -9,11 +9,11 @@ keywords: [extension permissions, website access, site access, Space isolation]
 
 # Manage permissions and website access per Space
 
-Every Space keeps its own extension installations, permissions and website access. Allowing a tool in Work does not grant it the same access in Personal or on another Mac. The Spaces of a [Sub-Space](../spaces/sub-spaces.md) group share one installation, with its permissions and website access.
+Every Space keeps its own extension installations, permissions and website access. Allowing a tool in Work does not grant it the same access in Personal or on another Mac. The Spaces of a [Sub-Space](../sub-spaces/) group share one installation, with its permissions and website access.
 
 ## At installation
 
-The install review lists the permission warnings Chromium reports for the extension. Where the extension allows it, turn on **Withhold website access until I grant it** so the extension reaches a site only after you allow it. See [Install from the Chrome Web Store](./install-chrome-web-store.md).
+The install review lists the permission warnings Chromium reports for the extension. Where the extension allows it, turn on **Withhold website access until I grant it** so the extension reaches a site only after you allow it. See [Install from the Chrome Web Store](../install-chrome-web-store/).
 
 ## Review access later
 
@@ -38,6 +38,6 @@ In the expanded row, select **Manage Permissions in Chromium**. Chromium's page 
 
 Removing it from one Space leaves it in the others.
 
-Removing an extension also removes its data from that Space. In a [Sub-Space](../spaces/sub-spaces.md) group, it leaves every Space of the group.
+Removing an extension also removes its data from that Space. In a [Sub-Space](../sub-spaces/) group, it leaves every Space of the group.
 
 Private Spaces must be unlocked before Ode shows or changes their installed extensions.

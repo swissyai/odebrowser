@@ -15,9 +15,9 @@ Ode shows each extension's basic state in its own settings. Chromium's extension
 
 Open **Settings**, select the Space in the sidebar, then select **Extensions**. Each installed extension has a row with:
 
-- its name, version and description;
-- **From Chrome Web Store** for store installations;
-- the **Enabled** switch. Turning it off keeps the installation and its data in the Space.
+- Its name, version and description.
+- **From Chrome Web Store** for store installations.
+- The **Enabled** switch, which keeps the installation and its data in the Space when turned off.
 
 Expand the row to see the permissions and website access Chromium reports, and to reach **Extension Settings**, **Manage Permissions in Chromium**, **Install a copy in other spaces** and **Remove Extension**.
 
@@ -34,4 +34,4 @@ The manager shows what Chrome's does, including errors the extension reported. I
 
 If an extension is still turned on but its files are missing, Ode shows no toolbar tile and no settings row for it. Selecting its action reports that the extension is unavailable. Reinstall it from the Chrome Web Store.
 
-Continue with [Troubleshoot an extension](./troubleshoot-partial-compatibility.md).
+Continue with [Troubleshoot an extension](../troubleshoot-extension-compatibility/).

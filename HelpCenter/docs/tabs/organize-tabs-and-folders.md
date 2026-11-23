@@ -91,9 +91,10 @@ Shortcut: **Command-D**
 
 ### Keep a tab in the sidebar {#save-tab}
 
-1. Drag the tab above the line in the sidebar.
-2. Or right-click it and choose Save in Folder > Saved Tabs.
-3. Saved tabs stay until you delete them and keep the address you saved.
+- Drag the tab above the line in the sidebar.
+- Right-click the tab and choose Save in Folder > Saved Tabs.
+
+Saved tabs stay until you delete them and keep the address you saved.
 
 ### Remove a saved tab {#remove-saved-tab}
 
@@ -102,8 +103,8 @@ Shortcut: **Command-D**
 
 ### Go back to a pinned or saved tab's original page {#return-to-saved-url}
 
-1. Double-click the pinned or saved tab in the sidebar.
-2. Or right-click it and choose Edit Tab > Return to Saved URL.
+- Double-click the pinned or saved tab in the sidebar.
+- Right-click the tab and choose Edit Tab > Return to Saved URL.
 
 ### Change the page a pinned or saved tab keeps {#replace-saved-url}
 
@@ -122,22 +123,21 @@ Folders work above the line, for saved tabs, and below it, for open tabs you're 
 
 ### Make a folder for tabs {#create-folder}
 
-1. Click the ••• button beside the Space's name and choose New Folder, then type its name.
-2. Or right-click an open tab and choose Add to Current Tabs Folder > New Folder.
-3. Drag tabs onto the folder to file them.
+1. Click the ••• button beside the Space's name and choose New Folder, then type its name, or right-click an open tab and choose Add to Current Tabs Folder > New Folder.
+2. Drag tabs onto the folder to file them.
 
 ### Put a folder inside another folder {#nested-folder}
 
-1. Right-click a folder and choose New Nested Folder.
-2. Or drag a folder onto another folder.
+- Right-click a folder and choose New Nested Folder.
+- Drag a folder onto another folder.
 
 Folders can nest up to 16 levels deep.
 
 ### Move tabs into a folder {#move-tab-into-folder}
 
-1. Drag the tab onto the folder in the sidebar.
-2. Or right-click the tab and choose Save in Folder, or Add to Current Tabs Folder for an open tab.
-3. To move several, select them first, then right-click and choose Move to Folder.
+- Drag the tab onto the folder in the sidebar.
+- Right-click the tab and choose Save in Folder, or Add to Current Tabs Folder for an open tab.
+- To move several, select them first, then right-click and choose Move to Folder.
 
 ### Rename a folder {#rename-folder}
 
@@ -152,9 +152,10 @@ Folders can nest up to 16 levels deep.
 
 ### Move a folder between saved and open tabs {#move-folder}
 
-1. Right-click the folder.
-2. Choose Move to Saved Tabs or Move to Current Tabs. Its tabs and nested folders go with it.
-3. Or drag the folder across the line.
+- Right-click the folder and choose Move to Saved Tabs or Move to Current Tabs.
+- Drag the folder across the line.
+
+Its tabs and nested folders go with it.
 
 ### Delete a folder {#delete-folder}
 
@@ -212,8 +213,8 @@ It jumps straight to the tab. There's no tab switcher panel.
 
 ### Duplicate a tab {#duplicate-tab}
 
-1. Right-click the tab in the sidebar and choose Duplicate Tab.
-2. Or choose Tabs > Duplicate Tab.
+- Right-click the tab in the sidebar and choose Duplicate Tab.
+- Choose Tabs > Duplicate Tab.
 
 ## Nest tabs in a tree
 
@@ -229,17 +230,15 @@ Only open tabs nest. Closing a tab moves the tabs under it up a level instead of
 
 ### Nest a tab under another, or move it out {#nest-tab}
 
-1. Right-click an open tab and choose Nest Under Tab Above.
-2. To take it out again, right-click it and choose Move Out a Level.
-3. Or drag a tab onto the middle of another open tab to nest it there.
+- Right-click an open tab and choose Nest Under Tab Above, or drag a tab onto the middle of another open tab to nest it there.
+- To take it out again, right-click the tab and choose Move Out a Level.
 
 These need Nest tabs opened from a page turned on in Settings > Appearance > Layout. With it off, dropping a tab on another makes a folder.
 
 ### Hide the tabs nested under a tab {#collapse-nested-tabs}
 
-1. Move the pointer over a tab that has tabs under it and click the arrow beside its close button.
-2. Or right-click the tab and choose Hide Nested Tabs. The number beside it shows how many are hidden.
-3. Click the number, or choose Show Nested Tabs, to see them again.
+1. Move the pointer over a tab that has tabs under it and click the arrow beside its close button, or right-click the tab and choose Hide Nested Tabs. The number beside it shows how many are hidden.
+2. Click the number, or choose Show Nested Tabs, to see them again.
 
 Next Tab and Previous Tab skip hidden tabs. Closing a collapsed tab doesn't close the tabs under it.
 
@@ -255,9 +254,11 @@ The player at the bottom of the sidebar also has a Mute button.
 ### Change when tabs go to sleep {#sleeping-tabs}
 
 1. Choose Ode > Settings, then click Appearance.
-2. Under Sleeping tabs, set Put tabs to sleep after to 5, 15 or 30 minutes, 1 or 3 hours, or Never.
+2. Under Sleeping tabs, set Put tabs to sleep after to 5, 15 or 30 minutes, 1 or 3 hours, or Never, and set Efficiency mode to Automatic, On or Off.
 
-The default is 15 minutes. The five tabs you looked at most recently never sleep, and a tab in a Space that no window shows sleeps after half the time. Tabs that are showing, playing sound, in a call, using the camera or microphone, holding text you typed, or kept loaded never sleep either.
+The default is 15 minutes with Efficiency mode on Automatic, which follows macOS Low Power Mode, caps sleep at 5 minutes, and pauses background tab previews. The five tabs you looked at most recently never sleep, a tab in a Space that no window shows sleeps after half the time, and tabs playing Picture in Picture or held by an agent stay loaded.
+
+Tabs that are showing, playing sound, in a call, using the camera or microphone, holding text you typed, or kept loaded never sleep either. When no window shows a Space and it has no live Chromium pages, downloads, extension installs or data operations, Ode also releases its idle Chromium profile after 5 minutes, or 1 minute in Efficiency mode.
 
 ### Keep a tab from going to sleep {#keep-tab-loaded}
 

@@ -11,9 +11,10 @@ Each Space has its own downloads list and its own download folder.
 
 ## See your downloads {#show-downloads}
 
-1. Choose View > Show Downloads.
-2. Or click the list button at the bottom of the sidebar and choose Downloads.
-3. Each Space shows only its own downloads.
+- Choose View > Show Downloads.
+- Click the list button at the bottom of the sidebar and choose Downloads.
+
+Each Space shows only its own downloads.
 
 Shortcut: **Shift-Command-J**
 

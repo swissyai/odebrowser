@@ -17,7 +17,7 @@ Ode for Mac installs Chrome extensions from the Chrome Web Store. Extensions run
 2. Open the extension's page in the Chrome Web Store and click its Add to Chrome button.
 3. Check the review, then click Add Extension.
 
-The other Spaces of its [Sub-Space](../spaces/sub-spaces.md) group share it.
+The other Spaces of its [Sub-Space](../sub-spaces/) group share it.
 
 Extensions run only on pages that open in Chromium.
 

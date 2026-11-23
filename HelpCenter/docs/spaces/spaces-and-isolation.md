@@ -28,13 +28,13 @@ Make a Space for each account. Sign in to the site once in each Space. Each Spac
 
 ## Switch to another Space {#switch-space}
 
-1. With one Space, show the sidebar and right-click an empty area, then choose New Space… Press Control-1 to Control-9 to jump to a Space.
-2. Or click the Space's icon at the bottom of the sidebar.
-3. Or swipe left or right with two fingers over the sidebar.
+- Press Control-1 to Control-9 to jump to a Space.
+- Click the Space's icon at the bottom of the sidebar.
+- Swipe left or right with two fingers over the sidebar.
 
 Shortcut: **Option-Command-Right Arrow**
 
-Option-Command-Right Arrow and Option-Command-Left Arrow move to the next or previous Space. Control-Right Arrow and Control-Left Arrow do too, once macOS stops using them for Mission Control.
+With only one Space, show the sidebar, right-click an empty area, and choose New Space… to add another. Option-Command-Right Arrow and Option-Command-Left Arrow move to the next or previous Space. Control-Right Arrow and Control-Left Arrow do too, once macOS stops using them for Mission Control.
 
 ## Switch Spaces with the keyboard {#switch-space-keys}
 
@@ -47,8 +47,8 @@ Control-Right Arrow and Control-Left Arrow switch Spaces too, once you turn off 
 
 ## Move a tab to another Space {#move-tab-to-space}
 
-1. Right-click the tab and choose Move to Space, then pick the Space.
-2. Or drag the tab onto the Space's icon at the bottom of the sidebar.
+- Right-click the tab and choose Move to Space, then pick the Space.
+- Drag the tab onto the Space's icon at the bottom of the sidebar.
 
 The tab opens with the other Space's sign-ins, not the ones it had.
 

@@ -74,7 +74,7 @@ Each Space remembers its own choices, so allowing your camera for a site in Work
 1. Choose Ode > Settings, click the Space, then click Privacy.
 2. Under Site permissions, choose Ask Again for one site, or click Reset All… for every site.
 
-Each Space keeps its own permissions. To sign out of a site and remove what it stored, [clear its data](./clear-website-data.md) instead.
+Each Space keeps its own permissions. To sign out of a site and remove what it stored, [clear its data](../clear-website-data/) instead.
 
 ### Allow pop-ups for a site {#allow-popups}
 

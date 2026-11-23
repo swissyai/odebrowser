@@ -25,7 +25,7 @@ Viewport Preview offers Compact Phone (375 × 667), Phone (390 × 844), Large Ph
 
 ## Local pages
 
-The developer toolbar opens by itself on local pages: localhost, private network addresses, .local and .test addresses, and files. Turn this off with Developer toolbar on local pages in Settings > General.
+The developer toolbar opens by itself on local pages: `localhost`, private network addresses, `.local` and `.test` addresses, and files. Turn this off with Developer toolbar on local pages in Settings > General.
 
 ## Captures
 

@@ -9,7 +9,7 @@ keywords: [extension compatibility, known limitations, Chrome extension, Chromiu
 
 # Extension known limitations
 
-Ode for Mac runs Chrome extensions from the Chrome Web Store on its Chromium engine. The [extension compatibility](./api-compatibility-matrix.md) page lists which browser features Ode connects to its interface. This page collects the limits.
+Ode for Mac runs Chrome extensions from the Chrome Web Store on its Chromium engine. The [extension compatibility](../extension-api-compatibility/) page lists which browser features Ode connects to its interface. This page collects the limits.
 
 :::info Mac, Chromium pages
 Extensions run only on Chromium pages in Ode for Mac. Pages you open in WebKit, including protected-video pages that switch there automatically, run without extensions. Installations and settings stay in one Space on one device.
@@ -23,7 +23,7 @@ Extensions run only on Chromium pages in Ode for Mac. Pages you open in WebKit, 
 
 ## Spaces and private windows
 
-- Each Space has its own installation and data. Copying an extension to another Space installs it fresh; its data does not follow. The Spaces of a [Sub-Space](../spaces/sub-spaces.md) group share one installation.
+- Each Space has its own installation and data. Copying an extension to another Space installs it fresh; its data does not follow. The Spaces of a [Sub-Space](../sub-spaces/) group share one installation.
 - Private windows use a fresh, separate profile and do not run installed extensions. You cannot install or remove extensions from a private window.
 - A locked Space cannot receive an extension until you unlock it.
 
@@ -35,6 +35,6 @@ Extensions run only on Chromium pages in Ode for Mac. Pages you open in WebKit, 
 
 ## Companion apps
 
-Extensions that talk to a Mac app, such as password managers, depend on that app trusting Ode's signature. See [Native companions](./native-companion-limits.md), [Set up 1Password in Ode](./onepassword.md) and [iCloud Passwords in Ode](./icloud-passwords.md).
+Extensions that talk to a Mac app, such as password managers, depend on that app trusting Ode's signature. See [Native companions](../native-companion-limits/), [Set up 1Password in Ode](../onepassword/) and [iCloud Passwords in Ode](../icloud-passwords/).
 
-If an installed extension misbehaves, continue with [Troubleshoot an extension](./troubleshoot-partial-compatibility.md).
+If an installed extension misbehaves, continue with [Troubleshoot an extension](../troubleshoot-extension-compatibility/).

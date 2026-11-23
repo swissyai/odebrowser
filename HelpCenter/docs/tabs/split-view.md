@@ -11,17 +11,17 @@ Split View shows two to four tabs side by side in one window. The side you click
 
 ## See two tabs side by side with Split View {#split-view-create}
 
-1. Open two pages, then drag one tab from the sidebar onto the other page.
-2. Or right-click a tab in the sidebar and choose Split with Current Tab.
-3. Click a side to choose which page the keyboard and address bar use.
+1. Open two pages, then drag one tab from the sidebar onto the other page, or right-click a tab in the sidebar and choose Split with Current Tab.
+2. Click a side to choose which page the keyboard and address bar use.
 
 Split With Next Tab needs another available tab in the same sidebar list.
 
 ## Add a third or fourth tab to Split View {#split-view-add-tab}
 
-1. Drag another tab from the sidebar onto the Split View.
-2. Or right-click the tab and choose Split with Current Tab.
-3. A Split View holds up to four tabs.
+- Drag another tab from the sidebar onto the Split View.
+- Right-click the tab and choose Split with Current Tab.
+
+A Split View holds up to four tabs.
 
 ## Open a link beside the current page {#open-link-in-split-view}
 
@@ -30,8 +30,8 @@ Split With Next Tab needs another available tab in the same sidebar list.
 
 ## Switch between the sides of a Split View {#split-view-focus}
 
-1. Click the side you want to use. Its border shows it has focus.
-2. Or use Focus Next Split Card and Focus Previous Split Card from the Tabs menu.
+- Click the side you want to use. Its border shows it has focus.
+- Use Focus Next Split Card and Focus Previous Split Card from the Tabs menu.
 
 Shortcut: **Control-Command-Right Arrow**
 

@@ -65,7 +65,7 @@ Ode finds the result with DuckDuckGo, or Kagi when it's your Space's search engi
 
 ## Search YouTube, Wikipedia or another site from the Command Bar {#search-a-site}
 
-1. In Settings > Search, enable a site and Tab to search providers, and check its shortcut.
+1. In Settings > Search, turn on a site and Tab to search providers, and check its shortcut.
 2. Type that shortcut in the Command Bar. Press Tab when the site is offered.
 3. Type your search and press Return.
 
@@ -77,7 +77,7 @@ Tab to search providers and Space to search providers in Settings > Search set h
 
 ## Ask ChatGPT, Claude or Perplexity from the Command Bar {#ask-ai-from-command-bar}
 
-1. In Settings > Search, enable an AI website and Tab to search providers, and check its shortcut.
+1. In Settings > Search, turn on an AI website and Tab to search providers, and check its shortcut.
 2. Type that shortcut in the Command Bar. Press Tab when the assistant is offered.
 3. Type your question and press Return. It opens on the assistant's own site.
 
@@ -115,9 +115,8 @@ Shortcut: **Command-T**
 
 ## Convert units and check the time somewhere else {#command-bar-conversions}
 
-1. Type a conversion, such as 5 km in miles or how many ounces in a pound.
-2. Or type time in and a place, such as time in Tokyo, or a time to convert, such as 3pm New York in London.
-3. The answer shows below the search. Press Down, then Return to copy it.
+1. Type a conversion, such as 5 km in miles or how many ounces in a pound, or type time in and a place, such as time in Tokyo, or a time to convert, such as 3pm New York in London.
+2. The answer shows below the search. Press Down, then Return to copy it.
 
 Conversions and times are worked out on your Mac, so nothing is sent. Turn them off with Conversions under Also show in Settings > Search.
 
@@ -163,13 +162,15 @@ On a search, Shift opens the search's first result instead of Split View.
 
 ## Search settings
 
-## Change your default search engine {#change-default-search}
+Search providers, their shortcuts and what the Command Bar learns stay on this Mac.
+
+### Change your default search engine {#change-default-search}
 
 1. Choose Ode > Settings, then click Search.
 2. Under Default search, pick a search engine or an AI assistant.
 3. A Space can use its own engine: pick it under Search with on the Space's Browsing page.
 
-## Add your own search engine or site search {#add-search-provider}
+### Add your own search engine or site search {#add-search-provider}
 
 1. Choose Ode > Settings, then click Search.
 2. Click Add Provider…, then enter a name, a shortcut and the search address with %s where the search words go.
@@ -177,19 +178,19 @@ On a search, Shift opens the search's first result instead of Split View.
 
 Search addresses must use HTTPS.
 
-## Change or turn off a site search shortcut {#change-search-shortcut}
+### Change or turn off a site search shortcut {#change-search-shortcut}
 
 1. Choose Ode > Settings, then click Search.
 2. Click a provider to change its shortcuts and options, or turn it off.
 3. To undo your changes, click Restore Defaults. Providers you added stay.
 
-## Hide AI answers in Google and other search results {#hide-ai-overviews}
+### Hide AI answers in Google and other search results {#hide-ai-overviews}
 
 1. Choose Ode > Settings, then click Search.
 2. Click your search engine in the list of providers.
 3. Turn on its option, such as Hide AI Overviews for Google.
 
-## Turn off search suggestions {#search-suggestions-off}
+### Turn off search suggestions {#search-suggestions-off}
 
 1. Choose Ode > Settings, then click Search.
 2. Turn off Search suggestions under Default search.
@@ -197,18 +198,16 @@ Search addresses must use HTTPS.
 
 Suggestions send what you type to the search engine. Private windows never fetch them, and Ode never sends an address you typed, text that looks like a password, key or card number, or text a tab or your history already answers.
 
-## Change what the Command Bar shows {#command-bar-results-settings}
+### Change what the Command Bar shows {#command-bar-results-settings}
 
 1. Choose Ode > Settings, then click Search.
 2. Under Results, choose Blended or sections, Top Hit and Show match reasons.
 3. Under Sections, turn kinds of results on or off and drag them into the order you want.
 
-## Make the Command Bar forget what it learned {#clear-learned-choices}
+### Make the Command Bar forget what it learned {#clear-learned-choices}
 
-1. To forget one result, select it in the Command Bar and press Shift-Delete.
-2. To forget everything, choose Ode > Settings, click Search, then click Clear Learned Choices.
-3. To stop learning, turn off Learn from my choices.
+- To forget one result, select it in the Command Bar and press Shift-Delete.
+- To forget everything, choose Ode > Settings, click Search, then click Clear Learned Choices.
+- To stop learning, turn off Learn from my choices.
 
 What the Command Bar learns stays on this Mac and is never learned in a private window. It learns for each Space, or each Sub-Space group.
-
-Search providers, their shortcuts and what the Command Bar learns stay on this Mac.

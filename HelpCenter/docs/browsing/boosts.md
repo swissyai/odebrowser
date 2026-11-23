@@ -53,8 +53,7 @@ Code and icons keep the site's own font.
 ## Find and edit a style you made {#edit-boost}
 
 1. Go to the site the style is for.
-2. Click Site Controls at the right of the address, then click Edit beside Style.
-3. Or choose Page > Style This Site.
+2. Click Site Controls at the right of the address, then click Edit beside Style, or choose Page > Style This Site.
 
 There is no list of every style yet. Each one lives with its site.
 

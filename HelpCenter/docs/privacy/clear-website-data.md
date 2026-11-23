@@ -28,5 +28,3 @@ Ode clears the whole site, such as example.com and its subdomains, in both engin
 1. Choose Ode > Settings, click the Space, then click Privacy.
 2. Under Clear browsing data, choose a time range, from Last Hour to All Time.
 3. Choose History, Cookies and Site Data, or Cached Images and Files, then click Clear….
-
-Clearing history in a Space that syncs removes it from your other devices too.

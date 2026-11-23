@@ -19,7 +19,7 @@ Extensions run on Chromium, so most behave as they do in Chrome. When one doesn'
 
 ## Try these next
 
-1. Check that you are in the Space where you installed it. Each Space has its own installations, and the Spaces of a [Sub-Space](../spaces/sub-spaces.md) group share theirs. See [Spaces and profile isolation](../spaces/spaces-and-isolation.md).
+1. Check that you are in the Space where you installed it. Each Space has its own installations, and the Spaces of a [Sub-Space](../sub-spaces/) group share theirs. See [Spaces and profile isolation](../spaces-and-isolation/).
 2. In **Settings**, select the Space in the sidebar, then **Extensions**. Turn the extension off and back on.
 3. Expand its row, select **Manage Permissions in Chromium**, and check whether its site access covers the page you are on.
 4. Open **Extension Settings** if the extension has them, and check its own options.
@@ -27,7 +27,7 @@ Extensions run on Chromium, so most behave as they do in Chrome. When one doesn'
 
 ## Read the error
 
-Choose **Manage Extension…** from the extension's action menu to open Chromium's extension manager. It lists errors the extension reported. See [Check an extension's status and details](./status-and-technical-details.md).
+Choose **Manage Extension…** from the extension's action menu to open Chromium's extension manager. It lists errors the extension reported. See [Check an extension's status and details](../extension-status/).
 
 ## In a private window
 
@@ -35,8 +35,8 @@ Private windows use a fresh profile and do not inherit a Space's installed exten
 
 ## Password managers and companion apps
 
-If the extension needs a Mac app, such as 1Password or iCloud Passwords, the app decides whether to trust Ode. Use the signed and notarized Ode release, not a development build. See [Native companions](./native-companion-limits.md).
+If the extension needs a Mac app, such as 1Password or iCloud Passwords, the app decides whether to trust Ode. Use the signed and notarized Ode release, not a development build. See [Native companions](../native-companion-limits/).
 
 ## Features Ode draws differently
 
-Ode shows popups, side panels, extension windows and keyboard shortcuts in its own interface. An extension that expects part of Chrome's window that Ode does not draw may lose that feature. See [Extension compatibility](./api-compatibility-matrix.md).
+Ode shows popups, side panels, extension windows and keyboard shortcuts in its own interface. An extension that expects part of Chrome's window that Ode does not draw may lose that feature. See [Extension compatibility](../extension-api-compatibility/).
