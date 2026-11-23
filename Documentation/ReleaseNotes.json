@@ -1715,6 +1715,10 @@
     "deferred-chromium-erasure-report-safety": {
       "category": "fixed",
       "message": "Avoid dropping deferred Chromium profile erasure completion notices if Chromium starts concurrently, and queue profile erasure normally once Chromium startup has already been requested."
+    },
+    "help-center-lazy-search-and-accessibility": {
+      "category": "improved",
+      "message": "Lazy-load the Help Center search index, add semantic search result markup and favicon metadata, and optimize Help Center logo and image sizing."
     }
   }
 }

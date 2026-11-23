@@ -1,15 +1,26 @@
-import React, {useMemo, useState} from 'react';
+import React, {useDeferredValue, useMemo, useRef, useState} from 'react';
 import Link from '@docusaurus/Link';
-import useBaseUrl from '@docusaurus/useBaseUrl';
-import {usePluginData} from '@docusaurus/useGlobalData';
 
 export default function HelpSearch() {
-  const entries = usePluginData('help-search-index');
-  const guideBase = useBaseUrl('/');
+  const [entries, setEntries] = useState(null);
   const [query, setQuery] = useState('');
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const deferredQuery = useDeferredValue(query);
+  const loadingRef = useRef(null);
+
+  function ensureIndexLoaded() {
+    if (entries !== null || loadingRef.current) return;
+    loadingRef.current = import('@generated/help-search-index/default/search-index.json')
+      .then((mod) => {
+        setEntries(mod.default ?? mod);
+      })
+      .catch(() => {
+        loadingRef.current = null;
+      });
+  }
+
+  const normalizedQuery = deferredQuery.trim().toLocaleLowerCase();
   const results = useMemo(() => {
-    if (!normalizedQuery) return [];
+    if (!normalizedQuery || !entries) return [];
     return entries
       .map((entry) => {
         const title = entry.title.toLocaleLowerCase();
@@ -33,29 +44,38 @@ export default function HelpSearch() {
           id="help-search-input"
           type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onFocus={ensureIndexLoaded}
+          onChange={(event) => {
+            ensureIndexLoaded();
+            setQuery(event.target.value);
+          }}
           placeholder="Search articles"
           autoComplete="off"
           aria-describedby="help-search-status"
         />
       </div>
       <p id="help-search-status" className="help-search-status" aria-live="polite">
-        {normalizedQuery ? `${results.length} ${results.length === 1 ? 'article' : 'articles'}` : ''}
+        {normalizedQuery
+          ? entries === null
+            ? 'Loading articles…'
+            : `${results.length} ${results.length === 1 ? 'article' : 'articles'}`
+          : ''}
       </p>
-      {normalizedQuery && (
-        <div className="help-search-results" role="list">
-          {results.map((entry) => (
-            <div key={entry.slug} role="listitem">
-              <Link to={`${guideBase}${entry.slug.replace(/^\//, '')}`}>
-                <strong>{entry.title}</strong>
-                <span>{entry.description}</span>
-              </Link>
-            </div>
-          ))}
-          {results.length === 0 && (
-            <p className="help-search-empty">No matching articles.</p>
-          )}
-        </div>
+      {normalizedQuery && entries !== null && (
+        results.length > 0 ? (
+          <ul className="help-search-results">
+            {results.map((entry) => (
+              <li key={entry.slug}>
+                <Link to={entry.slug}>
+                  <strong>{entry.title}</strong>
+                  <span>{entry.description}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="help-search-empty">No matching articles.</p>
+        )
       )}
     </section>
   );

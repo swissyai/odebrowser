@@ -5,15 +5,15 @@ const textExtensions = new Set(['.css', '.html', '.js', '.json', '.map', '.xml']
 
 async function filesUnder(directory) {
   const entries = await fs.readdir(directory, {withFileTypes: true});
-  const files = [];
-
-  for (const entry of entries) {
-    const candidate = path.join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await filesUnder(candidate));
-    if (entry.isFile() && textExtensions.has(path.extname(entry.name))) files.push(candidate);
-  }
-
-  return files;
+  const nested = await Promise.all(
+    entries.map(async (entry) => {
+      const candidate = path.join(directory, entry.name);
+      if (entry.isDirectory()) return filesUnder(candidate);
+      if (entry.isFile() && textExtensions.has(path.extname(entry.name))) return [candidate];
+      return [];
+    }),
+  );
+  return nested.flat();
 }
 
 async function main() {
@@ -25,16 +25,19 @@ async function main() {
     siteDirectory.replaceAll(path.sep, '\\'),
   ]);
 
-  for (const file of await filesUnder(outputDirectory)) {
-    const original = await fs.readFile(file, 'utf8');
-    let sanitized = original;
+  const files = await filesUnder(outputDirectory);
+  await Promise.all(
+    files.map(async (file) => {
+      const original = await fs.readFile(file, 'utf8');
+      let sanitized = original;
 
-    for (const siteDirectoryPattern of siteDirectoryPatterns) {
-      sanitized = sanitized.replaceAll(siteDirectoryPattern, '@site');
-    }
+      for (const siteDirectoryPattern of siteDirectoryPatterns) {
+        sanitized = sanitized.replaceAll(siteDirectoryPattern, '@site');
+      }
 
-    if (sanitized !== original) await fs.writeFile(file, sanitized);
-  }
+      if (sanitized !== original) await fs.writeFile(file, sanitized);
+    }),
+  );
 }
 
 main().catch((error) => {

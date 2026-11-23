@@ -6,6 +6,7 @@ const config = {
   tagline: 'Help articles for Ode.',
   url: 'https://odebrowser.com',
   baseUrl: '/guides/',
+  favicon: 'img/ode-logo.svg',
   trailingSlash: true,
   onBrokenLinks: 'throw',
   markdown: {
@@ -54,6 +55,12 @@ const config = {
     },
     navbar: {
       title: 'Ode Help',
+      logo: {
+        alt: 'Ode',
+        src: 'img/ode-logo.svg',
+        width: 39,
+        height: 39,
+      },
       items: [
         {type: 'docSidebar', sidebarId: 'helpSidebar', position: 'left', label: 'Articles'},
         {to: '/keyboard-shortcuts/', label: 'Shortcuts', position: 'left'},
@@ -77,7 +84,7 @@ const config = {
           items: [
             {label: 'Product site', href: 'https://odebrowser.com/'},
             {label: 'Download for Mac', href: 'https://odebrowser.com/download'},
-            {label: 'Privacy controls', href: 'https://odebrowser.com/guides/clear-website-data/'},
+            {label: 'Privacy controls', to: '/clear-website-data/'},
           ],
         },
         {

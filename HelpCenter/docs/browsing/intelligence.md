@@ -19,6 +19,8 @@ Ode is available for Mac only. Use a compatible Mac with its language and Siri l
   src="/img/guides/intelligence/apple-setup.svg"
   alt="In macOS 26 System Settings, open Apple Intelligence & Siri. Wait for Apple’s model, then enable Answers in the command bar in Ode’s Search settings."
   caption="Setup diagram for OS 26. Apple Intelligence is automatically available on eligible devices with OS 27."
+  width={480}
+  height={400}
 />
 
 ### Mac
