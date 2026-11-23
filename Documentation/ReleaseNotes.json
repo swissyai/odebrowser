@@ -1711,6 +1711,10 @@
     "per-space-engine-choice": {
       "category": "new",
       "message": "Allow each Space to choose a preferred browser engine (Default, Chromium, or WebKit) in Space settings while preserving site rules, per-page overrides, and protected media routing without starting Chromium for WebKit-only Spaces."
+    },
+    "deferred-chromium-erasure-report-safety": {
+      "category": "fixed",
+      "message": "Avoid dropping deferred Chromium profile erasure completion notices if Chromium starts concurrently, and queue profile erasure normally once Chromium startup has already been requested."
     }
   }
 }

@@ -100,7 +100,8 @@
         fileprivate func run(_ bytes: [UInt8]) {
             guard let binding else {
                 var reader = WireReader(bytes)
-                if let command = try? EngineCommand(from: &reader),
+                if !startRequested,
+                    let command = try? EngineCommand(from: &reader),
                     case .eraseProfileData(let erase) = command,
                     erase.ephemeral || !Self.hasProfileDirectory(for: erase.profileID)
                 {
@@ -118,7 +119,7 @@
         }
 
         private func reportDataErased(_ erasureID: UUID) {
-            guard binding == nil, let report else { return }
+            guard let report else { return }
             var writer = WireWriter()
             DataErased(erasureID: erasureID, erased: true).encodeEngineEvent(into: &writer)
             _ = writer.bytes.withUnsafeBufferPointer { report(app, engineID, $0.baseAddress, $0.count) }
