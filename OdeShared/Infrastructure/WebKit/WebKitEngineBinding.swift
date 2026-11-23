@@ -29,10 +29,6 @@ final class WebKitEngineBinding: EngineBinding {
         weak var value: WebKitEnginePage?
     }
 
-    struct WeakStore {
-        weak var value: WKWebsiteDataStore?
-    }
-
     /// A popup WebKit made for one of this binding's pages, which the page
     /// offered the core while WebKit waits: the configuration WebKit derived
     /// from the opener's, and the Space the opener browses in.
@@ -77,9 +73,10 @@ final class WebKitEngineBinding: EngineBinding {
     /// core erases the profile: every private profile's, and every profile's
     /// when the launch keeps nothing on disk.
     var memoryStores: [UUID: WKWebsiteDataStore] = [:]
-    /// The store on disk each other profile's pages use, while one holds it,
-    /// which its next page shares and a site's data is cleared from.
-    private(set) var liveStores: [UUID: WeakStore] = [:]
+    /// The store on disk each other profile's pages use, kept strongly while
+    /// active so releasing all pages in a Space does not force duplicate store
+    /// instantiation on the next page creation.
+    private(set) var liveStores: [UUID: WKWebsiteDataStore] = [:]
     /// The content rules every page this binding builds applies, compiled once.
     let contentRules: WebKitContentRules
     /// The files this binding's pages download, which the core records.
@@ -326,9 +323,8 @@ final class WebKitEngineBinding: EngineBinding {
     /// The website data store the page `creation` asks for browses in: its
     /// profile's store in memory when the page is private or the launch keeps
     /// nothing on disk, made the first time a page of the profile asks for
-    /// it; otherwise the profile's store on disk, which its pages share while
-    /// one holds it.
-    private func store(for creation: CreatePage) -> WKWebsiteDataStore {
+    /// it; otherwise the profile's cached persistent store on disk.
+    func store(for creation: CreatePage) -> WKWebsiteDataStore {
         let profileID = creation.profileID
         if creation.isPrivate || keepsProfilesInMemory {
             if let store = memoryStores[profileID] { return store }
@@ -336,11 +332,16 @@ final class WebKitEngineBinding: EngineBinding {
             memoryStores[profileID] = store
             return store
         }
-        liveStores = liveStores.filter { $0.value.value != nil }
-        if let store = liveStores[profileID]?.value { return store }
+        if let store = liveStores[profileID] { return store }
         let store = BrowserWebsiteDataStore.persistent(forProfile: profileID)
-        liveStores[profileID] = WeakStore(value: store)
+        liveStores[profileID] = store
         return store
+    }
+
+    /// Drops the binding's cached store reference for `profileID` before
+    /// profile removal.
+    func evictLiveStore(for profileID: UUID) {
+        liveStores[profileID] = nil
     }
 
     // MARK: - Actions - Data
@@ -351,18 +352,37 @@ final class WebKitEngineBinding: EngineBinding {
     /// profile kept in memory never reaches a persistent store.
     func existingStore(for profileID: UUID, ephemeral: Bool) -> @MainActor () async -> WKWebsiteDataStore? {
         let memoryOnly = ephemeral || keepsProfilesInMemory
-        let live = memoryOnly ? memoryStores[profileID] : memoryStores[profileID] ?? liveStores[profileID]?.value
-        return {
+        let live =
+            memoryOnly
+            ? memoryStores[profileID]
+            : memoryStores[profileID]
+                ?? liveStores[profileID]
+                ?? BrowserWebsiteDataStore.cachedPersistentStore(forProfile: profileID)
+        return { [weak self] in
             if let live { return live }
-            return memoryOnly ? nil : await Self.storeOnDisk(for: profileID)
+            guard !memoryOnly else { return nil }
+            if let cached = self?.liveStores[profileID]
+                ?? BrowserWebsiteDataStore.cachedPersistentStore(forProfile: profileID)
+            {
+                self?.liveStores[profileID] = cached
+                return cached
+            }
+            guard let store = await Self.storeOnDisk(for: profileID) else { return nil }
+            self?.liveStores[profileID] = store
+            return store
         }
     }
 
     /// The profile's store on disk, when it has one.
-    static func storeOnDisk(for profileID: UUID) async -> WKWebsiteDataStore? {
-        let identifier = BrowserLaunchEnvironment.current.websiteDataStoreIdentifier(forProfileID: profileID)
-        guard await WKWebsiteDataStore.allDataStoreIdentifiers.contains(identifier) else { return nil }
-        return WKWebsiteDataStore(forIdentifier: identifier)
+    static func storeOnDisk(
+        for profileID: UUID,
+        allDataStoreIdentifiers: @MainActor () async -> [UUID] = {
+            await WKWebsiteDataStore.allDataStoreIdentifiers
+        }
+    ) async -> WKWebsiteDataStore? {
+        await BrowserWebsiteDataStore.existingStoreOnDisk(
+            forProfile: profileID,
+            allDataStoreIdentifiers: allDataStoreIdentifiers)
     }
 
     // MARK: - Actions - Prompts

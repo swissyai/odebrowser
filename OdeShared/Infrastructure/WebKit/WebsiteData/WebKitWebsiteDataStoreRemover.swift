@@ -86,6 +86,7 @@ struct WebKitBrowserWebsiteDataStoreRemover: BrowserEngineProfileRemoving {
         var clearedWebsiteData = false
 
         for attempt in 0...retryDelays.count {
+            BrowserWebsiteDataStore.evictPersistentStore(forIdentifier: identifier)
             let identifiers = await identifierProvider()
             guard identifiers.contains(identifier) else {
                 completeCleanup(identifier)
@@ -125,7 +126,8 @@ struct WebKitBrowserWebsiteDataStoreRemover: BrowserEngineProfileRemoving {
     }
 
     private static func clearWebsiteData(for identifier: UUID) async throws {
-        let dataStore = WKWebsiteDataStore(forIdentifier: identifier)
+        let dataStore = BrowserWebsiteDataStore.persistentStore(forIdentifier: identifier)
+        defer { BrowserWebsiteDataStore.evictPersistentStore(forIdentifier: identifier) }
         await withCheckedContinuation { continuation in
             dataStore.removeData(
                 ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),

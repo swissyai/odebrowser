@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 
 @testable import Ode
@@ -87,6 +88,65 @@ final class BrowserWebsiteDataStoreTests: XCTestCase {
         try await remover.removePersistentDataStore(forProfile: profile)
         XCTAssertEqual(removed, [profile, hostedID])
         XCTAssertNotEqual(hostedID, profile)
+    }
+
+    func testPersistentStoreCachesInstanceAcrossRepeatedCallsAndPageReleases() async throws {
+        let profile = UUID()
+        defer { BrowserWebsiteDataStore.evictPersistentStores(forProfile: profile) }
+
+        let binding = WebKitEngineBinding(keepsProfilesInMemory: false)
+        let creation = CreatePage(
+            pageID: UUID(), profileID: profile, isPrivate: false, windowID: UUID(), restoreState: nil)
+
+        let firstStore: WKWebsiteDataStore = autoreleasepool {
+            let page = binding.build(creation, in: nil, popup: nil)
+            return page.webView.configuration.websiteDataStore
+        }
+
+        let secondStore = binding.store(
+            for: CreatePage(
+                pageID: UUID(), profileID: profile, isPrivate: false, windowID: UUID(), restoreState: nil))
+        let directStore = BrowserWebsiteDataStore.persistent(forProfile: profile)
+        let existingStore = await binding.existingStore(for: profile, ephemeral: false)()
+
+        XCTAssertTrue(firstStore === secondStore)
+        XCTAssertTrue(firstStore === directStore)
+        XCTAssertTrue(firstStore === existingStore)
+    }
+
+    func testConcurrentExistingStoreLookupsReturnIdenticalInstance() async throws {
+        let profile = UUID()
+        let identifier = BrowserLaunchEnvironment.current.websiteDataStoreIdentifier(forProfileID: profile)
+        defer { BrowserWebsiteDataStore.evictPersistentStores(forProfile: profile) }
+
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        let firstLookup = Task { @MainActor in
+            await BrowserWebsiteDataStore.existingStoreOnDisk(
+                forProfile: profile,
+                allDataStoreIdentifiers: {
+                    var iterator = stream.makeAsyncIterator()
+                    await iterator.next()
+                    return [identifier]
+                })
+        }
+
+        await Task.yield()
+        let secondStore = BrowserWebsiteDataStore.persistent(forProfile: profile)
+        continuation.finish()
+
+        let firstStore = await firstLookup.value
+        XCTAssertTrue(firstStore === secondStore)
+    }
+
+    func testEvictingPersistentStoresDropsCachedInstance() {
+        let profile = UUID()
+        defer { BrowserWebsiteDataStore.evictPersistentStores(forProfile: profile) }
+
+        let store = BrowserWebsiteDataStore.persistent(forProfile: profile)
+        XCTAssertTrue(BrowserWebsiteDataStore.cachedPersistentStore(forProfile: profile) === store)
+
+        BrowserWebsiteDataStore.evictPersistentStores(forProfile: profile)
+        XCTAssertNil(BrowserWebsiteDataStore.cachedPersistentStore(forProfile: profile))
     }
 
     private static func namedIsolatedLaunch(_ isolationID: String) -> BrowserLaunchEnvironment {

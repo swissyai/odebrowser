@@ -1695,6 +1695,10 @@
     "lazy-palette-registry-and-noop-side-panel-focus": {
       "category": "improved",
       "message": "Defer building command palette action registries until a palette opens or receives input, and avoid redundant side-panel observations on focus switches without an active panel."
+    },
+    "webkit-website-data-store-singleton-cache": {
+      "category": "improved",
+      "message": "Cache persistent WebKit website data stores by resolved identifier across page releases and concurrent lookups, and evict cached entries before profile erasure."
     }
   }
 }

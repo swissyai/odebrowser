@@ -903,6 +903,7 @@ final class BrowserWebCompatibilityTests: XCTestCase {
     }
 
     private func removeDataStore(_ identifier: UUID) async {
+        BrowserWebsiteDataStore.evictPersistentStore(forIdentifier: identifier)
         await withCheckedContinuation { continuation in
             WKWebsiteDataStore.remove(forIdentifier: identifier) { _ in
                 continuation.resume()

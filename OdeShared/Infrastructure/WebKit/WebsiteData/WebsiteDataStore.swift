@@ -40,6 +40,11 @@ enum BrowserWebsiteDataStore {
         .cache: cacheTypes,
     ]
 
+    /// Cached persistent data stores keyed by resolved `storeIdentifier` UUID so
+    /// closing or sleeping every page in a Space does not force WebKit to
+    /// allocate duplicate store instances for the same profile.
+    private static var persistentStores: [UUID: WKWebsiteDataStore] = [:]
+
     // MARK: - Actions - Stores
 
     static func launchScoped(
@@ -60,7 +65,64 @@ enum BrowserWebsiteDataStore {
         forProfile profileID: UUID,
         environment: BrowserLaunchEnvironment = .current
     ) -> WKWebsiteDataStore {
-        WKWebsiteDataStore(forIdentifier: environment.websiteDataStoreIdentifier(forProfileID: profileID))
+        persistentStore(forIdentifier: environment.websiteDataStoreIdentifier(forProfileID: profileID))
+    }
+
+    /// Returns the cached persistent store for `identifier`, creating and
+    /// caching it once on first request.
+    static func persistentStore(forIdentifier identifier: UUID) -> WKWebsiteDataStore {
+        if let store = persistentStores[identifier] {
+            return store
+        }
+        let store = WKWebsiteDataStore(forIdentifier: identifier)
+        persistentStores[identifier] = store
+        return store
+    }
+
+    /// Returns the already-cached persistent store for `profileID`, if any,
+    /// without instantiating one.
+    static func cachedPersistentStore(
+        forProfile profileID: UUID,
+        environment: BrowserLaunchEnvironment = .current
+    ) -> WKWebsiteDataStore? {
+        persistentStores[environment.websiteDataStoreIdentifier(forProfileID: profileID)]
+    }
+
+    /// Returns the profile's existing persistent store on disk when one exists
+    /// (or is already cached), populating the cache on hit and re-checking the
+    /// cache across the async `allDataStoreIdentifiers` lookup.
+    static func existingStoreOnDisk(
+        forProfile profileID: UUID,
+        environment: BrowserLaunchEnvironment = .current,
+        allDataStoreIdentifiers: @MainActor () async -> [UUID] = {
+            await WKWebsiteDataStore.allDataStoreIdentifiers
+        }
+    ) async -> WKWebsiteDataStore? {
+        let identifier = environment.websiteDataStoreIdentifier(forProfileID: profileID)
+        if let cached = persistentStores[identifier] {
+            return cached
+        }
+        guard await allDataStoreIdentifiers().contains(identifier) else {
+            return nil
+        }
+        return persistentStore(forIdentifier: identifier)
+    }
+
+    /// Drops the cached persistent store for `identifier` so WebKit can
+    /// release and remove its backing store cleanly.
+    static func evictPersistentStore(forIdentifier identifier: UUID) {
+        persistentStores[identifier] = nil
+    }
+
+    /// Drops the cached persistent stores for `profileID` (including any
+    /// legacy hosted extension store) before profile erasure.
+    static func evictPersistentStores(
+        forProfile profileID: UUID,
+        environment: BrowserLaunchEnvironment = .current
+    ) {
+        let identifier = environment.websiteDataStoreIdentifier(forProfileID: profileID)
+        persistentStores[identifier] = nil
+        persistentStores[BrowserLegacyExtensionWebsiteDataStore.identifier(forProfileID: identifier)] = nil
     }
 
     /// `dataStore` and, for one on disk, the obsolete store that copied its
@@ -69,7 +131,7 @@ enum BrowserWebsiteDataStore {
         guard let identifier = dataStore.identifier else { return [dataStore] }
         let hostedID = BrowserLegacyExtensionWebsiteDataStore.identifier(forProfileID: identifier)
         guard await WKWebsiteDataStore.allDataStoreIdentifiers.contains(hostedID) else { return [dataStore] }
-        return [dataStore, WKWebsiteDataStore(forIdentifier: hostedID)]
+        return [dataStore, persistentStore(forIdentifier: hostedID)]
     }
 
     // MARK: - Actions - Clearing

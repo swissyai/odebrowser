@@ -34,6 +34,7 @@ enum BrowserDeferredWebsiteDataStoreCleanup {
                 continue
             }
             do {
+                BrowserWebsiteDataStore.evictPersistentStore(forIdentifier: identifier)
                 try await WKWebsiteDataStore.remove(forIdentifier: identifier)
                 markRemoved(identifier)
             } catch {
