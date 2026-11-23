@@ -37,9 +37,8 @@ Chromium starts the first time a page needs it, and releases idle Space profiles
 
 1. Choose Ode > Settings, click the Space in the sidebar, then click Browsing.
 2. Under Preferred engine, choose Default, Chromium or WebKit.
-3. Or open the Space's menu in Settings and choose Preferred Engine.
 
-Site rules, per-page overrides and protected video auto-move take precedence over a Space's preferred engine. A Space set to WebKit does not start Chromium or show Chromium extensions unless a site rule or page opens in Chromium.
+You can also open the Space's menu in Settings and choose Preferred Engine. Site rules, per-page overrides and protected video auto-move take precedence over a Space's preferred engine. A Space set to WebKit does not start Chromium or show Chromium extensions unless a site rule or page opens in Chromium.
 
 ## Open a page in the other engine {#open-page-in-other-engine}
 

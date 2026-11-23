@@ -1727,6 +1727,10 @@
     "help-center-efficiency-mode-space-engines-and-style": {
       "category": "improved",
       "message": "Document Efficiency mode, idle Chromium profile release, and per-Space preferred engines across Help Center guides and Command Bar answers, reconcile sync status, and align guide formatting."
+    },
+    "help-center-space-engine-list-cleanup": {
+      "category": "improved",
+      "message": "Move the alternate Space menu shortcut out of the numbered procedure in the Engines guide."
     }
   }
 }
