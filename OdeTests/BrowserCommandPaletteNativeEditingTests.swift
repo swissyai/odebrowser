@@ -203,6 +203,9 @@ final class BrowserCommandPaletteNativeEditingTests: XCTestCase {
                     initial.coordinator.perform(#selector(NSResponder.insertTab(_:)), in: initial.editor, modifiers: [])
                 )
                 XCTAssertEqual(NSPasteboard.general.string(forType: .string), "36")
+                XCTAssertEqual(initial.coordinator.model.copiedCardID, candidate.id)
+                XCTAssertTrue(fixture.root.chrome.isCommandPalettePresented)
+                initial.coordinator.model.dismiss()
             } else {
                 // The real palette's Exit command calls this same bound action.
                 initial.coordinator.model.dismiss()

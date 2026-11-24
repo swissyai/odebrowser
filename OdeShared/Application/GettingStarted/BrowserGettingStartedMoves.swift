@@ -112,14 +112,16 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
             [
                 String(
                     localized:
-                        "In Settings > Search, enable a site and Tab to search providers, and check its shortcut."),
+                        "In Settings > Search, turn on a site and Tab to search providers, and check its shortcut."),
                 String(localized: "Type that shortcut in the Command Bar. Press Tab when the site is offered."),
                 String(localized: "Type your search and press Return."),
             ]
         case .splitView:
             [
-                String(localized: "Open two pages, then drag one tab from the sidebar onto the other page."),
-                String(localized: "Or right-click a tab in the sidebar and choose Split with Current Tab."),
+                String(
+                    localized:
+                        "Open two pages, then drag one tab from the sidebar onto the other page, or right-click a tab in the sidebar and choose Split with Current Tab."
+                ),
                 String(localized: "Click a side to choose which page the keyboard and address bar use."),
             ]
         case .peek:
@@ -130,12 +132,9 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
             ]
         case .switchSpace:
             [
-                String(
-                    localized:
-                        "With one Space, show the sidebar and right-click an empty area, then choose New Space… Press Control-1 to Control-9 to jump to a Space."
-                ),
-                String(localized: "Or click the Space's icon at the bottom of the sidebar."),
-                String(localized: "Or swipe left or right with two fingers over the sidebar."),
+                String(localized: "Press Control-1 to Control-9 to jump to a Space."),
+                String(localized: "Click the Space's icon at the bottom of the sidebar."),
+                String(localized: "Swipe left or right with two fingers over the sidebar."),
             ]
         case .boost:
             [
@@ -149,7 +148,7 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
             [
                 String(
                     localized:
-                        "In Settings > Search, enable an AI website and Tab to search providers, and check its shortcut."
+                        "In Settings > Search, turn on an AI website and Tab to search providers, and check its shortcut."
                 ),
                 String(localized: "Type that shortcut in the Command Bar. Press Tab when the assistant is offered."),
                 String(localized: "Type your question and press Return. It opens on the assistant's own site."),

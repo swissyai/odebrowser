@@ -136,9 +136,9 @@ struct SpaceColorRoles: Equatable, Sendable {
     }
 
     private struct CacheKey: Hashable {
-        let hue: Int
-        let vividness: Int
-        let intensity: Int
+        let hue: UInt64
+        let vividness: UInt64
+        let intensity: UInt64
         let dark: Bool
         let increasedContrast: Bool
         let isActive: Bool
@@ -218,10 +218,13 @@ struct SpaceColorRoles: Equatable, Sendable {
         increasedContrast: Bool = false,
         isActive: Bool = true
     ) {
+        let normalizedHue = OKLCHColor(lightness: 0.5, chroma: 0, hue: inputs.hue).hue + 0
+        let normalizedVividness = min(max(inputs.vividness, 0), 1) + 0
+        let normalizedIntensity = min(max(inputs.intensity, 0), 1) + 0
         let key = CacheKey(
-            hue: Int((OKLCHColor(lightness: 0.5, chroma: 0, hue: inputs.hue).hue * 100).rounded()),
-            vividness: Int((min(max(inputs.vividness, 0), 1) * 10_000).rounded()),
-            intensity: Int((min(max(inputs.intensity, 0), 1) * 10_000).rounded()),
+            hue: normalizedHue.bitPattern,
+            vividness: normalizedVividness.bitPattern,
+            intensity: normalizedIntensity.bitPattern,
             dark: colorScheme == .dark, increasedContrast: increasedContrast, isActive: isActive)
         if let known = Self.rolesCache.withLock({ $0[key] }) {
             self = known

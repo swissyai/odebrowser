@@ -119,20 +119,24 @@ final class BrowserWebsiteDataStoreTests: XCTestCase {
         let identifier = BrowserLaunchEnvironment.current.websiteDataStoreIdentifier(forProfileID: profile)
         defer { BrowserWebsiteDataStore.evictPersistentStores(forProfile: profile) }
 
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        let (enteredStream, enteredContinuation) = AsyncStream<Void>.makeStream()
+        let (releaseStream, releaseContinuation) = AsyncStream<Void>.makeStream()
         let firstLookup = Task { @MainActor in
             await BrowserWebsiteDataStore.existingStoreOnDisk(
                 forProfile: profile,
                 allDataStoreIdentifiers: {
-                    var iterator = stream.makeAsyncIterator()
+                    enteredContinuation.yield()
+                    enteredContinuation.finish()
+                    var iterator = releaseStream.makeAsyncIterator()
                     await iterator.next()
                     return [identifier]
                 })
         }
 
-        await Task.yield()
+        var enteredIterator = enteredStream.makeAsyncIterator()
+        await enteredIterator.next()
         let secondStore = BrowserWebsiteDataStore.persistent(forProfile: profile)
-        continuation.finish()
+        releaseContinuation.finish()
 
         let firstStore = await firstLookup.value
         XCTAssertTrue(firstStore === secondStore)

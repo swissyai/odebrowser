@@ -1731,6 +1731,10 @@
     "help-center-space-engine-list-cleanup": {
       "category": "improved",
       "message": "Move the alternate Space menu shortcut out of the numbered procedure in the Engines guide."
+    },
+    "deterministic-color-cache-and-test-stability": {
+      "category": "fixed",
+      "message": "Key SpaceColorRoles cache on exact normalized color bits to avoid hue rounding collisions, sync Getting Started move steps with Command Bar answers, restore trailing newline in Version.xcconfig, and harden Command Bar and website data store concurrency tests."
     }
   }
 }

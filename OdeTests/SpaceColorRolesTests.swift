@@ -258,6 +258,8 @@ final class SpaceColorRolesTests: XCTestCase {
     }
 
     func testIncreasedContrastWidensTheTextRoles() {
+        // Warm the cache with a nearby hue to verify exact keys never alias.
+        _ = SpaceColorRoles(SpaceColorInputs(hue: 145.004, vividness: 1, intensity: 0.5), colorScheme: .light)
         let inputs = SpaceColorInputs(hue: 145, vividness: 1, intensity: 0.5)
         for scheme in [ColorScheme.light, .dark] {
             let standard = SpaceColorRoles(inputs, colorScheme: scheme)
