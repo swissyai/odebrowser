@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   source:
@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check the publishable source and dependency licenses
         run: |
@@ -36,6 +38,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install the repository shell
         run: |
@@ -47,33 +51,64 @@ jobs:
 
   core:
     name: .NET core contracts and lint
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.mac == 'true' || needs.changes.outputs.ios == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install the repository shell
+        if: needs.changes.outputs.core == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends zsh
 
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        if: needs.changes.outputs.core == 'true'
         with:
           global-json-file: OdeCore/global.json
 
+      - name: Cache NuGet packages
+        if: needs.changes.outputs.core == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('OdeCore/global.json', 'OdeCore/Directory.Build.*', 'OdeCore/**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Cache content filter Cargo build
+        if: needs.changes.outputs.core == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            CrestCore/native/ContentFilter/target
+          key: content-filter-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CrestCore/native/ContentFilter/Cargo.lock', 'CrestCore/native/ContentFilter/Cargo.toml', 'CrestCore/native/ContentFilter/rust-toolchain.toml', 'CrestCore/native/ContentFilter/src/**') }}
+          restore-keys: |
+            content-filter-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CrestCore/native/ContentFilter/Cargo.lock', 'CrestCore/native/ContentFilter/rust-toolchain.toml') }}
+            content-filter-cargo-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Test core contracts
+        if: needs.changes.outputs.core == 'true'
         working-directory: OdeCore
         # Measure optimized code while retaining incremental-versus-full state checks.
         run: dotnet test tests/OdeCore.Tests/OdeCore.Tests.csproj --nologo --configuration Release -p:OdeCrossChecks=true
 
       - name: Check core analyzers and code style
+        if: needs.changes.outputs.core == 'true'
         run: Scripts/control-plane/lint-dotnet.sh
 
       - name: Check architecture boundaries
         run: python3 Scripts/check-architecture.py
 
-  # Pull requests and pushes to main build only the apps their files can
-  # affect; manual runs build both.
+  # Pull requests and pushes to main build only the areas their files can
+  # affect; manual runs build everything.
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -81,12 +116,14 @@ jobs:
     outputs:
       mac: ${{ steps.areas.outputs.mac }}
       ios: ${{ steps.areas.outputs.ios }}
+      core: ${{ steps.areas.outputs.core }}
+      website: ${{ steps.areas.outputs.website }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
-      - name: Decide which apps the change can affect
+      - name: Decide which areas the change can affect
         id: areas
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -102,6 +139,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/prepare-apple-build
 
@@ -125,6 +164,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/crest-build-derived-data" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Check native contracts against the built core
@@ -151,6 +191,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/prepare-apple-build
 
@@ -162,6 +204,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/crest-build-derived-data" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build native tests
@@ -171,6 +214,7 @@ jobs:
             -scheme Ode \
             -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/crest-build-derived-data" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Test native contracts in an isolated session
@@ -185,7 +229,13 @@ jobs:
             -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$RUNNER_TEMP/crest-build-derived-data" \
             -resultBundlePath "$RUNNER_TEMP/ode-native-tests.xcresult" \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 90 \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Summarize failed native tests
+        if: failure()
+        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ode-native-tests.xcresult" || true
 
       - name: Remove generated build data
         if: always()
@@ -201,6 +251,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/prepare-apple-build
 
@@ -229,6 +281,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/crest-build-derived-data" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Remove generated build data
@@ -237,10 +290,14 @@ jobs:
 
   website:
     name: Website and Help Center
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -253,6 +310,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          test -f build/llms.txt
 
   # The repository ruleset requires this job rather than each job above, so
   # every job in this workflow belongs in its needs list. A job skipped

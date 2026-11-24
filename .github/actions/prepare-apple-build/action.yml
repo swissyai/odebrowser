@@ -4,11 +4,39 @@ description: Installs the build tools and generates the Xcode project.
 runs:
   using: composite
   steps:
+    - name: Cache .NET SDK
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.dotnet
+        key: apple-dotnet-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('OdeCore/global.json') }}
+
+    - name: Cache NuGet packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: apple-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('OdeCore/global.json', 'OdeCore/Directory.Build.*', 'OdeCore/**/*.csproj') }}
+        restore-keys: |
+          apple-nuget-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Cache prebuilt content filter
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: OdeCore/artifacts/content-filter
+        key: apple-content-filter-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CrestCore/native/ContentFilter/artifact.lock.json') }}
+
+    - name: Cache SwiftPM dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/Library/Caches/org.swift.swiftpm
+        key: apple-swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('project.yml') }}
+        restore-keys: |
+          apple-swiftpm-${{ runner.os }}-${{ runner.arch }}-
+
     - name: Ensure build tools are available
       shell: bash
       run: |
-        command -v xcodegen >/dev/null || brew install xcodegen
-        command -v rg >/dev/null || brew install ripgrep
+        command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+        command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ripgrep
         Scripts/control-plane/install-dotnet.sh
 
     - name: Generate the project

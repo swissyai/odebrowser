@@ -11,9 +11,7 @@ dotnet restore "$project" --nologo
 dotnet restore "$generator" --nologo
 
 for project in src/OdeCore/OdeCore.csproj src/OdeCore.Native/OdeCore.Native.csproj "$generator" "$project"; do
-  dotnet format analyzers "$project" --verify-no-changes --no-restore --verbosity quiet
-  dotnet format style "$project" --verify-no-changes --no-restore --verbosity quiet
-  dotnet format whitespace "$project" --verify-no-changes --no-restore --verbosity quiet
+  dotnet format "$project" --verify-no-changes --no-restore --verbosity quiet
 done
 
 "$repository_root/Scripts/control-plane/generate-contracts.sh" --check

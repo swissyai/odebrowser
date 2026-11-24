@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Say which Apple app builds a change can affect, so CI skips the others.
+"""Say which CI build areas a change can affect, so CI skips unaffected jobs.
 
-Prints `mac=true|false` and `ios=true|false` lines for `$GITHUB_OUTPUT`. A
-change that touches only documentation builds neither app, and one confined to
-one app's own folders leaves the other alone. The version, the release-note
-catalog and the generated project ride along with most app changes without
-deciding which app they reach; a change of nothing else builds both. A manual
-run and a change whose files cannot be listed build both.
+Prints `mac=true|false`, `ios=true|false`, `core=true|false`, and
+`website=true|false` lines for `$GITHUB_OUTPUT`. A change that touches only
+documentation builds neither app, and one confined to one app's own folders
+leaves the other alone. `.NET` core checks run only on core, contract, generated,
+control-plane, or workflow changes; website checks run only on `HelpCenter/`,
+`Website/`, or workflow changes. A manual run and a change whose files cannot be
+listed build every area.
 """
 
 from __future__ import annotations
@@ -54,6 +55,32 @@ MAC_ONLY = Area(
     name="macOS only",
     folders=("OdeMac/", "CrestEngines/", "OdeDockTilePlugin/", "OdeTests/", "OdeAgents/", "OdeAgentHelper/"))
 IOS_ONLY = Area(name="iOS only", folders=("OdeMobile/", "OdeMobileTests/"))
+CORE_TRIGGERS = Area(
+    name="core",
+    folders=("OdeCore/", "CrestCore/", "CrestContracts/", "OdeShared/Generated/", "Scripts/control-plane/"),
+    files=(".github/workflows/ci.yml", "Scripts/ci-changed-areas.py"),
+)
+WEBSITE_TRIGGERS = Area(
+    name="website",
+    folders=("HelpCenter/", "Website/"),
+    files=(".github/workflows/ci.yml", "Scripts/ci-changed-areas.py"),
+)
+
+
+def classify_changes(paths: list[str] | None) -> dict[str, bool]:
+    """Return CI area booleans (`mac`, `ios`, `core`, `website`) for `paths`."""
+    if paths is None:
+        return {"mac": True, "ios": True, "core": True, "website": True}
+    built = [path for path in paths if not DOCUMENTATION.holds(path)]
+    deciding = [path for path in built if not SHARED_METADATA.holds(path)]
+    if built and not deciding:
+        mac = ios = True
+    else:
+        mac = any(not IOS_ONLY.holds(path) for path in deciding)
+        ios = any(not MAC_ONLY.holds(path) for path in deciding)
+    core = any(CORE_TRIGGERS.holds(path) for path in paths)
+    website = any(WEBSITE_TRIGGERS.holds(path) for path in paths)
+    return {"mac": mac, "ios": ios, "core": core, "website": website}
 
 
 def git(*arguments: str) -> list[str] | None:
@@ -83,20 +110,14 @@ def changed_paths() -> list[str] | None:
 
 def main() -> int:
     paths = changed_paths()
+    areas = classify_changes(paths)
     if paths is None:
-        mac = ios = True
-        print("Building both apps: no file list for this run.", file=sys.stderr)
+        print("Building every area: no file list for this run.", file=sys.stderr)
     else:
-        built = [path for path in paths if not DOCUMENTATION.holds(path)]
-        deciding = [path for path in built if not SHARED_METADATA.holds(path)]
-        if built and not deciding:
-            mac = ios = True
-        else:
-            mac = any(not IOS_ONLY.holds(path) for path in deciding)
-            ios = any(not MAC_ONLY.holds(path) for path in deciding)
-        print(f"{len(paths)} changed files, {len(built)} outside documentation.", file=sys.stderr)
-    print(f"mac={str(mac).lower()}")
-    print(f"ios={str(ios).lower()}")
+        built_count = sum(1 for path in paths if not DOCUMENTATION.holds(path))
+        print(f"{len(paths)} changed files, {built_count} outside documentation.", file=sys.stderr)
+    for key in ("mac", "ios", "core", "website"):
+        print(f"{key}={str(areas[key]).lower()}")
     return 0
 
 

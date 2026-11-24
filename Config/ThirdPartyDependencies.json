@@ -176,6 +176,7 @@
     "Rust toolchain": "MIT OR Apache-2.0"
   },
   "workflowActionRepositories": {
+    "actions/cache": "MIT",
     "actions/checkout": "MIT",
     "actions/labeler": "MIT",
     "actions/setup-dotnet": "MIT",
