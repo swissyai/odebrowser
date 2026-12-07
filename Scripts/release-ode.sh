@@ -60,7 +60,7 @@ cd "$repository_root"
 team_id="WUMLCL8SAZ"
 bundle_identifier="com.odebrowser.ode"
 entitlements_source="OdeMac/Configuration/Ode-Direct.entitlements"
-engine_repository="pauljoda/Crest"
+engine_repository="crest-browser/Crest"
 feed_prefix="https://odebrowser.com/updates/"
 
 check_only=false

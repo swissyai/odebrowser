@@ -7,6 +7,7 @@ import importlib.util
 import pathlib
 import plistlib
 import re
+import tempfile
 import unittest
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -73,6 +74,37 @@ class DirectDistributionContractTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, script)
         self.assertNotIn("CODE_SIGN_STYLE=Automatic", script)
+
+    def test_helpers_take_the_package_identity_so_local_network_access_is_never_shared(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            frameworks = pathlib.Path(temporary)
+            helpers = frameworks / "Chromium Framework.framework/Versions/157.0.0.0/Helpers"
+            built = {
+                "Chromium Helper (Aperitif).app": "org.chromium.Chromium.helper",
+                "Chromium Helper (Aperitif Renderer).app": "org.chromium.Chromium.helper.renderer",
+            }
+            for name, identifier in built.items():
+                (helpers / name / "Contents").mkdir(parents=True)
+                (helpers / name / "Contents/Info.plist").write_bytes(
+                    plistlib.dumps({"CFBundleIdentifier": identifier}))
+
+            PACKAGING.identify_engine_helpers(frameworks, "org.chromium.Chromium", "com.odebrowser.ode")
+
+            identifiers = {
+                name: plistlib.loads((helpers / name / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"]
+                for name in built
+            }
+            self.assertEqual(
+                identifiers,
+                {
+                    "Chromium Helper (Aperitif).app": "com.odebrowser.ode.helper",
+                    "Chromium Helper (Aperitif Renderer).app": "com.odebrowser.ode.helper.renderer",
+                },
+            )
+            for name, identifier in {**built, "Chromium Helper (Aperitif).app": "org.example.helper"}.items():
+                (helpers / name / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": identifier}))
+            with self.assertRaisesRegex(SystemExit, "org.example.helper"):
+                PACKAGING.identify_engine_helpers(frameworks, "org.chromium.Chromium", "com.odebrowser.ode")
 
 
 if __name__ == "__main__":

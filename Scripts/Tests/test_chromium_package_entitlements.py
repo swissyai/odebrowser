@@ -288,9 +288,16 @@ class BuiltProducts:
         version = framework / "Versions/A"
         write(version / "Chromium Framework", MACHO)
         write(version / "Libraries/libEGL.dylib", MACHO)
-        for helper in ("Chromium Helper", "Chromium Helper (Renderer)", "Chromium Helper (GPU)",
-                       "Chromium Helper (Alerts)"):
-            write_plist(version / f"Helpers/{helper}.app/Contents/Info.plist", {"CFBundleDevelopmentRegion": "en"})
+        for helper, suffix in (
+            ("Chromium Helper", ""),
+            ("Chromium Helper (Renderer)", ".renderer"),
+            ("Chromium Helper (GPU)", ".gpu"),
+            ("Chromium Helper (Alerts)", ".alerts"),
+        ):
+            write_plist(
+                version / f"Helpers/{helper}.app/Contents/Info.plist",
+                {"CFBundleDevelopmentRegion": "en",
+                 "CFBundleIdentifier": f"org.chromium.Chromium.helper{suffix}"})
             write(version / f"Helpers/{helper}.app/Contents/MacOS/{helper}", MACHO)
         (framework / "Versions/Current").symlink_to("A")
         self.ui = root / "Build/UI.framework"
@@ -521,9 +528,17 @@ class ChromiumPackageAssemblyTests(unittest.TestCase):
     def test_distribution_preserves_jit_for_standard_and_aperitif_renderer_and_gpu_helpers(self) -> None:
         built = self.products(product=True)
         helpers = built.browser / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Helpers"
-        for suffix in ("Aperitif", "Aperitif Renderer", "Aperitif GPU", "Aperitif Alerts"):
+        for suffix, bundle_suffix in (
+            ("Aperitif", ""),
+            ("Aperitif Renderer", ".renderer"),
+            ("Aperitif GPU", ".gpu"),
+            ("Aperitif Alerts", ".alerts"),
+        ):
             name = f"Chromium Helper ({suffix})"
-            write_plist(helpers / f"{name}.app/Contents/Info.plist", {"CFBundleDevelopmentRegion": "en"})
+            write_plist(
+                helpers / f"{name}.app/Contents/Info.plist",
+                {"CFBundleDevelopmentRegion": "en",
+                 "CFBundleIdentifier": f"org.chromium.Chromium.helper{bundle_suffix}"})
             write(helpers / f"{name}.app/Contents/MacOS/{name}", MACHO)
 
         built.package("--product", "--distribution", "--ui", str(built.ui), "--core", str(built.core))

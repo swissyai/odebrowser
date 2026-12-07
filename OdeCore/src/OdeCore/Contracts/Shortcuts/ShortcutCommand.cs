@@ -90,7 +90,8 @@ public sealed class ShortcutCommand {
         ShowTabsOnLeft,
         ShowTabsOnRight,
         ShowTabsOnTop,
-        HideSiteParts
+        HideSiteParts,
+        OpenNextExtension
     }
 
     #endregion
@@ -157,8 +158,13 @@ public sealed class ShortcutCommand {
     public static readonly ShortcutCommand ClearUnpinnedTabs = new(Kinds.ClearUnpinnedTabs, name: "clearUnpinnedTabs",
         ShortcutSection.Tabs, title: "Clear Unpinned Tabs", symbol: "sparkles",
         shortcuts: Everywhere(Character("k", Command | Shift)), searchTerms: "clean tidy archive unpinned tabs", leadsOnlyByName: true);
+    // The Mac gives ⌘E to opening extensions and moves archiving a modifier up.
     public static readonly ShortcutCommand ArchiveTab = new(Kinds.ArchiveTab, name: "archiveTab", ShortcutSection.Tabs,
-        title: "Archive Tab", symbol: "archivebox", shortcuts: Everywhere(Character("e", Command)),
+        title: "Archive Tab", symbol: "archivebox",
+        shortcuts: [
+            new(DevicePlatform.Desktop, Character("e", Command | Shift), YieldsToOverrides: true),
+            new(DevicePlatform.Mobile, Character("e", Command), YieldsToOverrides: false)
+        ],
         availableWhen: facts => facts.ShownTab is { IsStartPage: false } shown && shown.Placement == TabPlacement.Current,
         leadsOnlyByName: true);
     public static readonly ShortcutCommand PreviousTab = new(Kinds.PreviousTab, name: "previousTab", ShortcutSection.Tabs,
@@ -382,6 +388,15 @@ public sealed class ShortcutCommand {
         shortcuts: [new(DevicePlatform.Desktop, Special(ShortcutSpecialKey.UpArrow, Command | Option | Shift), YieldsToOverrides: true)],
         searchTerms: "horizontal tabs top tab bar placement layout", availableWhen: ShowingSpace);
 
+    // Each press opens the next extension's popup, the pinned ones from left to
+    // right and then the others, and the press after the last closes it. It
+    // came after people could customize, so it yields to keys someone chose.
+    public static readonly ShortcutCommand OpenNextExtension = new(Kinds.OpenNextExtension, name: "openNextExtension",
+        ShortcutSection.Page, title: "Open Next Extension", symbol: "puzzlepiece.extension",
+        shortcuts: [new(DevicePlatform.Desktop, Character("e", Command), YieldsToOverrides: true)],
+        searchTerms: "extensions popup menu cycle pinned toolbar", requiredCapability: EngineCapability.Extensions,
+        availableWhen: ShowingSpace);
+
     public static IReadOnlyList<ShortcutCommand> All { get; } = [
         NewWindow, NewBlankWindow, NewTab, NewQuickWindow, NewPrivateWindow, CloseTabOrWindow, CloseWindow, OpenLocation, Back,
         Forward, ReloadPage, StopLoading, ReloadFromOrigin, ToggleSelectedTabPinned, DuplicateTab, ReopenClosedTab,
@@ -394,7 +409,7 @@ public sealed class ShortcutCommand {
         MoveSplitCardLeft, MoveSplitCardRight, ToggleDeveloperToolbar, ToggleTranslationToolbar, OpenFile, FindNext,
         FindPrevious, BoostSite, ToggleTabLayout, ToggleSidebarSide, ToggleIconSidebar, ToggleFocus, CapturePage,
         MostRecentTabBackward, ClearSiteCookies, ClearSiteCache, ToggleSelectedTabSaved,
-        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts
+        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts, OpenNextExtension
     ];
 
     public Kinds Kind { get; }

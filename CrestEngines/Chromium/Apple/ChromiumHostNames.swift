@@ -6,6 +6,7 @@
     public typealias OdeEngineApplicationEvents = CrestEngineApplicationEvents
     public typealias OdeEngineApplicationHosting = CrestEngineApplicationHosting
     public typealias OdeEngineWindowPlacement = CrestEngineWindowPlacement
+    public typealias OdeExtensionPopupAnchor = CrestExtensionPopupAnchor
     public typealias OdeExtensionShortcut = CrestExtensionShortcut
     public typealias OdeMacShell = CrestMacShell
     public typealias OdeMacUI = CrestMacUI

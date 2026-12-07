@@ -57,6 +57,7 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
             .environment(\.browserFeedbackCaptureAllowed, !model.browser.isPrivateBrowsing)
             .environment(downloadFeedback)
             .environment(model.chrome.tabPreviewHover)
+            .environment(model.extensionTileLift)
             .environment(\.spacePagerPresentation, spacePagerPresentation)
             .animation(chromeAnimation(OdeMotion.collection), value: sidebarOnRight)
             .onChange(of: appearance.tabLayout, initial: true) { _, layout in

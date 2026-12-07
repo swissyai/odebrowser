@@ -45,7 +45,8 @@ class CoreBuild:
         self.products = root / "Build/Products/Debug"
         spec = importlib.util.spec_from_file_location("build_apple_core", scripts / "build-apple-core.py")
         self.module = importlib.util.module_from_spec(spec)
-        with mock.patch.object(sys, "path", list(sys.path)):
+        with mock.patch.object(sys, "path", list(sys.path)), mock.patch.dict(sys.modules):
+            sys.modules.pop("content_filter", None)
             spec.loader.exec_module(self.module)
         self.commands: list[list[str]] = []
         self.environments: list[dict] = []

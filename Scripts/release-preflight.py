@@ -197,7 +197,7 @@ def fetch_sidecar(release, name, repository):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--repository", default="pauljoda/Crest")
+    parser.add_argument("--repository", default="crest-browser/Crest")
     parser.add_argument("--online", action="store_true")
     parser.add_argument("--release-metadata", type=Path)
     parser.add_argument("--provenance", type=Path)

@@ -541,7 +541,7 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
             subjectID: nil, tabID: nil, address: nil, command: action.command, provider: nil,
             settingsPage: action.settingsPage, scope: nil, reason: nil,
             answer: rowKind == .answer ? card : nil, topResult: nil, card: nil, emphasis: nil, continuesMedia: false,
-            searchesDefault: false)
+            searchesDefault: false, httpFallback: nil)
         let answer = PaletteAnswer(
             groups: [PaletteGroup(section: .answer, rows: [row])], completion: nil, suggestionAddress: nil,
             offeredSearch: nil, offeredScope: nil, matchingProviders: [], entry: nil, definitionTerm: nil,
@@ -621,7 +621,7 @@ final class BrowserCommandPaletteAnswerActionTests: XCTestCase {
             subjectID: nil, tabID: nil, address: nil, command: nil, provider: nil,
             settingsPage: nil, scope: nil, reason: nil,
             answer: nil, topResult: nil, card: card, emphasis: nil, continuesMedia: false,
-            searchesDefault: false)
+            searchesDefault: false, httpFallback: nil)
         let cardAnswer = PaletteAnswer(
             groups: [PaletteGroup(section: .answer, rows: [cardRow])], completion: nil, suggestionAddress: nil,
             offeredSearch: nil, offeredScope: nil, matchingProviders: [], entry: nil, definitionTerm: nil,

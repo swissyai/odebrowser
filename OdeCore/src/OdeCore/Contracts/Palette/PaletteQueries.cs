@@ -78,10 +78,13 @@ public sealed record PaletteGroup(PaletteSection Section, IReadOnlyList<PaletteR
 /// `SearchesDefault` marks the search with the person's default engine, the
 /// one plain typing searches with, which the platform shows as what was typed
 /// alone, `Subtitle`, while VoiceOver still names the engine, `Title`.
+/// `HttpFallback` is the http address that loads instead when `Address`, the
+/// https address Ode chose for a site typed without a scheme, can't be
+/// reached; a row that opens an address the Space holds has none.
 public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtitle, string Symbol, Guid? SubjectId, Guid? TabId,
     string? Address, ShortcutCommand? Command, SearchProvider? Provider, string? SettingsPage, PaletteScope? Scope, PaletteReason? Reason,
     AnswerCard? Answer = null, string? TopResult = null, PaletteCard? Card = null, PaletteEmphasis? Emphasis = null,
-    bool ContinuesMedia = false, bool SearchesDefault = false) {
+    bool ContinuesMedia = false, bool SearchesDefault = false, string? HttpFallback = null) {
     #region Variables
 
     /// Whether the row opens Settings itself, on its first page, rather than
@@ -98,9 +101,9 @@ public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtit
     internal static PaletteRow Of(PaletteRowKind kind, string title, string subtitle, string? symbol = null, Guid? subject = null,
         Guid? tab = null, string? address = null, ShortcutCommand? command = null, SearchProvider? provider = null, string? page = null,
         PaletteScope? scope = null, PaletteReason? reason = null, AnswerCard? answer = null, string? topResult = null,
-        PaletteCard? card = null) =>
+        PaletteCard? card = null, string? httpFallback = null) =>
         new(kind, title, subtitle, symbol ?? kind.Symbol, subject, tab, address, command, provider, page, scope, reason, answer, topResult,
-            card);
+            card, HttpFallback: httpFallback);
 
     #endregion
 }

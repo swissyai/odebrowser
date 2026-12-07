@@ -1747,6 +1747,10 @@
     "ci-and-help-center-dependencies": {
       "category": "internal",
       "message": "Update actions/setup-dotnet to v6.1.0 in CI and override websocket-driver to ^0.8.3 in Help Center dependencies."
+    },
+    "chromium-157-extensions-and-http-fallback": {
+      "category": "improved",
+      "message": "Update the Chromium engine to 157.0.8103.80, add drag-and-drop reordering for pinned extensions plus ⌘E cycling through extension popups, and fall back to HTTP automatically when an unreachable site refuses HTTPS."
     }
   }
 }

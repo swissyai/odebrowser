@@ -490,6 +490,7 @@ enum EngineCommand: Equatable, Sendable {
     case installExtensionPackage(InstallExtensionPackage)
     case listEngineExtensions(ListEngineExtensions)
     case loadPage(LoadPage)
+    case moveEngineExtensionPin(MoveEngineExtensionPin)
     case pauseEngineDownload(PauseEngineDownload)
     case readSiteData(ReadSiteData)
     case recoverPage(RecoverPage)
@@ -2967,6 +2968,7 @@ struct ExtensionAction: Equatable, Sendable, Identifiable {
     let icon: Data?
     let pinned: Bool
     let enabled: Bool
+    let hasPopup: Bool
 }
 
 struct ExtensionActionList: Equatable, Sendable {
@@ -4367,6 +4369,12 @@ struct MostRecentCredential: Query, Equatable, Sendable {
     let records: [CredentialRecord]
 }
 
+struct MoveEngineExtensionPin: Equatable, Sendable {
+    let profileID: UUID
+    let extensionID: String
+    let beforeExtensionID: String?
+}
+
 struct MoveFolder: Intent, SessionIntent, Equatable, Sendable {
     let workspaceID: UUID
     let spaceID: UUID
@@ -4395,6 +4403,13 @@ struct MovePageToWindow: PageRequest, Equatable, Sendable {
 
     let pageID: UUID
     let windowID: UUID
+}
+
+struct MovePinnedExtension: Intent, ExtensionIntent, Equatable, Sendable {
+    let spaceID: UUID
+    let engine: EngineKind
+    let extensionID: String
+    let beforeExtensionID: String?
 }
 
 struct MoveSetupSpace: Intent, SetupDraftIntent, Equatable, Sendable {
@@ -5333,6 +5348,7 @@ struct PaletteRow: Equatable, Sendable {
     let emphasis: PaletteEmphasis?
     let continuesMedia: Bool
     let searchesDefault: Bool
+    let httpFallback: String?
 
     /// The fields of a `PaletteRow` alone, as a platform builds one to send. The
     /// core resolves the rest when it reads it.
@@ -5355,6 +5371,7 @@ struct PaletteRow: Equatable, Sendable {
         var emphasis: PaletteEmphasis?
         var continuesMedia: Bool
         var searchesDefault: Bool
+        var httpFallback: String?
     }
 
     /// The record's fields alone, as a platform sends it back.
@@ -5377,7 +5394,8 @@ struct PaletteRow: Equatable, Sendable {
             card: card,
             emphasis: emphasis,
             continuesMedia: continuesMedia,
-            searchesDefault: searchesDefault
+            searchesDefault: searchesDefault,
+            httpFallback: httpFallback
         )
     }
 }
@@ -16071,6 +16089,7 @@ struct NavigationError: Hashable, Sendable {
     var primarySuggestion: LocalizedStringResource { facts.primarySuggestion }
     var secondarySuggestion: LocalizedStringResource { facts.secondarySuggestion }
     var symbol: String { facts.symbol }
+    var fallsBackToHttp: Bool { facts.fallsBackToHttp }
     private let facts: Facts
 
     private init(
@@ -16081,7 +16100,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource,
         primarySuggestion: LocalizedStringResource,
         secondarySuggestion: LocalizedStringResource,
-        symbol: String
+        symbol: String,
+        fallsBackToHttp: Bool
     ) {
         self.tag = tag
         facts = Facts(
@@ -16091,7 +16111,8 @@ struct NavigationError: Hashable, Sendable {
             message: message,
             primarySuggestion: primarySuggestion,
             secondarySuggestion: secondarySuggestion,
-            symbol: symbol
+            symbol: symbol,
+            fallsBackToHttp: fallsBackToHttp
         )
     }
 
@@ -16103,7 +16124,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("Ode can’t reach %@ without a network connection."),
         primarySuggestion: LocalizedStringResource("Reconnect to Wi-Fi or Ethernet, then try again."),
         secondarySuggestion: LocalizedStringResource("If you use a VPN or proxy, confirm that it is connected."),
-        symbol: "wifi.slash"
+        symbol: "wifi.slash",
+        fallsBackToHttp: false
     )
     static let timedOut = NavigationError(
         tag: 1,
@@ -16113,7 +16135,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("%@ didn’t respond in time."),
         primarySuggestion: LocalizedStringResource("Check your connection and try again in a moment."),
         secondarySuggestion: LocalizedStringResource("If you use a VPN or proxy, confirm that it is connected."),
-        symbol: "clock.badge.exclamationmark"
+        symbol: "clock.badge.exclamationmark",
+        fallsBackToHttp: true
     )
     static let cannotFindServer = NavigationError(
         tag: 2,
@@ -16123,7 +16146,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("Ode couldn’t find the server for %@."),
         primarySuggestion: LocalizedStringResource("Check the address for typing mistakes."),
         secondarySuggestion: LocalizedStringResource("If the address is correct, check your DNS or VPN settings."),
-        symbol: "network.slash"
+        symbol: "network.slash",
+        fallsBackToHttp: false
     )
     static let cannotConnect = NavigationError(
         tag: 3,
@@ -16133,7 +16157,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("%@ refused the connection or isn’t accepting connections."),
         primarySuggestion: LocalizedStringResource("Check whether the site is available in another browser or device."),
         secondarySuggestion: LocalizedStringResource("For an intranet site, confirm that you are on the required network."),
-        symbol: "exclamationmark.triangle"
+        symbol: "exclamationmark.triangle",
+        fallsBackToHttp: true
     )
     static let connectionLost = NavigationError(
         tag: 4,
@@ -16143,7 +16168,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("The connection to %@ ended before the page finished loading."),
         primarySuggestion: LocalizedStringResource("Check your connection and try again in a moment."),
         secondarySuggestion: LocalizedStringResource("If you use a VPN or proxy, confirm that it is connected."),
-        symbol: "bolt.horizontal"
+        symbol: "bolt.horizontal",
+        fallsBackToHttp: true
     )
     static let secureConnectionFailed = NavigationError(
         tag: 5,
@@ -16153,7 +16179,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("Ode couldn’t verify a private, secure connection to %@."),
         primarySuggestion: LocalizedStringResource("Check that your device’s date and time are correct."),
         secondarySuggestion: LocalizedStringResource("Avoid entering private information until the site fixes its certificate."),
-        symbol: "lock.trianglebadge.exclamationmark"
+        symbol: "lock.trianglebadge.exclamationmark",
+        fallsBackToHttp: true
     )
     static let tooManyRedirects = NavigationError(
         tag: 6,
@@ -16163,7 +16190,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("%@ sent Ode through too many redirects."),
         primarySuggestion: LocalizedStringResource("Try again later; the site may be temporarily misconfigured."),
         secondarySuggestion: LocalizedStringResource("Opening the site’s home page may avoid the redirect loop."),
-        symbol: "arrow.trianglehead.2.clockwise.rotate.90"
+        symbol: "arrow.trianglehead.2.clockwise.rotate.90",
+        fallsBackToHttp: false
     )
     static let unsupportedAddress = NavigationError(
         tag: 7,
@@ -16173,7 +16201,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("The address uses a format or protocol Ode doesn’t support."),
         primarySuggestion: LocalizedStringResource("Check the address for typing mistakes."),
         secondarySuggestion: LocalizedStringResource("Try an address beginning with http:// or https://."),
-        symbol: "link.badge.plus"
+        symbol: "link.badge.plus",
+        fallsBackToHttp: false
     )
     static let blocked = NavigationError(
         tag: 8,
@@ -16183,7 +16212,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("A security or content policy prevented this page from loading."),
         primarySuggestion: LocalizedStringResource("Review this Space’s content and network settings."),
         secondarySuggestion: LocalizedStringResource("A firewall, filter, or device policy may also be responsible."),
-        symbol: "hand.raised.slash"
+        symbol: "hand.raised.slash",
+        fallsBackToHttp: false
     )
     static let unavailable = NavigationError(
         tag: 9,
@@ -16193,7 +16223,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("%@ returned a response Ode couldn’t load."),
         primarySuggestion: LocalizedStringResource("Check whether the site is available in another browser or device."),
         secondarySuggestion: LocalizedStringResource("For an intranet site, confirm that you are on the required network."),
-        symbol: "exclamationmark.triangle"
+        symbol: "exclamationmark.triangle",
+        fallsBackToHttp: false
     )
     static let webContentProcessStopped = NavigationError(
         tag: 10,
@@ -16203,7 +16234,8 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("The web content process stopped repeatedly. Your tab and address are safe."),
         primarySuggestion: LocalizedStringResource("Try reloading the page in a fresh web content process."),
         secondarySuggestion: LocalizedStringResource("If it happens again, try closing and reopening the tab."),
-        symbol: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90"
+        symbol: "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90",
+        fallsBackToHttp: false
     )
     static let unknown = NavigationError(
         tag: 11,
@@ -16213,7 +16245,19 @@ struct NavigationError: Hashable, Sendable {
         message: LocalizedStringResource("Ode encountered an unexpected problem while opening %@."),
         primarySuggestion: LocalizedStringResource("Try the address again or open a different page."),
         secondarySuggestion: LocalizedStringResource("The technical details below can help identify the cause."),
-        symbol: "doc.badge.ellipsis"
+        symbol: "doc.badge.ellipsis",
+        fallsBackToHttp: false
+    )
+    static let addressUnreachable = NavigationError(
+        tag: 12,
+        name: "addressUnreachable",
+        code: "ODE_ADDRESS_UNREACHABLE",
+        title: LocalizedStringResource("This address can’t be reached"),
+        message: LocalizedStringResource("Ode can’t reach %@ from this network."),
+        primarySuggestion: LocalizedStringResource("For a device on your local network, turn on Ode and Ode Helper in System Settings › Privacy & Security › Local Network."),
+        secondarySuggestion: LocalizedStringResource("Check that the device is on and connected to your network, and that a VPN isn’t blocking local access."),
+        symbol: "wifi.exclamationmark",
+        fallsBackToHttp: true
     )
 
     static let all: [NavigationError] = [
@@ -16228,7 +16272,8 @@ struct NavigationError: Hashable, Sendable {
         blocked,
         unavailable,
         webContentProcessStopped,
-        unknown
+        unknown,
+        addressUnreachable
     ]
 
     static func named(_ name: String?) -> NavigationError? {
@@ -16251,6 +16296,7 @@ struct NavigationError: Hashable, Sendable {
         let primarySuggestion: LocalizedStringResource
         let secondarySuggestion: LocalizedStringResource
         let symbol: String
+        let fallsBackToHttp: Bool
 
         init(
             name: String,
@@ -16259,7 +16305,8 @@ struct NavigationError: Hashable, Sendable {
             message: LocalizedStringResource,
             primarySuggestion: LocalizedStringResource,
             secondarySuggestion: LocalizedStringResource,
-            symbol: String
+            symbol: String,
+            fallsBackToHttp: Bool
         ) {
             self.name = name
             self.code = code
@@ -16268,6 +16315,7 @@ struct NavigationError: Hashable, Sendable {
             self.primarySuggestion = primarySuggestion
             self.secondarySuggestion = secondarySuggestion
             self.symbol = symbol
+            self.fallsBackToHttp = fallsBackToHttp
         }
     }
 }
@@ -20132,6 +20180,7 @@ struct ShortcutCommand: Hashable, Sendable {
         case showTabsOnRight
         case showTabsOnTop
         case hideSiteParts
+        case openNextExtension
     }
 
     let tag: Int
@@ -20702,8 +20751,8 @@ struct ShortcutCommand: Hashable, Sendable {
         defaultShortcuts: [
             ShortcutDefault(
                 platform: DevicePlatform.desktop,
-                keys: KeyCombination(key: "e", isSpecialKey: false, modifiers: [.command]),
-                yieldsToOverrides: false
+                keys: KeyCombination(key: "e", isSpecialKey: false, modifiers: [.command, .shift]),
+                yieldsToOverrides: true
             ),
             ShortcutDefault(
                 platform: DevicePlatform.mobile,
@@ -22531,6 +22580,31 @@ struct ShortcutCommand: Hashable, Sendable {
         isReservedFromPages: false,
         defaultPreference: ShortcutPreference.preferWebsite
     )
+    static let openNextExtension = ShortcutCommand(
+        tag: 86,
+        kind: .openNextExtension,
+        name: "openNextExtension",
+        section: ShortcutSection.page,
+        title: LocalizedStringResource("Open Next Extension"),
+        searchTerms: LocalizedStringResource("extensions popup menu cycle pinned toolbar"),
+        menuTitle: nil,
+        symbol: "puzzlepiece.extension",
+        requiredCapability: EngineCapability.extensions,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "e", isSpecialKey: false, modifiers: [.command]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
 
     static let all: [ShortcutCommand] = [
         newWindow,
@@ -22618,7 +22692,8 @@ struct ShortcutCommand: Hashable, Sendable {
         showTabsOnLeft,
         showTabsOnRight,
         showTabsOnTop,
-        hideSiteParts
+        hideSiteParts,
+        openNextExtension
     ]
 
     static func named(_ name: String?) -> ShortcutCommand? {
@@ -22823,6 +22898,7 @@ struct ShortcutMenu: Hashable, Sendable {
                 ShortcutCommand.boostSite,
                 ShortcutCommand.hideSiteParts
             ],
+            [ShortcutCommand.openNextExtension],
             [ShortcutCommand.findInPage, ShortcutCommand.findNext, ShortcutCommand.findPrevious],
             [ShortcutCommand.zoomIn, ShortcutCommand.zoomOut, ShortcutCommand.actualSize],
             [

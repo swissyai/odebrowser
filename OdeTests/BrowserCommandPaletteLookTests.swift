@@ -158,13 +158,13 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
     private func row(
         _ kind: PaletteRowKind, title: String, subtitle: String, address: String? = nil, tabID: UUID? = nil,
         provider: SearchProvider? = nil, emphasis: PaletteEmphasis? = nil, continuesMedia: Bool = false,
-        searchesDefault: Bool = false
+        searchesDefault: Bool = false, httpFallback: String? = nil
     ) -> PaletteRow {
         PaletteRow(
             kind: kind, title: title, subtitle: subtitle, symbol: kind.symbol, subjectID: nil, tabID: tabID,
             address: address, command: nil, provider: provider, settingsPage: nil, scope: nil, reason: nil, answer: nil,
             topResult: nil, card: nil, emphasis: emphasis, continuesMedia: continuesMedia,
-            searchesDefault: searchesDefault)
+            searchesDefault: searchesDefault, httpFallback: httpFallback)
     }
 
     /// The UTF-16 offset and length of each run of `row`'s title the row
