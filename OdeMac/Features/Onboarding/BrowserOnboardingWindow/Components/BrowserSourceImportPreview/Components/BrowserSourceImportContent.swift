@@ -65,8 +65,26 @@ struct BrowserSourceImportContent: View {
                     .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             }
 
-            ScrollView {
-                LazyVStack(spacing: 0) {
+            tabScrollView
+
+            BrowserSourceImportFooter()
+        }
+    }
+
+    private var tabScrollView: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if review.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.stack")
+                        Text("No tabs in this Space")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 17)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
                     BrowserSourceImportSavedTabs(
                         title: savedTitle,
                         review: review,
@@ -109,8 +127,6 @@ struct BrowserSourceImportContent: View {
                     }
                 }
             }
-
-            BrowserSourceImportFooter()
         }
     }
 

@@ -101,7 +101,10 @@ struct BrowserOnboardingReviewChecklist: View {
     private var tabsRow: some View {
         BrowserOnboardingReviewRow(isOn: tabInclusion, accessibilityLabel: "Bring its tabs") {
             VStack(alignment: .leading, spacing: 1) {
-                Text(BrowserOnboardingSummary.tabCount(review.includedTabIDs.count))
+                Text(
+                    review.sourceSpace.tabs.models.isEmpty
+                        ? LocalizedStringResource("No tabs", comment: "Shown when an imported Space holds no tabs.")
+                        : BrowserOnboardingSummary.tabCount(review.includedTabIDs.count))
                 if overflowCount > 0 {
                     Text(BrowserOnboardingSummary.overflowCount(overflowCount))
                         .font(OdeTypography.sans(11, weight: .medium))
@@ -109,7 +112,7 @@ struct BrowserOnboardingReviewChecklist: View {
                 }
             }
         }
-        .disabled(!review.isIncluded)
+        .disabled(!review.isIncluded || review.sourceSpace.tabs.models.isEmpty)
     }
 
     private var passwordsRow: some View {
@@ -171,7 +174,7 @@ struct BrowserOnboardingReviewChecklist: View {
 
     /// The Space would come in new, but Ode holds no more new Spaces.
     private var isOutOfRoom: Bool {
-        !review.isIncluded && review.destination == .newSpace && (flow.review?.newSpaceCapacity ?? 1) == 0
+        flow.isOutOfRoom(for: review)
     }
 
     /// The Space's pinned tabs that move to a saved folder.

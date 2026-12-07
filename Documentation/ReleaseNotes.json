@@ -1739,6 +1739,10 @@
     "ci-caching-path-filtering-and-hygiene": {
       "category": "internal",
       "message": "Add NuGet, .NET SDK, Cargo, SwiftPM, and prebuilt content-filter caches, extend CI path filtering to core and website jobs, disable CI index store generation, enable native test timeouts and failure summaries, and consolidate dotnet format passes."
+    },
+    "palette-time-playing-and-import-oklch-review": {
+      "category": "improved",
+      "message": "Support relative time filters in history search, surface live audible tabs in the Command Bar, expand private question and editing triggers, preserve OKLCH-tuned Space colors and empty Spaces during browser import review, and allow soft-material and capsule corner styles."
     }
   }
 }

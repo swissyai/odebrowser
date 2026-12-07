@@ -11,6 +11,7 @@ struct BrowserImportSpaceCustomizationView: View {
     @ViewBuilder
     var body: some View {
         if let review {
+            let sourceLook = review.sourceSpace.settings.look
             BrowserOnboardingMakePage(
                 branding: brandingBinding,
                 symbol: binding(get: \.symbol) { current, symbol in
@@ -25,6 +26,8 @@ struct BrowserImportSpaceCustomizationView: View {
                 previewSpace: previewSpace ?? review.sourceSpace,
                 favicons: flow.previewFavicons,
                 addressPlacement: BrowserDeviceAppearanceStore.shared.address.placement,
+                importedBranding: sourceLook.colorInputs.isTinted ? sourceLook : nil,
+                importedSourceTitle: flow.review?.title ?? flow.state?.source?.title,
                 back: BrowserOnboardingBackAction(closes: false, action: done),
                 advanceTitle: Text("Done"),
                 advance: done
@@ -33,7 +36,7 @@ struct BrowserImportSpaceCustomizationView: View {
     }
 
     private var review: BrowserImportSpaceReview? {
-        flow.reviewSpaces.first { $0.id == spaceID }
+        flow.reviewSpace(id: spaceID)
     }
 
     /// The Space as its icon draws it: the one the import would make, wearing

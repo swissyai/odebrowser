@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A Space's appearance as a person edits it: its name, its color from the
-/// Space presets, and its icon as an SF symbol, an emoji or a letter.
+/// Space presets or OKLCH controls, and its icon as an SF symbol, an emoji or a
+/// letter.
 struct BrowserSpaceIdentityEditor: View {
     // MARK: - Variables
 
@@ -9,7 +10,13 @@ struct BrowserSpaceIdentityEditor: View {
     @Binding var symbol: String
     @Binding var branding: SpaceBranding
     var defersDetails = false
+    /// Optional color look migrated from another browser, offered alongside Ode's
+    /// presets so onboarding can default to OKLCH-tuned source colors while
+    /// letting the person move away or return.
+    var importedBranding: SpaceBranding? = nil
+    var importedSourceTitle: String? = nil
     @State private var showsDetails = false
+    @State private var showsCustomOKLCH = false
 
     // MARK: - Actions - Presentation
 
@@ -38,6 +45,11 @@ struct BrowserSpaceIdentityEditor: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("space-identity-editor")
+        .onAppear {
+            if !isWearingImported, SpaceColorPreset.worn(by: branding) == nil {
+                showsCustomOKLCH = true
+            }
+        }
     }
 
     // MARK: - Groups
@@ -53,19 +65,58 @@ struct BrowserSpaceIdentityEditor: View {
     }
 
     private var accentGroup: some View {
-        VStack(alignment: .leading, spacing: OdeSpacing.small) {
-            Text("Color").font(.headline)
+        let imported = importedSwatchBranding
+        return VStack(alignment: .leading, spacing: OdeSpacing.small) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Color").font(.headline)
+                Spacer()
+                Button(showsCustomOKLCH ? "Hide OKLCH" : "Custom OKLCH") {
+                    showsCustomOKLCH.toggle()
+                }
+                .buttonStyle(.plain)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .odeControlPointer()
+                .accessibilityIdentifier("space-identity-oklch-toggle")
+            }
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: OdeLayout.minimumHitTarget), spacing: OdeSpacing.small)],
                 alignment: .leading, spacing: OdeSpacing.small
             ) {
+                if let imported {
+                    BrowserSpaceImportedColorDot(
+                        branding: imported,
+                        sourceTitle: importedSourceTitle,
+                        isSelected: isWearingImported
+                    ) {
+                        wearImported(imported)
+                    }
+                }
                 ForEach(SpaceColorPreset.all, id: \.self) { preset in
-                    BrowserSpaceIdentityColorDot(preset: preset, isSelected: isWorn(preset)) {
+                    BrowserSpaceIdentityColorDot(
+                        preset: preset, isSelected: !isWearingImported && isWorn(preset)
+                    ) {
                         wear(preset)
                     }
                 }
             }
+            if isWearingImported {
+                Text(importedCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if showsCustomOKLCH {
+                BrowserSpaceOKLCHControls(branding: $branding)
+                    .padding(.top, OdeSpacing.small)
+            }
         }
+    }
+
+    private var importedCaption: LocalizedStringKey {
+        if let importedSourceTitle, !importedSourceTitle.isEmpty {
+            return "Matched from \(importedSourceTitle) in OKLCH"
+        }
+        return "Matched in OKLCH"
     }
 
     private var grainToggle: some View {
@@ -103,6 +154,17 @@ struct BrowserSpaceIdentityEditor: View {
 
     // MARK: - Choices
 
+    private var importedSwatchBranding: SpaceBranding? {
+        guard let importedBranding else { return nil }
+        let oklch = importedBranding.migratedInOKLCH()
+        return oklch.colorInputs.isTinted ? oklch : nil
+    }
+
+    private var isWearingImported: Bool {
+        guard let imported = importedSwatchBranding else { return false }
+        return branding.colors == imported.colors
+    }
+
     /// Whether the Space wears `preset`: its color is nearer the preset's
     /// swatch than any other's, and close enough to read as it.
     private func isWorn(_ preset: SpaceColorPreset) -> Bool {
@@ -116,6 +178,18 @@ struct BrowserSpaceIdentityEditor: View {
         }
     }
 
+    private func wearImported(_ imported: SpaceBranding) {
+        $branding.editorUpdate {
+            $0.colors = imported.colors
+            if imported.colors.colors.count > 1 {
+                $0.themeMode = imported.themeMode
+                $0.bannerPattern = imported.bannerPattern
+                $0.gradientAngle = imported.gradientAngle
+            }
+            $0.hasCustomAppearance = true
+        }
+    }
+
     /// Gives the Space `symbol` as its icon, in the symbol icon style a Space
     /// stored with an emblem moves to.
     private func wearIcon(_ symbol: String) {
@@ -125,6 +199,137 @@ struct BrowserSpaceIdentityEditor: View {
                 $0.iconStyle = .simpleSymbol
                 $0.hasCustomAppearance = true
             }
+        }
+    }
+}
+
+/// The Space's migrated OKLCH swatch dot so the person can return after picking
+/// another preset or adjusting OKLCH sliders.
+private struct BrowserSpaceImportedColorDot: View {
+    let branding: SpaceBranding
+    let sourceTitle: String?
+    let isSelected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            swatchCircle
+                .frame(width: 24, height: 24)
+                .padding(3)
+                .overlay {
+                    Circle().strokeBorder(isSelected ? Color.primary : .clear, lineWidth: 2)
+                }
+                .frame(width: OdeLayout.minimumHitTarget, height: OdeLayout.minimumHitTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(OdeChromeButtonStyle())
+        .help(helpText)
+        .accessibilityLabel(Text(accessibilityTitle))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("space-identity-color-imported")
+    }
+
+    @ViewBuilder
+    private var swatchCircle: some View {
+        if branding.colors.colors.count > 1 {
+            Circle().fill(
+                LinearGradient(
+                    colors: branding.colors.colors.map(\.color),
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+        } else {
+            Circle().fill(branding.seedColor.color)
+        }
+    }
+
+    private var accessibilityTitle: LocalizedStringResource {
+        if let sourceTitle, !sourceTitle.isEmpty {
+            return "From \(sourceTitle)"
+        }
+        return "Imported"
+    }
+
+    private var helpText: LocalizedStringKey {
+        if let sourceTitle, !sourceTitle.isEmpty {
+            return "From \(sourceTitle) (OKLCH)"
+        }
+        return "Imported color (OKLCH)"
+    }
+}
+
+/// Continuous OKLCH hue and vividness sliders so any Space color can move freely
+/// while keeping contrast-safe light and dark roles.
+private struct BrowserSpaceOKLCHControls: View {
+    @Binding var branding: SpaceBranding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: OdeSpacing.small) {
+            HStack(spacing: OdeSpacing.medium) {
+                Text("Hue")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 64, alignment: .leading)
+                Slider(value: hueBinding, in: 0...360)
+                    .tint(previewColor)
+                    .accessibilityIdentifier("space-identity-oklch-hue")
+            }
+            .background(alignment: .bottom) {
+                LinearGradient(
+                    colors: Self.hueStops, startPoint: .leading, endPoint: .trailing
+                )
+                .frame(height: 2)
+                .clipShape(.capsule)
+                .padding(.leading, 72)
+                .opacity(0.65)
+                .allowsHitTesting(false)
+            }
+            HStack(spacing: OdeSpacing.medium) {
+                Text("Vividness")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 64, alignment: .leading)
+                Slider(value: vividnessBinding, in: 0...1)
+                    .tint(previewColor)
+                    .accessibilityIdentifier("space-identity-oklch-vividness")
+            }
+        }
+    }
+
+    private static let hueStops: [Color] = stride(from: 0.0, through: 360.0, by: 30.0).map {
+        SpaceColorInputs.swatch(hue: $0, vividness: 1).color
+    }
+
+    private var inputs: SpaceColorInputs {
+        branding.colorInputs
+    }
+
+    private var previewColor: Color {
+        SpaceColorInputs.swatch(hue: inputs.hue, vividness: max(0.35, inputs.vividness)).color
+    }
+
+    private var hueBinding: Binding<Double> {
+        Binding(
+            get: { inputs.hue },
+            set: { newHue in
+                let vividness = inputs.isTinted && inputs.vividness > 0.05 ? inputs.vividness : 1
+                updateOKLCH(hue: newHue, vividness: vividness)
+            }
+        )
+    }
+
+    private var vividnessBinding: Binding<Double> {
+        Binding(
+            get: { inputs.vividness },
+            set: { newVividness in
+                updateOKLCH(hue: inputs.hue, vividness: newVividness)
+            }
+        )
+    }
+
+    private func updateOKLCH(hue: Double, vividness: Double) {
+        let swatch = SpaceColorInputs.swatch(hue: hue, vividness: vividness)
+        $branding.editorUpdate {
+            $0.colors = ColorPalette(colors: [swatch])
+            $0.hasCustomAppearance = true
         }
     }
 }

@@ -58,6 +58,33 @@ extension SpaceColorInputs {
     static func swatchChroma(hue: Double) -> Double {
         min(0.19, 0.9 * OKLCHColor.maximumChroma(lightness: swatchLightness, hue: hue))
     }
+
+    /// A stored color at the swatch lightness for `hue` and `vividness` (0...1).
+    static func swatch(hue: Double, vividness: Double) -> BrandColor {
+        let clamped = min(max(vividness, 0), 1)
+        return OKLCHColor(
+            lightness: swatchLightness,
+            chroma: clamped * swatchChroma(hue: hue),
+            hue: hue
+        ).brandColor
+    }
+
+    /// Converts another browser's stored RGB Space color into Ode's OKLCH
+    /// swatch space, keeping its hue and preserving relative colorfulness
+    /// for dark or pastel source colors while mapping neutral grays to Graphite.
+    static func migratedSwatch(from color: BrandColor) -> BrandColor {
+        let source = OKLCHColor(color)
+        let sourceLimit = OKLCHColor.maximumChroma(lightness: source.lightness, hue: source.hue)
+        guard sourceLimit > 1e-4 else { return SpaceColorPreset.graphite.swatch }
+        let relative = min(1, source.chroma / sourceLimit)
+        guard source.chroma >= grayChroma || (source.chroma >= 0.008 && relative >= 0.25) else {
+            return SpaceColorPreset.graphite.swatch
+        }
+        let swatchCeiling = swatchChroma(hue: source.hue)
+        let referenceLimit = min(sourceLimit, swatchCeiling)
+        let vividness = min(1, max(0.15, source.chroma / max(referenceLimit, 1e-4)))
+        return swatch(hue: source.hue, vividness: vividness)
+    }
 }
 
 /// The colors a Space draws its window with, one per role. Each role starts

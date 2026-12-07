@@ -28,19 +28,27 @@ final class BrowserOnboardingImportStage {
             name = space.settings.name
             flights = Array(
                 (space.pinnedTabs + space.savedTabs).prefix(BrowserOnboardingImportChoreography.maximumFlights))
-            tabCount = space.tabs.models.count
+            let isEmptyRepairedSpace =
+                space.tabs.models.count == 1
+                && space.tabs.models[0].isStartPage
+                && space.tabs.models[0].title == TabState.Seed.startPageTitle
+            tabCount = isEmptyRepairedSpace ? 0 : space.tabs.models.count
             pinnedCount = space.pinnedTabs.count
             folderCount = space.folders.models.count
         }
 
         /// "Work · 42 tabs · 6 pinned · 4 folders", leaving out what is none.
         var countLine: String {
-            var parts = [
-                name,
-                tabCount == 1
-                    ? String(localized: "1 tab", comment: "The one tab an imported Space brings.")
-                    : String(localized: "\(tabCount) tabs", comment: "Tabs an imported Space brings."),
-            ]
+            let tabLabel =
+                switch tabCount {
+                case 0:
+                    String(localized: "No tabs", comment: "An imported Space with no tabs.")
+                case 1:
+                    String(localized: "1 tab", comment: "The one tab an imported Space brings.")
+                default:
+                    String(localized: "\(tabCount) tabs", comment: "Tabs an imported Space brings.")
+                }
+            var parts = [name, tabLabel]
             if pinnedCount > 0 {
                 parts.append(String(localized: "\(pinnedCount) pinned", comment: "Pinned tabs a Space brings."))
             }
@@ -129,7 +137,13 @@ final class BrowserOnboardingImportStage {
                     : String(localized: "Bringing \(spacesPhrase) from \(sourceTitle)")
         case .done(let passwords):
             let tabs = spaces.reduce(0) { $0 + $1.tabCount }
-            var parts = [spacesPhrase, tabs == 1 ? String(localized: "1 tab") : String(localized: "\(tabs) tabs")]
+            let tabSummary =
+                switch tabs {
+                case 0: String(localized: "No tabs")
+                case 1: String(localized: "1 tab")
+                default: String(localized: "\(tabs) tabs")
+                }
+            var parts = [spacesPhrase, tabSummary]
             if passwords > 0 {
                 parts.append(
                     passwords == 1 ? String(localized: "1 password") : String(localized: "\(passwords) passwords"))

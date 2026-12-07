@@ -102,6 +102,20 @@ public sealed partial class BrowserContractsTests {
     [InlineData("what example.test means")]
     [InlineData("how example.test works")]
     [InlineData("when jane@example.test replies")]
+    [InlineData("what's example.test")]
+    [InlineData("what’s example.test")]
+    [InlineData("whats example.test")]
+    [InlineData("which example.test")]
+    [InlineData("explain", "explain")]
+    [InlineData("explain:")]
+    [InlineData("explain :")]
+    [InlineData("explain example.test")]
+    [InlineData("explain my password hunter2")]
+    [InlineData("fix grammar")]
+    [InlineData("fix grammar:")]
+    [InlineData("fix grammar hi")]
+    [InlineData("fix grammar example.com")]
+    [InlineData("fix grammar my password hunter2")]
     public void IneligibleRewriteIntentStillWithholdsRemoteLookups(string text, string? localDefinition = null) {
         var (device, window) = SuggestingPalette([]);
         using (device) {
@@ -600,6 +614,7 @@ public sealed partial class BrowserContractsTests {
     [InlineData("ask ode 2 tons of steel in kg", PaletteGenerativeRoute.Conversion)]
     [InlineData("rewrite: convert nine yards to feet", PaletteGenerativeRoute.Nonnumeric)]
     [InlineData("ask ode summarize: multiply 14 by 23", PaletteGenerativeRoute.Nonnumeric)]
+    [InlineData("fix grammar: I got 2 apples and 3 pears", PaletteGenerativeRoute.Nonnumeric)]
     public void CoreSelectsOneGenerationShapeWithRewritePrecedence(string text, PaletteGenerativeRoute route,
         string? percentageOperation = null) {
         var lookup = Assert.IsType<PaletteGenerativeLookup>(GenerativeAnswerLookup.Of(text));
@@ -714,6 +729,90 @@ public sealed partial class BrowserContractsTests {
         using var device = new TestDevice(session);
         EnablePrivateAnswers(device);
         Assert.Null(device.Query(Asking(device.Open(identity.Space), "why is the sky blue?")).GenerativeLookup);
+    }
+
+    [Theory]
+    [InlineData("what's photosynthesis?")]
+    [InlineData("what’s photosynthesis?")]
+    [InlineData("whats photosynthesis")]
+    [InlineData("who's Ada Lovelace?")]
+    [InlineData("who’s Ada Lovelace?")]
+    [InlineData("how's sourdough made?")]
+    [InlineData("hows sourdough made")]
+    [InlineData("where's Reykjavik?")]
+    [InlineData("why's the sky blue?")]
+    [InlineData("when's the next eclipse?")]
+    [InlineData("who're the authors?")]
+    [InlineData("who’re the authors?")]
+    [InlineData("what're mitochondria?")]
+    [InlineData("where're the Azores?")]
+    [InlineData("who'd invent calculus?")]
+    [InlineData("what'd Darwin publish?")]
+    [InlineData("what’d Darwin publish?")]
+    [InlineData("how'd pyramids get built?")]
+    [InlineData("who'll host the games?")]
+    [InlineData("who’ll host the games?")]
+    [InlineData("what'll happen to Betelgeuse?")]
+    [InlineData("which is larger, Saturn or Jupiter?")]
+    [InlineData("how many moons does jupiter have")]
+    [InlineData("how much water is in the ocean")]
+    [InlineData("explain quantum tunneling")]
+    [InlineData("explain: quantum tunneling")]
+    [InlineData("explain DNS")]
+    [InlineData("explain two-phase commit")]
+    [InlineData("explain HTTP caching")]
+    [InlineData("fix grammar: me and him went to store")]
+    [InlineData("fix grammar me and him went to the store")]
+    [InlineData("fix grammar: I got 2 apples and 3 pears")]
+    public void ContractedQuestionsExplainAndEditingVerbsAuthorizeProseAnswers(string text) {
+        Assert.True(GenerativeAnswerLookup.IsRequest(text));
+        var (device, window) = SuggestingPalette([]);
+        using (device) {
+            EnablePrivateAnswers(device);
+            var question = Asking(window, text) with { Remote = ["unwanted remote answer"] };
+            var answer = device.Query(question);
+            var lookup = Assert.IsType<PaletteGenerativeLookup>(answer.GenerativeLookup);
+            Assert.Equal(PaletteGenerativeRoute.Nonnumeric, lookup.Route);
+            Assert.True(answer.KeepsQueryPrivate);
+            Assert.Null(answer.SuggestionAddress);
+            Assert.Null(answer.WebLookup);
+            Assert.Null(answer.DefinitionTerm);
+            Assert.DoesNotContain(answer.Groups, group => group.Section == PaletteSection.SearchSuggestions);
+            var result = new PaletteGenerativeResult(lookup, "Actual service output", PaletteGenerativeStatus.Answered);
+            Assert.Equal(result.Text, CardOf(device.Query(question with { Generative = result })).Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("which planets have rings?", false, PaletteGenerativeRoute.Nonnumeric)]
+    [InlineData("how many oz in a cup", true, PaletteGenerativeRoute.Conversion)]
+    [InlineData("how much is 8 oz in cups?", true, PaletteGenerativeRoute.Conversion)]
+    public void NonAuxiliaryWhichAndNumericHowQuestionsNeverProduceProseCards(string text, bool expectedIsRequest,
+        PaletteGenerativeRoute expectedRoute) {
+        Assert.Equal(expectedIsRequest, GenerativeAnswerLookup.IsRequest(text));
+        var (device, window) = SuggestingPalette([]);
+        using (device) {
+            EnablePrivateAnswers(device);
+            Assert.True(GenerativeAnswerLookup.KeepsPrivate(text, device.Authority.Current.AppPreferences!.Palette));
+            var lookup = Assert.IsType<PaletteGenerativeLookup>(GenerativeAnswerLookup.Of(text));
+            Assert.Equal(expectedRoute, lookup.Route);
+            var prose = new PaletteGenerativeResult(lookup, "Unasked prose", PaletteGenerativeStatus.Answered);
+            Assert.Null(GenerativeAnswerLookup.Card(lookup, prose, PalettePreferences.Default, text));
+        }
+    }
+
+    [Theory]
+    [InlineData("explained article")]
+    [InlineData("explanation")]
+    [InlineData("whatsapp")]
+    [InlineData("howsoever")]
+    [InlineData("whichcraft")]
+    [InlineData("fix grammatical error")]
+    public void BoundaryWordsDoNotTriggerRequestOrProseCards(string text) {
+        Assert.False(GenerativeAnswerLookup.IsRequest(text));
+        var lookup = Assert.IsType<PaletteGenerativeLookup>(GenerativeAnswerLookup.Of(text));
+        var prose = new PaletteGenerativeResult(lookup, "Unasked prose", PaletteGenerativeStatus.Answered);
+        Assert.Null(GenerativeAnswerLookup.Card(lookup, prose, PalettePreferences.Default, text));
     }
 
     private static void EnablePrivateAnswers(TestDevice device) {

@@ -772,7 +772,185 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         XCTAssertFalse(flow.bringsSignIns, "Non-Arc browsers must not imply sign-in carry support")
     }
 
+    func testAllEmptySpacesShowImmediatelyAndCanBeIncludedAndCommitted() async throws {
+        let output = readOutput(
+            application: .arc,
+            spaces: [makeEmptySpace(name: "Trips"), makeEmptySpace(name: "Archive")],
+            emptyingAll: true)
+        let flow = makeFlow(
+            sourceDiscovery: StubSourceDiscovery(sources: [source(.arc)]),
+            reader: SequencedImportReader(results: [.success(output)]))
+        flow.start()
+        flow.discoverInstalledSources()
+        flow.continueImportQueue()
+        try await waitUntil(interval: .zero) { flow.step == .review }
+
+        XCTAssertTrue(flow.allReviewSpacesAreEmpty)
+        XCTAssertEqual(flow.reviewSpaces.map(\.sourceSpace.settings.name), ["Trips", "Archive"])
+        XCTAssertEqual(flow.emptyReviewSpaces.map(\.sourceSpace.settings.name), ["Trips", "Archive"])
+        XCTAssertEqual(flow.selectedReview(id: flow.review?.shownSpaceID)?.sourceSpace.settings.name, "Trips")
+        XCTAssertEqual(flow.review?.hasIncludedSpaces, false)
+        XCTAssertEqual(String(localized: try XCTUnwrap(flow.reviewSummary())), "No Spaces selected")
+
+        let trips = try XCTUnwrap(flow.emptyReviewSpaces.first { $0.sourceSpace.settings.name == "Trips" })
+        flow.setSpaceIncluded(true, in: trips.id)
+        XCTAssertEqual(flow.includedEmptyReviewSpaceCount, 1)
+        XCTAssertEqual(flow.review?.hasIncludedSpaces, true)
+        XCTAssertEqual(String(localized: try XCTUnwrap(flow.reviewSummary())), "1 empty Space selected")
+
+        flow.commitReviewedImport(afterExplaining: true)
+        try await waitUntil(interval: .zero) { flow.step == .complete }
+        XCTAssertTrue(flow.browser.spaceModels.contains { $0.settings.name == "Trips" })
+        XCTAssertFalse(flow.browser.spaceModels.contains { $0.settings.name == "Archive" })
+        XCTAssertEqual(flow.completionSummary.map { String(localized: $0) }, ["Imported 1 empty Space."])
+    }
+
+    func testEmptySpacesCanBeToggledIndividuallyAndInBulkRespectingCapacity() async throws {
+        let seededSpaces = (1...62).map { index in makeSpace(name: "Existing \(index)") }
+        let browser = BrowserStore(seed: SessionState.Seed(spaces: seededSpaces))
+        let work = makeSpace(name: "Work")
+        let trips = makeEmptySpace(name: "Trips")
+        let archive = makeEmptySpace(name: "Archive")
+        let baseOutput = readOutput(application: .safari, spaces: [work, trips, archive])
+        let output = BrowserOnboardingImportReadOutput(
+            payload: baseOutput.payload,
+            imported: baseOutput.imported.map { space in
+                guard space.settings.name != "Work" else { return space }
+                return emptyImportedSpace(from: space)
+            },
+            passwordCandidates: [])
+        let committer = PostMutationSuspendedImportCommitter()
+        let flow = makeFlow(
+            browser: browser,
+            sourceDiscovery: StubSourceDiscovery(sources: [source(.safari)]),
+            reader: SequencedImportReader(results: [.success(output)]),
+            importCommitter: committer)
+        flow.start()
+        flow.discoverInstalledSources()
+        flow.toggleImportSelection(.safari)
+        flow.continueImportQueue()
+        try await waitUntil(interval: .zero) { flow.step == .review }
+
+        XCTAssertFalse(flow.showsEmptyReviewSpaces)
+        XCTAssertFalse(flow.allReviewSpacesAreEmpty)
+        XCTAssertEqual(flow.reviewSpaces.map(\.sourceSpace.settings.name), ["Work"])
+        XCTAssertEqual(flow.emptyReviewSpaces.map(\.sourceSpace.settings.name), ["Trips", "Archive"])
+        XCTAssertTrue(flow.canIncludeMoreEmptyReviewSpaces)
+        XCTAssertFalse(flow.hasOutOfRoomEmptyReviewSpaces)
+
+        // Room for 2 new Spaces total: Work takes 1, so bulk-including takes Trips only.
+        flow.setAllEmptyReviewSpacesIncluded(true)
+        XCTAssertEqual(flow.includedEmptyReviewSpaceCount, 1)
+        XCTAssertFalse(flow.canIncludeMoreEmptyReviewSpaces)
+        XCTAssertTrue(flow.hasOutOfRoomEmptyReviewSpaces)
+        XCTAssertEqual(
+            String(localized: try XCTUnwrap(flow.reviewSummary())),
+            "1 tabs selected · 1 empty Space")
+
+        let archiveReview = try XCTUnwrap(flow.emptyReviewSpaces.last)
+        XCTAssertTrue(flow.isOutOfRoom(for: archiveReview))
+        flow.revealEmptyReviewSpace(archiveReview.id)
+        XCTAssertTrue(flow.showsEmptyReviewSpaces)
+        XCTAssertEqual(flow.shownReviewSpaceID, archiveReview.id)
+        flow.showsEmptyReviewSpaces = false
+        XCTAssertEqual(flow.shownReviewSpaceID, flow.reviewSpaces.first?.id)
+
+        // An included empty Space still enters the import stage even when empty Spaces are folded.
+        flow.commitReviewedImport()
+        await committer.waitUntilFinalizationStarted()
+        XCTAssertEqual(flow.importStage?.spaces.map(\.name), ["Work", "Trips"])
+        committer.completeFinalization()
+        try await waitUntil(interval: .zero) { flow.step == .complete }
+        XCTAssertTrue(flow.browser.spaceModels.contains { $0.settings.name == "Trips" })
+        XCTAssertFalse(flow.browser.spaceModels.contains { $0.settings.name == "Archive" })
+    }
+
+    func testEmptySpaceBulkDeselectLeavesTabbedSpacesIncluded() async throws {
+        let baseOutput = readOutput(
+            application: .safari,
+            spaces: [makeSpace(name: "Work"), makeEmptySpace(name: "Trips"), makeEmptySpace(name: "Archive")])
+        let output = BrowserOnboardingImportReadOutput(
+            payload: baseOutput.payload,
+            imported: baseOutput.imported.map { space in
+                guard space.settings.name != "Work" else { return space }
+                return emptyImportedSpace(from: space)
+            },
+            passwordCandidates: [])
+        let flow = makeFlow(
+            sourceDiscovery: StubSourceDiscovery(sources: [source(.safari)]),
+            reader: SequencedImportReader(results: [.success(output)]))
+        flow.start()
+        flow.discoverInstalledSources()
+        flow.toggleImportSelection(.safari)
+        flow.continueImportQueue()
+        try await waitUntil(interval: .zero) { flow.step == .review }
+
+        flow.setAllEmptyReviewSpacesIncluded(true)
+        XCTAssertEqual(flow.includedEmptyReviewSpaceCount, 2)
+        flow.setAllEmptyReviewSpacesIncluded(false)
+        XCTAssertEqual(flow.includedEmptyReviewSpaceCount, 0)
+        XCTAssertEqual(flow.review?.spaces.first { $0.source.settings.name == "Work" }?.included, true)
+    }
+
+    func testMigratedSpacesDefaultToOKLCHColorsAndCanBeMovedElsewhere() async throws {
+        let deepRoyal = BrandColor(red: 0.039, green: 0.141, blue: 0.447)
+        let pastelTeal = BrandColor(red: 0.72, green: 0.92, blue: 0.90)
+        var royalBranding = SpaceBranding.neutral
+        royalBranding.colors = ColorPalette(colors: [deepRoyal])
+        var gradientBranding = SpaceBranding.neutral
+        gradientBranding.themeMode = .gradient
+        gradientBranding.colors = ColorPalette(colors: [deepRoyal, pastelTeal])
+
+        var designSeed = makeSpace(name: "Design")
+        designSeed.settings.branding = royalBranding
+        var studioSeed = makeSpace(name: "Studio")
+        studioSeed.settings.branding = gradientBranding
+
+        let output = readOutput(application: .arc, spaces: [designSeed, studioSeed])
+        let flow = makeFlow(
+            sourceDiscovery: StubSourceDiscovery(sources: [source(.arc)]),
+            reader: SequencedImportReader(results: [.success(output)]))
+        flow.start()
+        flow.discoverInstalledSources()
+        // Arc comes pre-selected when offered, so continue straight into reading & review.
+        flow.continueImportQueue()
+        try await waitUntil(interval: .zero) { flow.step == .review }
+
+        let designReview = try XCTUnwrap(flow.reviewSpace(id: designSeed.id))
+        let studioReview = try XCTUnwrap(flow.reviewSpace(id: studioSeed.id))
+
+        // Both Spaces default in onboarding to their migrated hues tuned into OKLCH.
+        XCTAssertEqual(designReview.customization.branding.colors, royalBranding.migratedInOKLCH().colors)
+        XCTAssertEqual(designReview.customization.branding.colorInputs.hue, OKLCHColor(deepRoyal).hue, accuracy: 2)
+        XCTAssertGreaterThanOrEqual(designReview.customization.branding.colorInputs.vividness, 0.70)
+        XCTAssertEqual(studioReview.customization.branding.colors, gradientBranding.migratedInOKLCH().colors)
+
+        // Design can be moved away to an Ode preset or a custom OKLCH swatch while Studio keeps its default.
+        var presetCustomization = designReview.customization
+        presetCustomization.branding = SpaceColorPreset.teal.branding
+        flow.customize(designReview.id, as: presetCustomization)
+        XCTAssertEqual(
+            SpaceColorPreset.worn(by: try XCTUnwrap(flow.reviewSpace(id: designReview.id)).customization.branding),
+            .teal)
+
+        var customBranding = presetCustomization.branding
+        customBranding.colors = ColorPalette(colors: [SpaceColorInputs.swatch(hue: 120, vividness: 0.8)])
+        var customCustomization = presetCustomization
+        customCustomization.branding = customBranding
+        flow.customize(designReview.id, as: customCustomization)
+
+        flow.commitReviewedImport(afterExplaining: true)
+        try await waitUntil(interval: .zero) { flow.step == .complete }
+
+        let committedDesign = try XCTUnwrap(flow.browser.spaceModels.first { $0.settings.name == "Design" })
+        let committedStudio = try XCTUnwrap(flow.browser.spaceModels.first { $0.settings.name == "Studio" })
+        XCTAssertEqual(committedDesign.settings.look.colorInputs.hue, 120, accuracy: 2)
+        XCTAssertEqual(committedDesign.settings.look.colorInputs.vividness, 0.8, accuracy: 0.04)
+        XCTAssertEqual(committedStudio.settings.look.colors, gradientBranding.migratedInOKLCH().colors)
+    }
+
     private func makeFlow(
+        browser: BrowserStore = BrowserStore(seed: .preview),
         sourceDiscovery: any BrowserInstalledImportSourceDiscovering,
         reader: any BrowserOnboardingImportReading,
         importCommitter: any BrowserOnboardingImportCommitting = LiveBrowserOnboardingImportCommitter(),
@@ -781,7 +959,7 @@ final class BrowserOnboardingFlowTests: XCTestCase {
     ) -> BrowserOnboardingFlow {
         BrowserOnboardingFlow(
             request: BrowserOnboardingRequest(entryPoint: entryPoint),
-            browser: BrowserStore(seed: .preview),
+            browser: browser,
             sourceDiscovery: sourceDiscovery,
             dataAccessProvider: StubDataAccessProvider(),
             importReader: reader,
@@ -824,14 +1002,28 @@ final class BrowserOnboardingFlowTests: XCTestCase {
         return SpaceState.Seed(name: name, symbol: "square.and.arrow.down", accent: .indigo, tabs: [tab])
     }
 
+    private func makeEmptySpace(name: String) -> SpaceState.Seed {
+        SpaceState.Seed(name: name, symbol: "square.and.arrow.down", accent: .indigo, tabs: [])
+    }
+
+    private func emptyImportedSpace(from space: SpaceState) -> SpaceState {
+        SpaceState(
+            id: space.id, ownProfileID: space.ownProfileID, settings: space.settings, folders: [], tabs: [],
+            splitGroups: [], archivedTabs: [], history: [], membership: space.membership,
+            importReadID: space.importReadID, profileID: space.profileID, pinOwnerID: space.pinOwnerID,
+            sidebar: space.sidebar)
+    }
+
     /// What reading `application` brings: `spaces`, as the core holds them.
     private func readOutput(
         application: ImportSource,
-        spaces: [SpaceState.Seed]
+        spaces: [SpaceState.Seed],
+        emptyingAll: Bool = false
     ) -> BrowserOnboardingImportReadOutput {
-        BrowserOnboardingImportReadOutput(
+        let imported = BrowserStore(seed: SessionState.Seed(spaces: spaces)).snapshot.spaces
+        return BrowserOnboardingImportReadOutput(
             payload: BrowserDetectedImportPayload(application: application, profiles: []),
-            imported: BrowserStore(seed: SessionState.Seed(spaces: spaces)).snapshot.spaces,
+            imported: emptyingAll ? imported.map(emptyImportedSpace(from:)) : imported,
             passwordCandidates: []
         )
     }

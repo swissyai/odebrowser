@@ -99,6 +99,9 @@ enum BrowserOnboardingSummary {
         let tabs = max(tabCount, 0)
         let passwords = max(passwordCount, 0)
         let spaces = max(spaceCount, 0)
+        if tabs == 0, spaces > 0 {
+            return completedEmptyImport(spaceCount: spaces, passwordCount: passwords)
+        }
         if passwords == 0 {
             return LocalizedStringResource(
                 "Imported \(tabs) reviewed tabs from \(spaces) source Spaces.",
@@ -111,5 +114,33 @@ enum BrowserOnboardingSummary {
             comment:
                 "Browser-import completion summary. Counts are imported tabs, imported passwords, then reviewed source Spaces."
         )
+    }
+
+    private static func completedEmptyImport(
+        spaceCount: Int,
+        passwordCount: Int
+    ) -> LocalizedStringResource {
+        switch (spaceCount == 1, passwordCount == 0) {
+        case (true, true):
+            LocalizedStringResource(
+                "Imported 1 empty Space.",
+                comment: "Browser-import completion summary when one empty Space was imported."
+            )
+        case (false, true):
+            LocalizedStringResource(
+                "Imported \(spaceCount) empty Spaces.",
+                comment: "Browser-import completion summary when multiple empty Spaces were imported."
+            )
+        case (true, false):
+            LocalizedStringResource(
+                "Imported 1 empty Space and \(passwordCount) passwords.",
+                comment: "Browser-import completion summary when one empty Space and passwords were imported."
+            )
+        case (false, false):
+            LocalizedStringResource(
+                "Imported \(spaceCount) empty Spaces and \(passwordCount) passwords.",
+                comment: "Browser-import completion summary when empty Spaces and passwords were imported."
+            )
+        }
     }
 }

@@ -27,7 +27,7 @@ public static partial class GenerativeAnswerLookup {
         string prompt = Input(text);
         if (prompt.Length is < 2 or > MaximumInputLength || prompt.Any(char.IsControl) || SecretText.Looks(prompt)
             || Sensitive().IsMatch(prompt) || HasAddress(prompt) || IsPrefix(text)
-            || RewriteOpening().IsMatch(prompt) && !Rewrite().IsMatch(prompt)) return null;
+            || IncompleteOpening(prompt)) return null;
         var route = Route(prompt);
         return new(prompt, IsExplicit(text), route,
             route == PaletteGenerativeRoute.Calculation ? Calculation.PercentageOperation(prompt) : null);
@@ -37,12 +37,22 @@ public static partial class GenerativeAnswerLookup {
     public static bool IsExplicit(string text) => text.Trim().Equals(ExplicitPrefix.TrimEnd(), StringComparison.OrdinalIgnoreCase)
         || text.TrimStart().StartsWith(ExplicitPrefix, StringComparison.OrdinalIgnoreCase);
 
-    public static bool IsRequest(string text) => IsExplicit(text) || Question().IsMatch(Input(text)) || Rewrite().IsMatch(Input(text));
+    public static bool IsRequest(string text) {
+        string prompt = Input(text);
+        return IsExplicit(text) || Question().IsMatch(prompt) || Explain().IsMatch(prompt) || Rewrite().IsMatch(prompt);
+    }
 
     public static bool KeepsPrivate(string text, PalettePreferences preferences) =>
         IsExplicit(text) || preferences.Offers(PaletteSource.AskOde) && !string.IsNullOrWhiteSpace(text) && (IsPrefix(text)
-            || IsRequest(text) || QuestionOpening().IsMatch(Input(text)) || RewriteOpening().IsMatch(Input(text)) || Sensitive().IsMatch(text)
+            || IsRequest(text) || HasOpening(Input(text)) || Sensitive().IsMatch(text)
             || SecretText.Looks(text) || !HasAddress(Input(text)));
+
+    private static bool IncompleteOpening(string prompt) =>
+        RewriteOpening().IsMatch(prompt) && !Rewrite().IsMatch(prompt)
+        || ExplainOpening().IsMatch(prompt) && !Explain().IsMatch(prompt);
+
+    private static bool HasOpening(string prompt) =>
+        QuestionOpening().IsMatch(prompt) || ExplainOpening().IsMatch(prompt) || RewriteOpening().IsMatch(prompt);
 
     private static bool IsPrefix(string text) => text.Trim().Length >= 3
         && ExplicitPrefix.StartsWith(text.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -93,19 +103,29 @@ public static partial class GenerativeAnswerLookup {
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NumericIntent();
 
-    [GeneratedRegex(@"^(?:who|what|when|where|why|how)\s+(?:is|are|was|were|do|does|did|can|could|would|should|will|to)\s+\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:who|what|when|where|why|how)\s+(?:is|are|was|were|do|does|did|can|could|would|should|will|to)|which\s+(?:is|are|was|were|do|does|did|can|could|would|should|will)|how\s+(?:many|much)|(?:who|what|when|where|why|how)['’]s|whats|hows|(?:who|what|where)['’]re|(?:who|what|how)['’]d|(?:who|what)['’]ll)\s+\S+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Question();
 
     // Privacy is independent of generation eligibility, including address-bearing
     // questions whose syntax is incomplete or unsupported by the text route.
-    [GeneratedRegex(@"^(?:who|what|when|where|why|how)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:who|what|when|where|why|how|which|(?:who|what|when|where|why|how)['’]s|whats|hows|(?:who|what|where)['’]re|(?:who|what|how)['’]d|(?:who|what)['’]ll)(?:\s|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuestionOpening();
 
+    [GeneratedRegex(@"^explain(?:\s|:|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExplainOpening();
+
+    [GeneratedRegex(@"^explain(?:\s*:\s*|\s+)[^\n]*[\p{L}\p{N}]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Explain();
+
     // Privacy starts at the recognized verb, before enough safe text exists to generate.
-    [GeneratedRegex(@"^(?:rewrite|rephrase|proofread|summarize|shorten)(?:\s|:|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:rewrite|rephrase|proofread|summarize|shorten|fix\s+grammar)(?:\s|:|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RewriteOpening();
 
-    [GeneratedRegex(@"^(?:rewrite|rephrase|proofread|summarize|shorten)(?:\s*:\s*|\s+).{8,}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:rewrite|rephrase|proofread|summarize|shorten|fix\s+grammar)(?:\s*:\s*|\s+).{8,}$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Rewrite();
 
     [GeneratedRegex(@"\b(?:password|passphrase|credential|secret|token|api[ -]?key|private[ -]?key|recovery[ -]?(?:key|phrase)|seed[ -]?phrase)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -52,4 +52,13 @@ extension SpaceBranding {
     func colorScheme(over appearance: ColorScheme) -> ColorScheme {
         foregroundTone(over: appearance).colorScheme
     }
+
+    /// This branding with each palette color converted into Ode's OKLCH swatch
+    /// space so migrated Spaces keep their source hues with contrast-safe
+    /// OKLCH roles in both light and dark appearances.
+    func migratedInOKLCH() -> SpaceBranding {
+        var updated = self
+        updated.colors = ColorPalette(colors: colors.colors.map(SpaceColorInputs.migratedSwatch(from:)))
+        return updated.normalized()
+    }
 }

@@ -47,8 +47,18 @@ final class BrowserOnboardingFlow {
     private(set) var isExplainingKeychain = false
     /// Whether macOS refused the key the last time it asked.
     private(set) var keychainWasRefused = false
-    /// Whether the empty Spaces of the review show, folded away until asked.
-    var showsEmptyReviewSpaces = false
+    /// Whether the empty Spaces of the review show alongside non-empty ones,
+    /// folded away until asked.
+    var showsEmptyReviewSpaces = false {
+        didSet {
+            guard !showsEmptyReviewSpaces,
+                let current = shownReviewSpaceID,
+                !reviewSpaces.contains(where: { $0.id == current }),
+                let fallback = reviewSpaces.first?.id
+            else { return }
+            shownReviewSpaceID = fallback
+        }
+    }
     /// Where the person chose to put tabs, kept while they go back and forth
     /// until Open Ode applies it; nil until they choose.
     var tabPlacement: BrowserOnboardingTabPlacement?
@@ -105,16 +115,53 @@ final class BrowserOnboardingFlow {
             && review?.spaces.contains { $0.included && $0.destinationID == nil && $0.sourceProfilePath != nil } == true
     }
 
-    /// The review's Spaces as the review views draw them: those holding the
-    /// most first, keeping the browser's order among equals, then the empty
-    /// ones, which show only when the person unfolds them.
-    var reviewSpaces: [BrowserImportSpaceReview] {
-        let ordered = orderedReviewSpaces
-        return showsEmptyReviewSpaces ? ordered : ordered.filter { !$0.isEmpty }
+    /// Whether every Space in the current review holds no tabs or folders.
+    var allReviewSpacesAreEmpty: Bool {
+        !orderedReviewSpaces.isEmpty && orderedReviewSpaces.allSatisfy(\.isEmpty)
     }
 
+    /// The review's Spaces as the review views draw them: those holding the
+    /// most first, keeping the browser's order among equals, then the empty
+    /// ones, which show when unfolded or when the review holds nothing else.
+    var reviewSpaces: [BrowserImportSpaceReview] {
+        let ordered = orderedReviewSpaces
+        return (showsEmptyReviewSpaces || allReviewSpacesAreEmpty) ? ordered : ordered.filter { !$0.isEmpty }
+    }
+
+    /// The review's Spaces that hold nothing, in review order.
+    var emptyReviewSpaces: [BrowserImportSpaceReview] { orderedReviewSpaces.filter(\.isEmpty) }
+
     /// The review's Spaces that hold nothing.
-    var emptyReviewSpaceCount: Int { orderedReviewSpaces.count { $0.isEmpty } }
+    var emptyReviewSpaceCount: Int { emptyReviewSpaces.count }
+
+    /// How many empty Spaces are currently chosen to come in.
+    var includedEmptyReviewSpaceCount: Int { emptyReviewSpaces.count { $0.isIncluded } }
+
+    /// Any reviewed Space in the current import by identifier, whether folded or visible.
+    func reviewSpace(id: UUID) -> BrowserImportSpaceReview? {
+        orderedReviewSpaces.first { $0.id == id }
+    }
+
+    /// Whether `item` is held back because the workspace has no room for another new Space.
+    func isOutOfRoom(for item: BrowserImportSpaceReview) -> Bool {
+        !item.isIncluded && item.destination == .newSpace && (review?.newSpaceCapacity ?? 1) == 0
+    }
+
+    /// Whether at least one excluded empty Space can currently be included.
+    var canIncludeMoreEmptyReviewSpaces: Bool {
+        emptyReviewSpaces.contains { !$0.isIncluded && !isOutOfRoom(for: $0) }
+    }
+
+    /// Whether any empty Space is blocked from inclusion by the workspace Space limit.
+    var hasOutOfRoomEmptyReviewSpaces: Bool {
+        emptyReviewSpaces.contains(where: isOutOfRoom(for:))
+    }
+
+    /// The Space identity `item` wears in Ode after applying destination and customization choices.
+    func reviewIdentity(for item: BrowserImportSpaceReview) -> BrowserSpaceIdentity {
+        (previewDestinationSpace(for: item) ?? item.sourceSpace).identity.wearing(
+            item.customization.branding, symbol: item.customization.symbol, name: item.record.shownName)
+    }
 
     private var orderedReviewSpaces: [BrowserImportSpaceReview] {
         guard let review else { return [] }
@@ -476,7 +523,7 @@ final class BrowserOnboardingFlow {
             siteIcons.merge(output.siteIcons) { _, read in read }
             _ = try browser.core.send(
                 ReviewImport(
-                    source: application, spaces: output.imported.map(\.seed),
+                    source: application, spaces: output.imported.map(Self.migratedOKLCHSeed(from:)),
                     passwords: output.passwordCandidates.map(\.routingSource),
                     // An engine that runs no extensions is offered none to install.
                     extensions: extensionInstaller == nil ? [] : output.extensions,
@@ -488,6 +535,14 @@ final class BrowserOnboardingFlow {
         } catch {
             send(FailImport(source: application, reason: .read, detail: error.personFacingDescription))
         }
+    }
+
+    /// Returns `space`'s seed with its migrated browser colors tuned into Ode's
+    /// OKLCH swatch space.
+    private static func migratedOKLCHSeed(from space: SpaceState) -> SpaceState.Seed {
+        var seed = space.seed
+        seed.settings.branding = space.settings.look.migratedInOKLCH()
+        return seed
     }
 
     // MARK: - Actions - Reviewing
@@ -512,6 +567,32 @@ final class BrowserOnboardingFlow {
         send(IncludeImportSpace(sourceSpaceID: sourceSpaceID, included: isIncluded))
     }
 
+    /// Includes or skips every empty Space in the review, prioritizing merges into
+    /// existing Spaces before consuming `newSpaceCapacity`.
+    func setAllEmptyReviewSpacesIncluded(_ included: Bool) {
+        guard !isCommittingImport else { return }
+        guard included else {
+            for item in emptyReviewSpaces where item.isIncluded {
+                setSpaceIncluded(false, in: item.id)
+            }
+            return
+        }
+        for item in emptyReviewSpaces where !item.isIncluded && item.destination != .newSpace {
+            setSpaceIncluded(true, in: item.id)
+        }
+        for item in emptyReviewSpaces where !item.isIncluded && item.destination == .newSpace {
+            guard (review?.newSpaceCapacity ?? 0) > 0 else { break }
+            setSpaceIncluded(true, in: item.id)
+        }
+    }
+
+    /// Unfolds empty Spaces when needed and navigates the review to `spaceID`.
+    func revealEmptyReviewSpace(_ spaceID: UUID) {
+        guard orderedReviewSpaces.contains(where: { $0.id == spaceID }) else { return }
+        if !allReviewSpacesAreEmpty { showsEmptyReviewSpaces = true }
+        shownReviewSpaceID = spaceID
+    }
+
     /// Brings the reviewed Space `sourceSpaceID` in on its own rather than in
     /// a group with the Spaces it shared a session with.
     func separate(_ sourceSpaceID: UUID) {
@@ -523,7 +604,7 @@ final class BrowserOnboardingFlow {
     /// `review` does not come in.
     func reviewGroup(of review: BrowserImportSpaceReview) -> [BrowserImportSpaceReview] {
         guard review.isIncluded else { return [] }
-        return reviewSpaces.filter { $0.isIncluded && $0.groupID == review.groupID }
+        return orderedReviewSpaces.filter { $0.isIncluded && $0.groupID == review.groupID }
     }
 
     func setPasswordsIncluded(_ isIncluded: Bool, in sourceSpaceID: UUID) {
@@ -538,7 +619,7 @@ final class BrowserOnboardingFlow {
 
     /// Turns every extension the reviewed Space `sourceSpaceID` offers on or off.
     func setExtensionsIncluded(_ isIncluded: Bool, in sourceSpaceID: UUID) {
-        guard let review = reviewSpaces.first(where: { $0.id == sourceSpaceID }) else { return }
+        guard let review = orderedReviewSpaces.first(where: { $0.id == sourceSpaceID }) else { return }
         for item in review.extensions where review.includedExtensionIDs.contains(item.extensionID) != isIncluded {
             setExtensionIncluded(item.extensionID, isIncluded, in: sourceSpaceID)
         }
@@ -587,7 +668,7 @@ final class BrowserOnboardingFlow {
     }
 
     func customizationPreviewSpace(_ spaceID: UUID) -> SpaceModel? {
-        reviewSpaces.first { $0.id == spaceID }.flatMap(previewDestinationSpace)
+        orderedReviewSpaces.first { $0.id == spaceID }.flatMap(previewDestinationSpace)
     }
 
     func duplicateDestinationName(for review: BrowserImportSpaceReview) -> String? {
@@ -819,7 +900,7 @@ final class BrowserOnboardingFlow {
             sourceTitle: review.title,
             sourceIcon: offeredSource(review.source)?.icon,
             favicons: previewFavicons,
-            spaces: reviewSpaces.filter(\.isIncluded).compactMap(previewDestinationSpace(for:)),
+            spaces: orderedReviewSpaces.filter(\.isIncluded).compactMap(previewDestinationSpace(for:)),
             passwordCount: review.includedPasswordCount,
             readsKeychain: asksForKeychainKey(review),
             leftOut: review.leftOut,

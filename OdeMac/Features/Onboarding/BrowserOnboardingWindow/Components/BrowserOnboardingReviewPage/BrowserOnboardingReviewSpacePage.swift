@@ -41,9 +41,13 @@ struct BrowserOnboardingReviewSpacePage: View {
                     title: flow.review?.title
                 )
                 .frame(maxHeight: .infinity)
-                Text("Click anything to leave it out.")
-                    .font(OdeTypography.sans(12, weight: .medium))
-                    .foregroundStyle(OdeBrandTheme.textSecondary)
+                Text(
+                    review.isEmpty
+                        ? LocalizedStringKey("This Space has no tabs. Check it to bring its name and look.")
+                        : LocalizedStringKey("Click anything to leave it out.")
+                )
+                .font(OdeTypography.sans(12, weight: .medium))
+                .foregroundStyle(OdeBrandTheme.textSecondary)
             }
             .frame(width: layout.sidebarWidth)
 

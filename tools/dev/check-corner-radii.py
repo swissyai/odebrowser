@@ -39,6 +39,14 @@ ALLOWED = {
     # card's corner answers the screen's rather than a window's.
     ("BrowserTransientCardArrangement.swift", "cardCornerRadius"),
 }
+# Soft-material physics surfaces and keys deliberately match circular CSS
+# border-radius geometry (`RoundedRectangle(..., style: .circular)` and
+# `addRoundedRect(..., style: .circular)`). Capsule pills also intentionally use
+# `Capsule(style: .circular)` for true half-circle ends.
+CIRCULAR_ALLOWED_FILES = {
+    "OdeSoftKey.swift",
+    "OdeSoftSurface.swift",
+}
 NUMBER = r"[0-9]+(?:\.[0-9]+)?"
 # Any argument naming a corner radius, `cardCornerRadius: 15` as well as
 # `cornerRadius: 12`.
@@ -74,7 +82,11 @@ def findings(path):
         if match and float(match.group(2)) >= 1 and not PROPORTION.search(match.group(1)):
             if (path.name, match.group(1)) not in ALLOWED:
                 yield number, f"numeric radius constant {match.group(1)} = {match.group(2)}"
-        if CIRCULAR.search(code) and ("RoundedRectangle" in code or "rect(" in code or "style:" in code):
+        if (
+            CIRCULAR.search(code)
+            and path.name not in CIRCULAR_ALLOWED_FILES
+            and ("RoundedRectangle" in code or "rect(" in code or "addRoundedRect" in code)
+        ):
             yield number, "circular corner style"
         if MODIFIER.search(code):
             yield number, "deprecated .cornerRadius modifier"

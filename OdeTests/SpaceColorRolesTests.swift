@@ -322,6 +322,54 @@ final class SpaceColorRolesTests: XCTestCase {
         XCTAssertEqual(branding.colorInputs.vividness, 1, accuracy: 0.03)
     }
 
+    func testMigratedColorsKeepSourceHueAndVividnessInOKLCH() {
+        // A deep Arc royal blue keeps its hue and vividness instead of washing out at swatch lightness.
+        let deepRoyal = BrandColor(red: 0.039, green: 0.141, blue: 0.447)
+        let royalOKLCH = OKLCHColor(deepRoyal)
+        let convertedRoyal = SpaceColorInputs.migratedSwatch(from: deepRoyal)
+        let royalInputs = SpaceColorInputs(color: convertedRoyal)
+        XCTAssertEqual(royalInputs.hue, royalOKLCH.hue, accuracy: 2)
+        XCTAssertEqual(OKLCHColor(convertedRoyal).lightness, SpaceColorInputs.swatchLightness, accuracy: 0.02)
+        XCTAssertGreaterThanOrEqual(royalInputs.vividness, 0.70)
+        for scheme in [ColorScheme.light, .dark] {
+            let roles = SpaceColorRoles(royalInputs, colorScheme: scheme)
+            XCTAssertGreaterThanOrEqual(OKLCHColor.contrast(roles.text, roles.sidebar), 7 - 1e-6)
+            XCTAssertGreaterThanOrEqual(OKLCHColor.contrast(roles.accentText, roles.sidebar), 5 - 1e-6)
+        }
+
+        // A pastel tint preserves its hue and lifts washed-out raw chroma into OKLCH swatch space.
+        let pastelLavender = BrandColor(red: 0.902, green: 0.851, blue: 0.961)
+        let rawPastelInputs = SpaceColorInputs(color: pastelLavender)
+        let pastelInputs = SpaceColorInputs(color: SpaceColorInputs.migratedSwatch(from: pastelLavender))
+        XCTAssertEqual(pastelInputs.hue, OKLCHColor(pastelLavender).hue, accuracy: 2)
+        XCTAssertGreaterThan(pastelInputs.vividness, rawPastelInputs.vividness * 2)
+        XCTAssertGreaterThanOrEqual(pastelInputs.vividness, 0.65)
+
+        // Neutral grays and uncolored defaults map to Graphite.
+        XCTAssertEqual(
+            SpaceColorInputs(color: SpaceColorInputs.migratedSwatch(from: BrandColor(red: 0.5, green: 0.5, blue: 0.5))),
+            .graphite)
+        XCTAssertEqual(
+            SpaceColorInputs(color: SpaceColorInputs.migratedSwatch(from: SpaceBranding.neutral.seedColor)), .graphite)
+
+        // Multi-color gradients convert every stop in OKLCH and remain idempotent on Ode presets.
+        var gradient = SpaceBranding.neutral
+        gradient.themeMode = .gradient
+        gradient.colors = ColorPalette(colors: [deepRoyal, pastelLavender])
+        let convertedGradient = gradient.migratedInOKLCH()
+        XCTAssertEqual(convertedGradient.themeMode, .gradient)
+        XCTAssertEqual(convertedGradient.colors.count, 2)
+        for preset in SpaceColorPreset.all {
+            let inputs = SpaceColorInputs(color: SpaceColorInputs.migratedSwatch(from: preset.swatch))
+            if preset == .graphite {
+                XCTAssertEqual(inputs, .graphite)
+            } else {
+                XCTAssertEqual(inputs.hue, preset.inputs.hue, accuracy: 1, preset.name)
+                XCTAssertEqual(inputs.vividness, preset.inputs.vividness, accuracy: 0.03, preset.name)
+            }
+        }
+    }
+
     // MARK: - Ground lights
 
     func testGroundLightsKeepTheGroundsLightnessAndStayInGamut() {

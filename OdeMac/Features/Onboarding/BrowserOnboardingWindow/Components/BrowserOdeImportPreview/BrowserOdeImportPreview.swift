@@ -19,7 +19,7 @@ struct BrowserOdeImportPreview: View {
                 ContentUnavailableView(
                     "Space Skipped",
                     systemImage: "rectangle.stack.badge.minus",
-                    description: Text("Turn on Import Space to include it.")
+                    description: Text("Check this Space to include it in the import.")
                 )
             }
             .accessibilityLabel("Space skipped")

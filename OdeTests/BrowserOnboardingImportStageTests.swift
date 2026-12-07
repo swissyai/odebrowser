@@ -126,6 +126,19 @@ final class BrowserOnboardingImportStageTests: XCTestCase {
         XCTAssertFalse(stage.isDone)
     }
 
+    func testEmptySpaceReportsNoTabsInsteadOfCountingStartPage() throws {
+        let browser = BrowserStore(
+            seed: SessionState.Seed(spaces: [SpaceState.Seed(name: "Trips", tabs: [.startPage()])]))
+        let stage = BrowserOnboardingImportStage(
+            sourceTitle: "Arc", sourceIcon: nil, favicons: browser.core.state.favicons,
+            spaces: browser.spaceModels, passwordCount: 0, readsKeychain: false, leftOut: [])
+        let trips = try XCTUnwrap(stage.spaces.first)
+        XCTAssertEqual(trips.tabCount, 0)
+        XCTAssertEqual(trips.countLine, "Trips · No tabs")
+        stage.finish(passwords: 0)
+        XCTAssertEqual(stage.statusLine(at: stage.doneAt ?? .now), "1 Space · No tabs")
+    }
+
     // MARK: - Fixtures
 
     private func makeStage(

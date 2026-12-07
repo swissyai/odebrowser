@@ -79,6 +79,43 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
+    public void AnEmptySpaceCanBeIncludedInReviewAndImportedWithItsOwnLook() {
+        var session = SavedSession().Document["session"]!;
+        using var device = new TestDevice(session);
+        var window = device.Showing(session);
+        var trips = ImportedSpace("Trips");
+        var archive = ImportedSpace("Archive");
+        var review = Reviewing(device, trips, archive);
+        Assert.All(review.Spaces, space => Assert.False(space.Included));
+
+        device.Send(new IncludeImportSpace(SpaceId(trips), Included: true));
+        device.Send(new CustomizeImportSpace(SpaceId(trips), Customization("Trips", "airplane")));
+        device.Send(new BeginImportCommit());
+        device.Send(new ImportReviewedSpaces(device.Workspace, window));
+
+        var imported = Assert.Single(device.Authority.Current.Spaces, space => space.Id == SpaceId(trips));
+        Assert.Equal(("Trips", "airplane"), (imported.Settings.Name, imported.Settings.Symbol));
+        Assert.True(Assert.Single(imported.Tabs).IsStartPage);
+        Assert.DoesNotContain(device.Authority.Current.Spaces, space => space.Id == SpaceId(archive));
+        var finished = Flowing(device.Send(new FinishImportCommit(PasswordCount: 0, UnsavedPasswordCount: 0)));
+        Assert.Equal((SetupStep.Complete, new SetupSummary(IsImport: true, TabCount: 0, PasswordCount: 0, SpaceCount: 1, UnsavedPasswordCount: 0)),
+            (finished.Step, finished.Summary));
+
+        // Including an empty Space as a new Space respects SessionState.MaximumSpaces.
+        var nonDisposable = SavedSession().Document["session"]!.AsObject();
+        nonDisposable.Remove("disposableSeedMarker");
+        using var fullDevice = new TestDevice(nonDisposable);
+        var fullWindow = fullDevice.Showing(nonDisposable);
+        for (int index = fullDevice.Authority.Current.Spaces.Count; index < SessionState.MaximumSpaces; index++)
+            fullDevice.Send(new CreateSpace(fullDevice.Workspace, fullWindow, Guid.NewGuid()));
+        var capped = ImportedSpace("ExtraEmpty");
+        var fullReview = Reviewing(fullDevice, capped);
+        Assert.Equal(0, fullReview.NewSpaceCapacity);
+        var afterAttempt = Flowing(fullDevice.Send(new IncludeImportSpace(SpaceId(capped), Included: true))).Review!;
+        Assert.False(afterAttempt.Spaces.Single().Included);
+    }
+
+    [Fact]
     public void AReviewedImportKeepsItsTabGroupsAndTheSplitsThatStillHoldTogether() {
         var session = SavedSession().Document["session"]!;
         using var device = new TestDevice(session);

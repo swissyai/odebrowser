@@ -28,13 +28,28 @@ internal sealed class HistoryFinder : PaletteFinder {
     internal override IEnumerable<PaletteCandidate> Find(PaletteContext context, PaletteSource source, PaletteQuery query,
         PaletteSuggestions question, bool narrowed) {
         if (context.Space is not { } space) yield break;
+        var filter = HistoryTimeFilter.Of(query.Text, context.Now, context.Zone);
+        HashSet<Guid>? yielded = filter is null ? null : [];
         foreach (var entry in space.History.Take(Scan)) {
             var text = PlaceText.Of(entry);
             if (context.Evidence(query, text, entry: entry) is not { } evidence) continue;
-            string title = entry.Title.Length > 0 ? entry.Title : text.SpelledHost ?? entry.Url;
-            var row = PaletteRow.Of(PaletteRowKind.History, title, entry.Url, subject: entry.Id, address: entry.Url);
-            yield return Scored(context, source, row, evidence, text.Place, Matching(evidence));
+            yielded?.Add(entry.Id);
+            yield return Candidate(context, source, entry, text, evidence);
         }
+        if (filter is null) yield break;
+        foreach (var entry in space.History.Take(Scan)) {
+            if (yielded!.Contains(entry.Id) || !filter.Contains(entry.LastVisitedAt)) continue;
+            var text = PlaceText.Of(entry);
+            if (context.Evidence(filter.Subject, text, entry: entry) is not { } evidence) continue;
+            yield return Candidate(context, source, entry, text, evidence);
+        }
+    }
+
+    private PaletteCandidate Candidate(PaletteContext context, PaletteSource source, HistoryEntryState entry, PlaceText text,
+        PaletteEvidence evidence) {
+        string title = entry.Title.Length > 0 ? entry.Title : text.SpelledHost ?? entry.Url;
+        var row = PaletteRow.Of(PaletteRowKind.History, title, entry.Url, subject: entry.Id, address: entry.Url);
+        return Scored(context, source, row, evidence, text.Place, Matching(evidence));
     }
 
     #endregion

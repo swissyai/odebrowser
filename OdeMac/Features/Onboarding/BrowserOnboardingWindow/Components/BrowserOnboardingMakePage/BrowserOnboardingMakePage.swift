@@ -16,6 +16,9 @@ struct BrowserOnboardingMakePage: View {
     var picker: BrowserOnboardingMakePicker? = nil
     /// Why the last edit was refused, when it was.
     var failure: BrowserOnboardingFailureText? = nil
+    /// Migrated browser color offered alongside Ode's presets during import customization.
+    var importedBranding: SpaceBranding? = nil
+    var importedSourceTitle: String? = nil
     let back: BrowserOnboardingBackAction?
     let advanceTitle: Text
     let advance: () -> Void
@@ -70,8 +73,11 @@ struct BrowserOnboardingMakePage: View {
 
     /// The Space's name, color and icon, as Settings edits them.
     private var sheet: some View {
-        BrowserSpaceIdentityEditor(name: $name, symbol: $symbol, branding: $branding, defersDetails: true)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+        BrowserSpaceIdentityEditor(
+            name: $name, symbol: $symbol, branding: $branding, defersDetails: true,
+            importedBranding: importedBranding, importedSourceTitle: importedSourceTitle
+        )
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 

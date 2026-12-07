@@ -26,11 +26,17 @@ internal sealed class SavedTabFinder : PaletteFinder {
     internal override IEnumerable<PaletteCandidate> Find(PaletteContext context, PaletteSource source, PaletteQuery query,
         PaletteSuggestions question, bool narrowed) {
         if (context.Space is not { } space) yield break;
+        bool asksPlaying = context.PlayingTabs.Count > 0 && PlayingTabRequest.Matches(query.Text);
         var tree = new FolderTree(space.Folders);
         foreach (var tab in space.Tabs.Where(tab => tab.Placement.IsDurable)) {
             var text = PlaceText.Of(tab);
-            if (context.Evidence(query, text, tab.LastActivatedAt, isKept: true) is not { } evidence) continue;
-            var row = PaletteRow.Of(tab.Placement.PaletteRow, tab.DisplayTitle, Subtitle(tab, text, tree), tab: tab.Id);
+            bool playing = asksPlaying && tab.Id != context.ShownTabId && !tab.IsStartPage && context.PlayingTabs.Contains(tab.Id);
+            var evidence = context.Evidence(query, text, tab.LastActivatedAt, isKept: true);
+            if (playing) evidence = PlayingTabRequest.Evidence(context, text, tab.LastActivatedAt, isOpen: false, isKept: true, evidence);
+            if (evidence is null) continue;
+            string subtitle = Subtitle(tab, text, tree);
+            if (playing) subtitle = PlayingTabRequest.Detail(subtitle);
+            var row = PaletteRow.Of(tab.Placement.PaletteRow, tab.DisplayTitle, subtitle, tab: tab.Id);
             yield return Scored(context, source, row, evidence, text.Place, Matching(evidence));
         }
     }

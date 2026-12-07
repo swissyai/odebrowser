@@ -17,89 +17,101 @@ struct BrowserOnboardingReviewPage: View {
 
     var body: some View {
         if let setupReview = flow.review, flow.isExplainingKeychain {
-            BrowserOnboardingKeychainPage(
-                browserTitle: setupReview.title,
-                bringsPasswords: setupReview.includedPasswordCount > 0,
-                unlocksSignIns: flow.bringsSignIns && flow.supportsSignInCarry,
-                wasRefused: flow.keychainWasRefused,
-                isImporting: flow.isCommittingImport,
-                back: flow.dismissKeychainExplanation,
-                continueImport: { flow.commitReviewedImport(afterExplaining: true) },
-                importWithoutSecrets: flow.importWithoutSecrets
-            )
+            keychainPage(setupReview)
         } else if let setupReview = flow.review,
             let review = flow.selectedReview(id: scrolledSpaceID ?? setupReview.shownSpaceID)
         {
-            let spaces = flow.reviewSpaces
-            VStack(spacing: 0) {
-                BrowserOnboardingReviewHeader(
-                    icon: sourceIcon,
-                    title: setupReview.title,
-                    progressLabel: flow.reviewProgressLabel(for: review)
-                )
-                .disabled(flow.isCommittingImport)
-
-                // The browser's Spaces stack under one another, one page each,
-                // so moving between them reads as moving through that browser.
-                ZStack(alignment: .trailing) {
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(spaces) { item in
-                                BrowserOnboardingReviewSpacePage(
-                                    flow: flow,
-                                    application: setupReview.source,
-                                    spaces: spaces,
-                                    review: item,
-                                    leftOut: setupReview.leftOut,
-                                    customize: { customizationSpaceID = item.id }
-                                )
-                                .containerRelativeFrame(.vertical)
-                                .id(item.id)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollPosition(id: $scrolledSpaceID, anchor: .top)
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollIndicators(.hidden)
-                    .onScrollPhaseChange { _, phase in
-                        if phase == .idle, let scrolledSpaceID { flow.shownReviewSpaceID = scrolledSpaceID }
-                    }
-
-                    BrowserOnboardingReviewSpaceStepper(spaces: spaces, selectedSpaceID: review.id, select: show)
-                }
-                .disabled(flow.isCommittingImport)
-                .onAppear { scrolledSpaceID = setupReview.shownSpaceID }
-                .onChange(of: setupReview.shownSpaceID) { _, shown in
-                    if let shown, shown != scrolledSpaceID { scrolledSpaceID = shown }
-                }
-
-                BrowserOnboardingFooter(back: back, isBackDisabled: flow.isCommittingImport) {
-                    HStack(spacing: 18) {
-                        footerNotes(setupReview)
-                        if flow.reviewSpace(after: review.id) != nil {
-                            Button("Next Space") { advance(from: review.id) }
-                                .buttonStyle(.odeSecondary)
-                                .fixedSize()
-                                .disabled(flow.isCommittingImport)
-                                .accessibilityIdentifier("onboarding-review-next-space")
-                        }
-                        // Importing is offered on every page, so a person who
-                        // trusts the defaults never pages through every Space.
-                        BrowserOnboardingContinueButton(importTitle) {
-                            flow.commitReviewedImport()
-                        }
-                        .disabled(flow.isCommittingImport || !setupReview.hasIncludedSpaces)
-                        .accessibilityIdentifier("onboarding-confirm-import")
-                    }
-                }
-            }
+            reviewContent(setupReview, review: review)
         } else {
             ContentUnavailableView(
                 "Nothing to Review",
                 systemImage: "checklist.unchecked",
                 description: Text("Choose a browser to build an import review.")
             )
+        }
+    }
+
+    private func keychainPage(_ setupReview: SetupImportReview) -> some View {
+        BrowserOnboardingKeychainPage(
+            browserTitle: setupReview.title,
+            bringsPasswords: setupReview.includedPasswordCount > 0,
+            unlocksSignIns: flow.bringsSignIns && flow.supportsSignInCarry,
+            wasRefused: flow.keychainWasRefused,
+            isImporting: flow.isCommittingImport,
+            back: flow.dismissKeychainExplanation,
+            continueImport: { flow.commitReviewedImport(afterExplaining: true) },
+            importWithoutSecrets: flow.importWithoutSecrets
+        )
+    }
+
+    private func reviewContent(_ setupReview: SetupImportReview, review: BrowserImportSpaceReview) -> some View {
+        let spaces = flow.reviewSpaces
+        return VStack(spacing: 0) {
+            BrowserOnboardingReviewHeader(
+                icon: sourceIcon,
+                title: setupReview.title,
+                progressLabel: flow.reviewProgressLabel(for: review)
+            )
+            .disabled(flow.isCommittingImport)
+
+            // The browser's Spaces stack under one another, one page each,
+            // so moving between them reads as moving through that browser.
+            ZStack(alignment: .trailing) {
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(spaces) { item in
+                            BrowserOnboardingReviewSpacePage(
+                                flow: flow,
+                                application: setupReview.source,
+                                spaces: spaces,
+                                review: item,
+                                leftOut: setupReview.leftOut,
+                                customize: { customizationSpaceID = item.id }
+                            )
+                            .containerRelativeFrame(.vertical)
+                            .id(item.id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollPosition(id: $scrolledSpaceID, anchor: .top)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollIndicators(.hidden)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .idle, let scrolledSpaceID { flow.shownReviewSpaceID = scrolledSpaceID }
+                }
+
+                BrowserOnboardingReviewSpaceStepper(spaces: spaces, selectedSpaceID: review.id, select: show)
+            }
+            .disabled(flow.isCommittingImport)
+            .onAppear { scrolledSpaceID = setupReview.shownSpaceID }
+            .onChange(of: setupReview.shownSpaceID) { _, shown in
+                if let shown, shown != scrolledSpaceID { scrolledSpaceID = shown }
+            }
+
+            reviewFooter(setupReview, review: review)
+        }
+    }
+
+    private func reviewFooter(_ setupReview: SetupImportReview, review: BrowserImportSpaceReview) -> some View {
+        BrowserOnboardingFooter(back: back, isBackDisabled: flow.isCommittingImport) {
+            HStack(spacing: 18) {
+                footerNotes(setupReview)
+                if flow.reviewSpace(after: review.id) != nil {
+                    Button("Next Space") { advance(from: review.id) }
+                        .buttonStyle(.odeSecondary)
+                        .fixedSize()
+                        .disabled(flow.isCommittingImport)
+                        .accessibilityIdentifier("onboarding-review-next-space")
+                }
+                // Importing is offered on every page, so a person who
+                // trusts the defaults never pages through every Space.
+                BrowserOnboardingContinueButton(importTitle) {
+                    flow.commitReviewedImport()
+                }
+                .disabled(flow.isCommittingImport || !setupReview.hasIncludedSpaces)
+                .accessibilityIdentifier("onboarding-confirm-import")
+            }
         }
     }
 
@@ -140,17 +152,7 @@ struct BrowserOnboardingReviewPage: View {
             }
             HStack(spacing: 14) {
                 if flow.emptyReviewSpaceCount > 0 {
-                    Button(
-                        flow.showsEmptyReviewSpaces
-                            ? String(localized: "Hide Empty Spaces")
-                            : String(localized: "Show \(flow.emptyReviewSpaceCount) Empty Spaces")
-                    ) {
-                        flow.showsEmptyReviewSpaces.toggle()
-                    }
-                    .buttonStyle(.link)
-                    .odeControlPointer()
-                    .font(OdeTypography.sans(12, weight: .medium))
-                    .accessibilityIdentifier("onboarding-review-empty-spaces")
+                    BrowserOnboardingReviewEmptySpacesMenu(flow: flow, select: show)
                 }
                 if let passwordNote = passwordNote(setupReview) {
                     Text(passwordNote)
@@ -374,5 +376,182 @@ struct BrowserOnboardingReviewLeftOutMenu: View {
             .frame(width: 420)
             .frame(maxHeight: 360)
         }
+    }
+}
+
+/// Quick picker in the review footer so empty Spaces can be included,
+/// skipped, or jumped to without scrolling page by page.
+struct BrowserOnboardingReviewEmptySpacesMenu: View {
+    // MARK: - Variables
+
+    let flow: BrowserOnboardingFlow
+    let select: (UUID) -> Void
+    @State private var showsSpaces = false
+
+    var body: some View {
+        Button {
+            showsSpaces = true
+        } label: {
+            triggerLabel
+        }
+        .buttonStyle(
+            OdeChromeButtonStyle(controlSize: nil, cornerRadius: OdeRadius.compact, showsRestingFill: true)
+        )
+        .fixedSize()
+        .accessibilityIdentifier("onboarding-review-empty-spaces")
+        .accessibilityHint("Choose which empty Spaces to include in the import")
+        .odePopover(isPresented: $showsSpaces) {
+            popoverContent
+        }
+    }
+
+    private var triggerLabel: some View {
+        HStack(spacing: 6) {
+            Image(
+                systemName: flow.includedEmptyReviewSpaceCount > 0
+                    ? "rectangle.stack.badge.checkmark"
+                    : "rectangle.stack"
+            )
+            Text(buttonTitle)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 9, weight: .bold))
+                .accessibilityHidden(true)
+        }
+        .font(OdeTypography.sans(12, weight: .semibold))
+        .padding(.horizontal, 10)
+        .frame(height: 24)
+    }
+
+    private var popoverContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            popoverHeader
+            Text("These Spaces have no tabs. Choose any to bring over with their name and look.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if flow.hasOutOfRoomEmptyReviewSpaces {
+                Text("No room for more new Spaces.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            spaceList
+            if !flow.allReviewSpacesAreEmpty {
+                Divider()
+                pagesToggleButton
+            }
+        }
+        .padding(OdeSpacing.medium)
+        .frame(width: 380)
+    }
+
+    private var popoverHeader: some View {
+        HStack(spacing: 8) {
+            Text("Empty Spaces")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if flow.canIncludeMoreEmptyReviewSpaces {
+                Button("Include all") {
+                    flow.setAllEmptyReviewSpacesIncluded(true)
+                }
+                .buttonStyle(.link)
+                .odeControlPointer()
+                .font(OdeTypography.sans(12, weight: .semibold))
+                .accessibilityIdentifier("onboarding-review-empty-include-all")
+            }
+            if flow.includedEmptyReviewSpaceCount > 0 {
+                Button("Skip all") {
+                    flow.setAllEmptyReviewSpacesIncluded(false)
+                }
+                .buttonStyle(.link)
+                .odeControlPointer()
+                .font(OdeTypography.sans(12, weight: .semibold))
+                .accessibilityIdentifier("onboarding-review-empty-skip-all")
+            }
+        }
+    }
+
+    private var spaceList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(flow.emptyReviewSpaces) { item in
+                    row(for: item)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 280)
+    }
+
+    private func row(for item: BrowserImportSpaceReview) -> some View {
+        let outOfRoom = flow.isOutOfRoom(for: item)
+        return HStack(spacing: 10) {
+            Toggle(
+                isOn: Binding(
+                    get: { item.isIncluded },
+                    set: { flow.setSpaceIncluded($0, in: item.id) }
+                )
+            ) {
+                EmptyView()
+            }
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+            .odeControlPointer()
+            .disabled(outOfRoom)
+            .accessibilityLabel("Bring \(item.record.shownName)")
+
+            VStack(alignment: .leading, spacing: 2) {
+                BrowserSpaceIdentityLabel(identity: flow.reviewIdentity(for: item), iconSize: 18)
+                    .font(OdeTypography.sans(13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(
+                    outOfRoom
+                        ? String(localized: "No room for another Space") : flow.destinationName(for: item.destination)
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            .opacity(outOfRoom ? 0.55 : 1)
+
+            Spacer(minLength: 8)
+
+            Button("Review") {
+                showsSpaces = false
+                flow.revealEmptyReviewSpace(item.id)
+                select(item.id)
+            }
+            .buttonStyle(.odeTertiary)
+            .odeControlPointer()
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var pagesToggleButton: some View {
+        Button(
+            flow.showsEmptyReviewSpaces
+                ? String(localized: "Hide empty Spaces from review pages")
+                : String(localized: "Show empty Spaces in review pages")
+        ) {
+            flow.showsEmptyReviewSpaces.toggle()
+        }
+        .buttonStyle(.link)
+        .odeControlPointer()
+        .font(OdeTypography.sans(12, weight: .medium))
+        .accessibilityIdentifier("onboarding-review-empty-pages-toggle")
+    }
+
+    private var buttonTitle: String {
+        let total = flow.emptyReviewSpaceCount
+        let included = flow.includedEmptyReviewSpaceCount
+        if included == 0 {
+            return total == 1
+                ? String(localized: "1 empty Space")
+                : String(localized: "\(total) empty Spaces")
+        }
+        return total == 1
+            ? String(localized: "1 empty Space included")
+            : String(localized: "\(included) of \(total) empty Spaces")
     }
 }
