@@ -1743,6 +1743,10 @@
     "palette-time-playing-and-import-oklch-review": {
       "category": "improved",
       "message": "Support relative time filters in history search, surface live audible tabs in the Command Bar, expand private question and editing triggers, preserve OKLCH-tuned Space colors and empty Spaces during browser import review, and allow soft-material and capsule corner styles."
+    },
+    "ci-and-help-center-dependencies": {
+      "category": "internal",
+      "message": "Update actions/setup-dotnet to v6.1.0 in CI and override websocket-driver to ^0.8.3 in Help Center dependencies."
     }
   }
 }
