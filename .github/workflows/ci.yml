@@ -186,10 +186,13 @@ jobs:
         if: always()
         run: find "$RUNNER_TEMP/crest-build-derived-data" -depth -delete 2>/dev/null || true
 
+  # Runs after ios-app (when iOS also builds) so the workflow never requests
+  # more than 3 concurrent xcode-27 runners at once, while still keeping macOS
+  # Release off the critical path of mac-app's Debug build + test suite.
   mac-release:
     name: Build macOS (Release)
-    needs: [changes, source]
-    if: needs.changes.outputs.mac == 'true'
+    needs: [changes, source, ios-app]
+    if: always() && needs.changes.outputs.mac == 'true' && needs.source.result == 'success' && (needs.ios-app.result == 'success' || needs.ios-app.result == 'skipped')
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
