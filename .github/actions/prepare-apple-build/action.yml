@@ -1,9 +1,23 @@
 name: Prepare the Apple build
 description: Installs the build tools and generates the Xcode project.
 
+inputs:
+  validate:
+    description: Run full bootstrap checks (version, identity, cache hygiene) after XcodeGen.
+    required: false
+    default: 'true'
+
 runs:
   using: composite
   steps:
+    - name: Cache Homebrew downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/Library/Caches/Homebrew
+        key: apple-brew-${{ runner.os }}-${{ runner.arch }}-xcodegen-rg
+        restore-keys: |
+          apple-brew-${{ runner.os }}-${{ runner.arch }}-
+
     - name: Cache .NET SDK
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -35,10 +49,21 @@ runs:
     - name: Ensure build tools are available
       shell: bash
       run: |
-        command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
-        command -v rg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ripgrep
+        missing=()
+        command -v xcodegen >/dev/null || missing+=(xcodegen)
+        if [[ "${{ inputs.validate }}" == "true" ]]; then
+          command -v rg >/dev/null || missing+=(ripgrep)
+        fi
+        if (( ${#missing[@]} > 0 )); then
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 brew install "${missing[@]}"
+        fi
         Scripts/control-plane/install-dotnet.sh
 
     - name: Generate the project
       shell: bash
-      run: Scripts/bootstrap.sh
+      run: |
+        if [[ "${{ inputs.validate }}" == "true" ]]; then
+          Scripts/bootstrap.sh
+        else
+          xcodegen generate
+        fi

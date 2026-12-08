@@ -130,10 +130,13 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: python3 Scripts/ci-changed-areas.py >> "$GITHUB_OUTPUT"
 
-  # The three app builds run side by side on separate runners.
+  # The Apple builds run side by side on separate runners after the fast
+  # public-source compliance gate passes. Swift formatting runs before tool
+  # installation so formatting mistakes fail in ~25s instead of burning full
+  # Xcode build minutes.
   chromium-host:
     name: Build Chromium product host
-    needs: changes
+    needs: [changes, source]
     if: needs.changes.outputs.mac == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
@@ -141,8 +144,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/prepare-apple-build
 
       - name: Check Swift formatting
         run: |
@@ -152,6 +153,8 @@ jobs:
           paths = [path for path in paths if path and "/Generated/" not in path]
           subprocess.run(["xcrun", "swift-format", "lint", "--strict", "--configuration", ".swift-format", *paths], check=True)
           PYTHON
+
+      - uses: ./.github/actions/prepare-apple-build
 
       - name: Test script contracts with macOS tools
         run: python3 -m unittest discover -s Scripts/Tests
@@ -183,18 +186,20 @@ jobs:
         if: always()
         run: find "$RUNNER_TEMP/crest-build-derived-data" -depth -delete 2>/dev/null || true
 
-  mac-app:
-    name: Build and test macOS
-    needs: changes
+  mac-release:
+    name: Build macOS (Release)
+    needs: [changes, source]
     if: needs.changes.outputs.mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - uses: ./.github/actions/prepare-apple-build
+        with:
+          validate: 'false'
 
       - name: Build macOS
         run: |
@@ -206,6 +211,27 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/crest-build-derived-data" \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Remove generated build data
+        if: always()
+        run: |
+          Scripts/control-plane/unregister-apps.sh "$RUNNER_TEMP/crest-build-derived-data"
+          find "$RUNNER_TEMP/crest-build-derived-data" -depth -delete 2>/dev/null || true
+
+  mac-app:
+    name: Build and test macOS
+    needs: [changes, source]
+    if: needs.changes.outputs.mac == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/prepare-apple-build
+        with:
+          validate: 'false'
 
       - name: Build native tests
         run: |
@@ -235,7 +261,23 @@ jobs:
 
       - name: Summarize failed native tests
         if: failure()
-        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ode-native-tests.xcresult" || true
+        run: |
+          python3 - <<'PYTHON' || true
+          import json, os, subprocess
+          path = os.path.join(os.environ["RUNNER_TEMP"], "ode-native-tests.xcresult")
+          raw = subprocess.check_output(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", path], text=True)
+          print(raw)
+          data = json.loads(raw)
+          failures = data.get("testFailures") or []
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path and failures:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(f"### Failed macOS tests ({len(failures)})\n\n| Test | Failure |\n|---|---|\n")
+                  for item in failures:
+                      tid = item.get("testIdentifierString", item.get("testName", "unknown"))
+                      msg = (item.get("failureText") or "").replace("\n", " ").replace("|", "\\|")
+                      fh.write(f"| `{tid}` | {msg} |\n")
+          PYTHON
 
       - name: Remove generated build data
         if: always()
@@ -245,16 +287,14 @@ jobs:
 
   ios-app:
     name: Build iOS
-    needs: changes
+    needs: [changes, source]
     if: needs.changes.outputs.ios == 'true'
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/prepare-apple-build
 
       # The Chromium host job lints Swift and tests the script contracts with
       # macOS tools whenever it runs; an iOS-only change skips that job, so
@@ -268,6 +308,10 @@ jobs:
           paths = [path for path in paths if path and "/Generated/" not in path]
           subprocess.run(["xcrun", "swift-format", "lint", "--strict", "--configuration", ".swift-format", *paths], check=True)
           PYTHON
+
+      - uses: ./.github/actions/prepare-apple-build
+        with:
+          validate: ${{ needs.changes.outputs.mac != 'true' && 'true' || 'false' }}
 
       - name: Test script contracts with macOS tools
         if: needs.changes.outputs.mac != 'true'
@@ -319,7 +363,7 @@ jobs:
   all-checks-pass:
     name: all-checks-pass
     if: always()
-    needs: [source, script-tests, core, changes, chromium-host, mac-app, ios-app, website]
+    needs: [source, script-tests, core, changes, chromium-host, mac-release, mac-app, ios-app, website]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
