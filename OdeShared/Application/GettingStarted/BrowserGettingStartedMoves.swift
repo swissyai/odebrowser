@@ -120,7 +120,7 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
             [
                 String(
                     localized:
-                        "Open two pages, then drag one tab from the sidebar onto the other page, or right-click a tab in the sidebar and choose Split with Current Tab."
+                        "Open two pages, then drag one tab from the sidebar onto the other page, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window."
                 ),
                 String(localized: "Click a side to choose which page the keyboard and address bar use."),
             ]

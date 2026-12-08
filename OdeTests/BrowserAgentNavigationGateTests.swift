@@ -76,6 +76,10 @@ final class BrowserAgentNavigationGateTests: XCTestCase {
         try await follow("#hop", on: page)
 
         try await waitUntil("the person is asked") { gate.request(for: tabID)?.origin == self.other }
+        // The gate records its question before WebKit finishes cancelling the
+        // provisional redirect, so wait for loading to settle before checking
+        // the web view's URL.
+        try await waitUntil("the cancelled redirect finishes") { !page.webView.isLoading }
         XCTAssertFalse(server?.requests.contains { $0.path == "/landed" } ?? true, "The other site hears nothing.")
         XCTAssertNotEqual(page.webView.url?.path, "/landed")
     }

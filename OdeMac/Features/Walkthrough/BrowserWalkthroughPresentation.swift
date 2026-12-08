@@ -37,9 +37,10 @@ struct BrowserWalkthroughOverlay: View {
                 BrowserWalkthroughSurface(walkthrough: walkthrough, size: proxy.size)
             } else if let step = walkthrough.step {
                 BrowserWalkthroughPanel(
-                    walkthrough: walkthrough, step: step, scale: BrowserWalkthroughMetrics.scale(for: proxy.size))
-                    .padding(BrowserWalkthroughMetrics.panelMargin)
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottomTrailing)
+                    walkthrough: walkthrough, step: step, scale: BrowserWalkthroughMetrics.scale(for: proxy.size)
+                )
+                .padding(BrowserWalkthroughMetrics.panelMargin)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottomTrailing)
             }
         }
         .ignoresSafeArea()

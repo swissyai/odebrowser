@@ -243,6 +243,10 @@ final class BrowserSharedPageRuntimeTests: XCTestCase {
                 URLRequest(url: url), responseHTML: "<html><body>History</body></html>")
             try await waitUntil { original.webView.url == url && !original.webView.isLoading }
         }
+        try await waitUntil {
+            original.webView.url == secondURL
+                && original.webView.backForwardList.backList.map(\.url) == [firstURL]
+        }
         source.unloadPage(for: tab.id)
         await archive.flushPendingWrites()
         XCTAssertNotNil(archive.archivedState(profileID: space.profileID, tabID: tab.id))
@@ -262,6 +266,10 @@ final class BrowserSharedPageRuntimeTests: XCTestCase {
         destination.present(tab: tab.id, in: space.id)
         let restored = try XCTUnwrap(destination.activePage)
         XCTAssertFalse(restored === original)
+        try await waitUntil {
+            restored.webView.url == secondURL
+                && restored.webView.backForwardList.backList.map(\.url) == [firstURL]
+        }
         XCTAssertEqual(restored.webView.url, secondURL)
         XCTAssertEqual(restored.webView.backForwardList.backList.map(\.url), [firstURL])
     }

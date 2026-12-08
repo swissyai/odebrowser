@@ -204,7 +204,9 @@ final class BrowserWalkthrough {
     }
 
     private func currentSavedTabs() -> Set<UUID> {
-        Set(browser?.spaceModels.flatMap { space in space.tabs.models.filter { $0.placement == .saved }.map(\.id) } ?? [])
+        Set(
+            browser?.spaceModels.flatMap { space in space.tabs.models.filter { $0.placement == .saved }.map(\.id) }
+                ?? [])
     }
 
     // MARK: - Actions - Hint
