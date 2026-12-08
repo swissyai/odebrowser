@@ -16,6 +16,7 @@ Usage: Scripts/asc-developer-id-profile.py --key-id ID --issuer ISSUER --key PAT
 import argparse
 import base64
 import json
+import plistlib
 import subprocess
 import sys
 import time
@@ -26,6 +27,99 @@ import urllib.request
 API = "https://api.appstoreconnect.apple.com/v1"
 PROFILE_NAME = "Ode Developer ID"
 CERTIFICATE_TYPES = ("DEVELOPER_ID_APPLICATION_G2", "DEVELOPER_ID_APPLICATION")
+DEFAULT_CLOUDKIT_CONTAINER = "iCloud.com.odebrowser.ode"
+PASSKEY_ENTITLEMENT = "com.apple.developer.web-browser.public-key-credential"
+
+
+def profile_supports_cloudkit(entitlements, container=DEFAULT_CLOUDKIT_CONTAINER):
+    """Return True when decoded profile entitlements back CloudKit and push."""
+    if not isinstance(entitlements, dict):
+        return False
+    containers = entitlements.get("com.apple.developer.icloud-container-identifiers", [])
+    if isinstance(containers, str):
+        containers = [containers]
+    if container not in containers:
+        return False
+    services = entitlements.get("com.apple.developer.icloud-services", [])
+    if services != "*" and "CloudKit" not in services:
+        return False
+    push = entitlements.get("com.apple.developer.aps-environment")
+    if push not in ("development", "production"):
+        return False
+    environments = entitlements.get("com.apple.developer.icloud-container-environment", [])
+    if isinstance(environments, str):
+        environments = [environments]
+    return any(env in ("Production", "Development") for env in environments)
+
+
+def profile_supports_passkeys(entitlements):
+    """Return True when the profile grants the managed browser passkey entitlement."""
+    return isinstance(entitlements, dict) and entitlements.get(PASSKEY_ENTITLEMENT) is True
+
+
+def merge_granted_direct_entitlements(base_entitlements, profile_entitlements, container=DEFAULT_CLOUDKIT_CONTAINER):
+    """Merge optional profile-backed entitlements (such as Passkeys) into `base_entitlements`.
+
+    Returns ``(merged_entitlements, has_cloudkit)``; ``package-chromium-host.py`` adds the
+    CloudKit and push entitlements itself when ``--without-cloudkit`` is omitted.
+    """
+    merged = dict(base_entitlements)
+    if profile_supports_passkeys(profile_entitlements):
+        merged[PASSKEY_ENTITLEMENT] = True
+    return merged, profile_supports_cloudkit(profile_entitlements, container=container)
+
+
+def decode_profile_entitlements(profile_path):
+    """Extract and parse the Entitlements dict from a CMS provisioning profile."""
+    raw = subprocess.check_output(["security", "cms", "-D", "-i", str(profile_path)])
+    return plistlib.loads(raw).get("Entitlements", {})
+
+
+def bundle_capability_types(client, bundle_resource_id):
+    """Return the enabled capability types for an App Store Connect bundle resource."""
+    data = client.call("GET", f"/bundleIds/{bundle_resource_id}/bundleIdCapabilities").get("data", [])
+    return {entry.get("attributes", {}).get("capabilityType") for entry in data}
+
+
+def ensure_cloudkit_capabilities(client, bundle_resource_id):
+    """Enable iCloud CloudKit and Push Notifications on the bundle ID when missing."""
+    existing = bundle_capability_types(client, bundle_resource_id)
+    added = []
+    if "ICLOUD" not in existing:
+        client.call("POST", "/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities",
+            "attributes": {
+                "capabilityType": "ICLOUD",
+                "settings": [{"key": "ICLOUD_VERSION", "options": [{"key": "CLOUDKIT", "enabled": True}]}],
+            },
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_resource_id}}},
+        }})
+        added.append("ICLOUD")
+    if "PUSH_NOTIFICATIONS" not in existing:
+        client.call("POST", "/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities",
+            "attributes": {"capabilityType": "PUSH_NOTIFICATIONS"},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_resource_id}}},
+        }})
+        added.append("PUSH_NOTIFICATIONS")
+    return added
+
+
+def profile_needs_refresh(profile_entitlements, capabilities):
+    """Return True when enabled capabilities expect CloudKit but the profile lacks it."""
+    expects_cloudkit = "ICLOUD" in capabilities and "PUSH_NOTIFICATIONS" in capabilities
+    return expects_cloudkit and not profile_supports_cloudkit(profile_entitlements)
+
+
+def run_merge_entitlements(args):
+    """Handle `--merge-entitlements`: merge profile-backed grants into a release plist."""
+    with open(args.merge_entitlements, "rb") as stream:
+        base_entitlements = plistlib.load(stream)
+    granted = decode_profile_entitlements(args.profile)
+    merged, has_cloudkit = merge_granted_direct_entitlements(base_entitlements, granted)
+    with open(args.out_entitlements, "wb") as stream:
+        plistlib.dump(merged, stream, sort_keys=True)
+    print("with-cloudkit" if has_cloudkit else "without-cloudkit")
 
 
 def b64url(data):
@@ -88,15 +182,49 @@ def local_certificate_serial(team):
     return serials
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--key-id", required=True)
-    parser.add_argument("--issuer", required=True)
-    parser.add_argument("--key", required=True)
-    parser.add_argument("--bundle-id", required=True)
-    parser.add_argument("--team", required=True)
-    parser.add_argument("--output", required=True)
+    parser.add_argument("--merge-entitlements", help="Base entitlements plist for release merge mode")
+    parser.add_argument("--profile", help="Provisioning profile to inspect in merge mode")
+    parser.add_argument("--out-entitlements", help="Output entitlements plist path in merge mode")
+    parser.add_argument("--key-id")
+    parser.add_argument("--issuer")
+    parser.add_argument("--key")
+    parser.add_argument("--bundle-id")
+    parser.add_argument("--team")
+    parser.add_argument("--output")
+    parser.add_argument("--ensure-cloudkit", action="store_true",
+                        help="Enable ICLOUD (CloudKit) and PUSH_NOTIFICATIONS on the bundle ID if missing")
+    parser.add_argument("--refresh-profile", action="store_true",
+                        help="Regenerate the Developer ID profile when its entitlements lag enabled capabilities")
     args = parser.parse_args()
+    if args.merge_entitlements:
+        if not (args.profile and args.out_entitlements):
+            parser.error("--merge-entitlements requires --profile and --out-entitlements")
+        return args
+    required = ("key_id", "issuer", "key", "bundle_id", "team", "output")
+    missing = [f"--{name.replace('_', '-')}" for name in required if not getattr(args, name)]
+    if missing:
+        parser.error(f"Missing required arguments: {', '.join(missing)}")
+    return args
+
+
+def find_matching_certificate(client, team):
+    serials = {local.lstrip("0") for local in local_certificate_serial(team)}
+    for kind in CERTIFICATE_TYPES:
+        query = urllib.parse.urlencode({"filter[certificateType]": kind, "limit": 200})
+        for entry in client.call("GET", f"/certificates?{query}")["data"]:
+            serial = entry["attributes"].get("serialNumber", "").upper().lstrip("0")
+            if serial and serial in serials:
+                return entry
+    raise SystemExit("No Developer ID Application certificate on the team matches the one in the keychain.")
+
+
+def main():
+    args = parse_args()
+    if args.merge_entitlements:
+        run_merge_entitlements(args)
+        return
     client = Client(token(args.key_id, args.issuer, args.key))
 
     query = urllib.parse.urlencode({"filter[identifier]": args.bundle_id, "limit": 200})
@@ -109,19 +237,13 @@ def main():
             "identifier": args.bundle_id, "name": "Ode", "platform": "MAC_OS"}}})["data"]
         print(f"registered {args.bundle_id}", file=sys.stderr)
 
-    serials = local_certificate_serial(args.team)
-    certificate = None
-    for kind in CERTIFICATE_TYPES:
-        query = urllib.parse.urlencode({"filter[certificateType]": kind, "limit": 200})
-        for entry in client.call("GET", f"/certificates?{query}")["data"]:
-            serial = entry["attributes"].get("serialNumber", "").upper()
-            if serial and serial.lstrip("0") in {local.lstrip("0") for local in serials}:
-                certificate = entry
-                break
-        if certificate:
-            break
-    if not certificate:
-        raise SystemExit("No Developer ID Application certificate on the team matches the one in the keychain.")
+    if args.ensure_cloudkit:
+        added = ensure_cloudkit_capabilities(client, bundle["id"])
+        if added:
+            print(f"enabled capabilities: {', '.join(added)}", file=sys.stderr)
+
+    certificate = find_matching_certificate(client, args.team)
+    capabilities = bundle_capability_types(client, bundle["id"]) if args.refresh_profile else set()
 
     query = urllib.parse.urlencode({"filter[name]": PROFILE_NAME, "filter[profileType]": "MAC_APP_DIRECT",
                                     "include": "bundleId", "limit": 50})
@@ -131,6 +253,14 @@ def main():
                 entry["relationships"]["bundleId"]["data"]["id"] == bundle["id"]:
             profile = entry
             break
+    if profile and args.refresh_profile:
+        content = base64.b64decode(profile["attributes"]["profileContent"])
+        with open(args.output, "wb") as stream:
+            stream.write(content)
+        if profile_needs_refresh(decode_profile_entitlements(args.output), capabilities):
+            client.call("DELETE", f"/profiles/{profile['id']}")
+            profile = None
+            print(f"deleted stale {PROFILE_NAME} profile", file=sys.stderr)
     if not profile:
         profile = client.call("POST", "/profiles", {"data": {
             "type": "profiles",

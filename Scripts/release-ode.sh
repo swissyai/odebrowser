@@ -172,9 +172,18 @@ print "Fetching the Developer ID provisioning profile..."
 # needs an App Store Connect key with the Admin or App Manager role.
 python3 -I Scripts/asc-developer-id-profile.py --key-id "$ODE_ASC_KEY_ID" --issuer "$ODE_ASC_ISSUER_ID" \
   --key "$key_path" --bundle-id "$bundle_identifier" --team "$team_id" --output "$work/profile.provisionprofile"
-# The direct-distribution entitlements with the team's prefix written out.
-sed "s/\$(AppIdentifierPrefix)/${team_id}./" "$entitlements_source" > "$work/entitlements.plist"
+# The direct-distribution entitlements with the team's prefix written out, plus
+# any CloudKit/passkey grants baked into the downloaded provisioning profile.
+sed "s/\$(AppIdentifierPrefix)/${team_id}./" "$entitlements_source" > "$work/entitlements.base.plist"
+cloudkit_mode="$(python3 -I Scripts/asc-developer-id-profile.py \
+  --merge-entitlements "$work/entitlements.base.plist" \
+  --profile "$work/profile.provisionprofile" \
+  --out-entitlements "$work/entitlements.plist")"
 plutil -lint "$work/entitlements.plist" >/dev/null
+cloudkit_args=(--without-cloudkit)
+if [[ "$cloudkit_mode" == "with-cloudkit" ]]; then
+  cloudkit_args=()
+fi
 
 print "Building the native core and the Chromium UI framework..."
 (cd OdeCore && "$dotnet" publish src/OdeCore.Native -c Release -r osx-arm64 --nologo -v quiet)
@@ -195,7 +204,7 @@ ODE_DEFAULT_UPDATE_CHANNEL=stable python3 Scripts/control-plane/package-chromium
   --browser "$engine_app" --product --distribution "${automatic_updates[@]}" \
   --ui "$ui" --core "$core" \
   --entitlements "$work/entitlements.plist" \
-  --provisioning-profile "$work/profile.provisionprofile" --without-cloudkit \
+  --provisioning-profile "$work/profile.provisionprofile" "${cloudkit_args[@]}" \
   --signing-identity "$identity_hash" \
   --output "$app"
 codesign --verify --deep --strict "$app"

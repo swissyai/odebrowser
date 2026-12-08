@@ -103,16 +103,6 @@ struct MobileCompactAddressBar: View {
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: 48)
         .contentShape(.capsule)
-        .background {
-            fieldShape
-                .fill(.tint.opacity(isLoading ? BrowserSidebarAddressFieldMetrics.loadingFillOpacity : 0))
-                .scaleEffect(x: loadingProgress, anchor: .leading)
-                .mask(fieldShape)
-                .animation(
-                    OdeMotion.loadingProgress.unlessReducingMotion(reduceMotion),
-                    value: loadingProgress
-                )
-        }
         // The palette grown out of the bar takes its place. The bar's glass
         // container draws the glass, so the glass itself steps aside rather
         // than fading with the bar's contents.
@@ -170,10 +160,6 @@ struct MobileCompactAddressBar: View {
         // not interrupt the animation from the neighboring Page Actions button.
         let distance = MobileCompactAddressBarLayout.pageActionsControlSize.width / 2 + 8 + 22
         return layoutDirection == .leftToRight ? -distance : distance
-    }
-
-    private var loadingProgress: CGFloat {
-        isLoading ? CGFloat(min(max(progress, 0.04), 1)) : 0
     }
 
     private var fieldShape: Capsule {
