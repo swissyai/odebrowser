@@ -72,12 +72,14 @@ enum BrowserCommandPaletteMetrics {
     static let rowHorizontalPadding: CGFloat = 12
     static let selectedRowOpacity = 0.16
     static let restingRowOpacity = 0.0
-    /// The solid pill a site wears once Tab enters it, and the soft glow of
-    /// its color around it.
+    /// The solid pill a site wears once Tab enters it, and the sustained ambient
+    /// glow drawn around the full Command Bar card.
     static let providerPillHorizontalPadding: CGFloat = 10
     static let providerPillVerticalPadding: CGFloat = 4
-    static let providerPillGlowRadius: CGFloat = 8
-    static let providerPillGlowOpacity = 0.55
+    static let providerCardAmbientGlowSpread: CGFloat = 10
+    static let providerCardAmbientGlowBlur: CGFloat = 20
+    static let providerCardAmbientGlowLightOpacity = 0.28
+    static let providerCardAmbientGlowDarkOpacity = 0.36
 
     static let rowIconContainerSize: CGFloat = 24
     static let rowFaviconSize: CGFloat = 18

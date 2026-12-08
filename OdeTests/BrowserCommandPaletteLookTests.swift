@@ -35,6 +35,43 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
         XCTAssertTrue(BrowserSearchProviderGlow.showsBlur(reduceTransparency: false, contrast: .standard))
         XCTAssertFalse(BrowserSearchProviderGlow.showsBlur(reduceTransparency: true, contrast: .standard))
         XCTAssertFalse(BrowserSearchProviderGlow.showsBlur(reduceTransparency: false, contrast: .increased))
+
+        let brand = BrandColor(red: 1, green: 0, blue: 0, alpha: 1)
+        XCTAssertTrue(
+            BrowserSearchProviderGlow.showsAmbientGlow(
+                color: brand, reduceTransparency: false, contrast: .standard))
+        XCTAssertFalse(
+            BrowserSearchProviderGlow.showsAmbientGlow(
+                color: nil, reduceTransparency: false, contrast: .standard))
+        XCTAssertFalse(
+            BrowserSearchProviderGlow.showsAmbientGlow(
+                color: brand, reduceTransparency: true, contrast: .standard))
+        XCTAssertFalse(
+            BrowserSearchProviderGlow.showsAmbientGlow(
+                color: brand, reduceTransparency: false, contrast: .increased))
+    }
+
+    func testFullBarGlowResolvesForProvidersAndColoredScopes() throws {
+        let browser = BrowserStore(seed: .preview)
+        BrowserSearchCatalog.restore(into: browser.core, locale: Locale(identifier: "en_US"))
+        let catalog = BrowserSearchCatalog(core: browser.core)
+        let youTube = try XCTUnwrap(catalog.providers.first { $0.builtIn == .youTube })
+
+        XCTAssertEqual(
+            BrowserSearchProviderGlow.activeColor(provider: youTube, scope: nil), youTube.color)
+        XCTAssertEqual(
+            BrowserSearchProviderGlow.activeTrigger(provider: youTube, scope: nil), youTube.name)
+
+        if let coloredScope = PaletteScope.all.first(where: { $0.color != nil }) {
+            XCTAssertEqual(
+                BrowserSearchProviderGlow.activeColor(provider: nil, scope: coloredScope), coloredScope.color)
+            XCTAssertEqual(
+                BrowserSearchProviderGlow.activeTrigger(provider: nil, scope: coloredScope), coloredScope.name)
+        }
+        if let plainScope = PaletteScope.all.first(where: { $0.color == nil }) {
+            XCTAssertNil(BrowserSearchProviderGlow.activeColor(provider: nil, scope: plainScope))
+            XCTAssertNil(BrowserSearchProviderGlow.activeTrigger(provider: nil, scope: plainScope))
+        }
     }
 
     func testAProviderOwnsItsSiteAndItsSubdomainsOnly() throws {

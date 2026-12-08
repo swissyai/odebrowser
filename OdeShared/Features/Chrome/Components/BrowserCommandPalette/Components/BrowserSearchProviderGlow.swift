@@ -1,28 +1,78 @@
 import SwiftUI
 
-/// The palette card's light in the brand color of the provider it searches.
-/// Entering a provider blooms the color once around the whole card
-/// (``BrowserSearchProviderBloom``), and a faint line of it stays on the
-/// card's edge. Reduce Motion keeps the line alone; Reduce Transparency and
-/// Increase Contrast draw no blur and a strong edge instead.
+/// The palette card's light in the brand color of the provider or scope it
+/// searches. Entering a provider or colored scope blooms the color around the
+/// full Command Bar (``BrowserSearchProviderBloom``) and leaves a sustained
+/// ambient glow plus a colored edge on the entire card (rather than glowing the
+/// pill text). Reduce Motion skips the entry bloom while keeping the calm
+/// sustained glow; Reduce Transparency and Increase Contrast draw no blur and a
+/// strong edge instead.
 struct BrowserSearchProviderGlow: ViewModifier {
-    let provider: SearchProvider?
+    let brandColor: BrandColor?
+    let triggerKey: String?
     /// The card's outline, which the light follows as the card morphs.
     let shape: RoundedRectangle
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+
+    init(provider: SearchProvider?, shape: RoundedRectangle) {
+        self.brandColor = provider?.color
+        self.triggerKey = provider?.name
+        self.shape = shape
+    }
+
+    init(color: BrandColor?, triggerKey: String?, shape: RoundedRectangle) {
+        self.brandColor = color
+        self.triggerKey = triggerKey
+        self.shape = shape
+    }
+
+    static func activeColor(provider: SearchProvider?, scope: PaletteScope?) -> BrandColor? {
+        provider?.color ?? scope?.color
+    }
+
+    static func activeTrigger(provider: SearchProvider?, scope: PaletteScope?) -> String? {
+        if let provider { return provider.name }
+        guard scope?.color != nil else { return nil }
+        return scope?.name
+    }
 
     static func showsBlur(reduceTransparency: Bool, contrast: ColorSchemeContrast) -> Bool {
         !reduceTransparency && contrast != .increased
     }
 
+    static func showsAmbientGlow(
+        color: BrandColor?, reduceTransparency: Bool, contrast: ColorSchemeContrast
+    ) -> Bool {
+        color != nil && showsBlur(reduceTransparency: reduceTransparency, contrast: contrast)
+    }
+
+    static func ambientOpacity(for colorScheme: ColorScheme) -> Double {
+        colorScheme == .dark
+            ? BrowserCommandPaletteMetrics.providerCardAmbientGlowDarkOpacity
+            : BrowserCommandPaletteMetrics.providerCardAmbientGlowLightOpacity
+    }
+
     func body(content: Content) -> some View {
         let showsBlur = Self.showsBlur(reduceTransparency: reduceTransparency, contrast: contrast)
-        let color = provider?.color.color
+        let showsAmbient = Self.showsAmbientGlow(
+            color: brandColor, reduceTransparency: reduceTransparency, contrast: contrast)
+        let color = brandColor?.color
         let shape = shape
         content
+            .background {
+                shape.fill(showsAmbient ? (color ?? .clear) : .clear)
+                    .padding(-BrowserCommandPaletteMetrics.providerCardAmbientGlowSpread)
+                    .blur(radius: BrowserCommandPaletteMetrics.providerCardAmbientGlowBlur)
+                    .opacity(showsAmbient ? Self.ambientOpacity(for: colorScheme) : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .animation(
+                        OdeMotion.surface.unlessReducingMotion(reduceMotion), value: showsAmbient ? brandColor : nil)
+            }
             .background {
                 if showsBlur, !reduceMotion {
                     if let heldMoment = BrowserSearchProviderBloom.heldMoment {
@@ -33,7 +83,7 @@ struct BrowserSearchProviderGlow: ViewModifier {
                         // keyframes; with no provider it draws nothing.
                         Color.clear
                             .keyframeAnimator(
-                                initialValue: BrowserSearchProviderBloom.Frame.rest, trigger: provider?.name
+                                initialValue: BrowserSearchProviderBloom.Frame.rest, trigger: triggerKey
                             ) { _, frame in
                                 BrowserSearchProviderBloomLight(shape: shape, color: color, frame: frame)
                             } keyframes: { _ in

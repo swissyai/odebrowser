@@ -12,7 +12,6 @@ import SwiftUI
 struct BrowserCommandPaletteCard: View {
     // MARK: - Static Variables
 
-
     // MARK: - Variables
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,7 +79,14 @@ struct BrowserCommandPaletteCard: View {
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: queryAlignment)
                 .clipShape(morphingShape)
                 .modifier(BrowserCommandPaletteShellMaterial(shape: morphingShape))
-                .modifier(BrowserSearchProviderGlow(provider: model.activeProvider, shape: morphingShape))
+                .modifier(
+                    BrowserSearchProviderGlow(
+                        color: BrowserSearchProviderGlow.activeColor(
+                            provider: model.activeProvider, scope: model.activeScope),
+                        triggerKey: BrowserSearchProviderGlow.activeTrigger(
+                            provider: model.activeProvider, scope: model.activeScope),
+                        shape: morphingShape)
+                )
                 .animation(glassAnimation) {
                     $0.opacity(isSettled ? 1 : 0)
                 }
@@ -99,7 +105,14 @@ struct BrowserCommandPaletteCard: View {
                 .frame(maxWidth: BrowserCommandPaletteMetrics.maximumCardWidth)
                 .clipShape(restingShape)
                 .modifier(BrowserCommandPaletteShellMaterial(shape: restingShape))
-                .modifier(BrowserSearchProviderGlow(provider: model.activeProvider, shape: restingShape))
+                .modifier(
+                    BrowserSearchProviderGlow(
+                        color: BrowserSearchProviderGlow.activeColor(
+                            provider: model.activeProvider, scope: model.activeScope),
+                        triggerKey: BrowserSearchProviderGlow.activeTrigger(
+                            provider: model.activeProvider, scope: model.activeScope),
+                        shape: restingShape)
+                )
                 // Appears where it rests: a fade, and with motion allowed a
                 // slight settle toward its own center.
                 .scaleEffect(
