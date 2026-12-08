@@ -178,6 +178,28 @@ public sealed partial class BrowserContractsTests {
             null, null, LeavesSplits: false))).Refusal);
     }
 
+    /// Reordering inside one Space stages behind once edits pause, while
+    /// moving a tab to another Space still stages synchronously.
+    [Fact]
+    public void ReorderingInsideOneSpaceStagesBehindWhileCrossSpaceDropStagesImmediately() {
+        var f = new OrderSpace();
+        using var device = new TestDevice(f.Session);
+        var sync = Syncing(device.Authority);
+        var window = device.Open(f.Space, (f.Space, f.C1));
+        var beforeReorder = sync.Snapshot;
+
+        device.Send(new DropIntoList(device.Workspace, window, f.Space, Picking(f.C5),
+            TabPlacement.Current, FolderId: null, BeforeTabId: f.C2, BeforeFolderId: null));
+        Assert.Same(beforeReorder, sync.Snapshot);
+
+        sync.Flush();
+        var afterReorder = sync.Snapshot;
+        Assert.NotSame(beforeReorder, afterReorder);
+
+        device.Send(new DropOnSpace(device.Workspace, window, f.Space, Picking(f.C5), f.Second));
+        Assert.NotSame(afterReorder, sync.Snapshot);
+    }
+
     /// A session whose first Space holds, in order: pinned tabs P1 and P2, a
     /// saved tab S1 in the collapsed saved folder Kept, a saved tab S2, open tabs
     /// C1, the split A B, the Start Page N, C2, C3 in the open folder Open, C4 in

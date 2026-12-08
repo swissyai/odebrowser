@@ -53,9 +53,9 @@ public sealed record NativeSyncSessionTransition {
         var seconds = StoredSessionCodec.Seconds(now);
         var next = journal;
         if (!replacing && local.DisposableSeedMarker is null)
-            next = next.Stage(StoredSessionCodec.Encode(local), SyncDeletionReason.Superseded, seconds, removals);
+            next = next.Stage(local, SyncDeletionReason.Superseded, seconds, removals);
         next = replacing ? next.Replace(incoming) : next.Merge(incoming);
-        var records = NativeSyncEvaluator.Reconcile(next.Records).Select(record => SyncSessionRecord.Read(record!.AsObject())).ToArray();
+        var records = NativeSyncEvaluator.ReconcileRecords(next.Records).Select(SyncSessionRecord.Read).ToArray();
         // Only accepted explicit Space tombstones authorize erasing a local
         // profile. Cleanup remains pending until that device acknowledges it.
         var pending = local.SpaceDeletions.ToList();
@@ -95,7 +95,7 @@ public sealed record NativeSyncSessionTransition {
         }
         repaired = repaired with { AppPreferences = local.AppPreferences };
         if (!replacing || removed)
-            next = next.Stage(StoredSessionCodec.Encode(repaired), removed ? SyncDeletionReason.Retention : SyncDeletionReason.Superseded, seconds);
+            next = next.Stage(repaired, removed ? SyncDeletionReason.Retention : SyncDeletionReason.Superseded, seconds);
         return new(next, repaired, origins);
     }
 

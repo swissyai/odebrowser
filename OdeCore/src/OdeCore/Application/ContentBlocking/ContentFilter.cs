@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -68,7 +69,10 @@ internal sealed class ContentFilter : IDisposable {
 
     #region Variables
 
+    private const int MaximumCachedPageResources = 64;
+
     internal FilterHandle Handle { get; }
+    private readonly ConcurrentDictionary<string, PageResources> pageResourcesCache = new(StringComparer.Ordinal);
 
     #endregion
 
@@ -193,9 +197,12 @@ internal sealed class ContentFilter : IDisposable {
 
     #region Actions - Hiding
 
-    /// What a page at `url` hides by the filter's site rules.
+    /// What a page at `url` hides by the filter's site rules. Cached per
+    /// immutable filter so incremental DOM mutation batches and scriptlet
+    /// lookups for the same URL avoid repeating Rust FFI and JSON parsing.
     public unsafe PageResources ResourcesFor(string url) {
         ArgumentNullException.ThrowIfNull(url);
+        if (pageResourcesCache.TryGetValue(url, out var cached)) return cached;
         var json = LendText(url, text => {
             Allocation buffer = default;
             Require(crest_content_filter_page_resources(Handle, text, &buffer), "describe a page");
@@ -203,9 +210,12 @@ internal sealed class ContentFilter : IDisposable {
         });
         using var resources = JsonDocument.Parse(json);
         var root = resources.RootElement;
-        return new PageResources(Strings(root.GetProperty("hide_selectors")), Strings(root.GetProperty("exceptions")),
+        var parsed = new PageResources(Strings(root.GetProperty("hide_selectors")), Strings(root.GetProperty("exceptions")),
             root.GetProperty("generichide").GetBoolean(), Strings(root.GetProperty("procedural_actions")),
             root.GetProperty("injected_script").GetString() ?? "");
+        if (pageResourcesCache.Count >= MaximumCachedPageResources) pageResourcesCache.Clear();
+        pageResourcesCache[url] = parsed;
+        return parsed;
     }
 
     /// The generic hide selectors for a page that shows `classes` and `ids`,

@@ -264,4 +264,62 @@ public sealed partial class BrowserContractsTests {
         var records = JsonNode.Parse(app.StoredSync!.Snapshot.Read())!["records"]!.AsArray();
         Assert.Contains(records, r => Guid.Parse(r!["id"]!["value"]!.GetValue<string>()) == addedTab);
     }
+
+    [Fact]
+    public void StagingATypedSessionMatchesFullJsonStagingAcrossHistoryAndTabChanges() {
+        var f = new OrderSpace();
+        var first = StoredSessionCodec.DecodeSession(f.Session);
+        var visit1 = new HistoryEntryState(Guid.NewGuid(), "https://order.example/one", "One",
+            DateTimeOffset.FromUnixTimeSeconds(1_700_000_000), DateTimeOffset.FromUnixTimeSeconds(1_700_000_100), 1);
+        var visit2 = new HistoryEntryState(Guid.NewGuid(), "https://order.example/two", "Two",
+            DateTimeOffset.FromUnixTimeSeconds(1_700_000_200), DateTimeOffset.FromUnixTimeSeconds(1_700_000_300), 2);
+        var s0 = first with {
+            Spaces = [
+                first.Spaces[0] with { History = [visit1] },
+                first.Spaces[1] with { History = [visit2] },
+                .. first.Spaces.Skip(2)
+            ]
+        };
+        var deviceId = Guid.NewGuid();
+        var typed = NativeSyncJournal.Fresh(deviceId).Stage(s0, SyncDeletionReason.Retention, 100);
+        var full = NativeSyncJournal.Fresh(deviceId).Stage(StoredSessionCodec.Encode(s0), SyncDeletionReason.Retention, 100);
+        Assert.Equal(full.Read(), typed.Read());
+
+        // Tab edit with unchanged per-Space history lists reuses cached history records identically.
+        var renamedTab = s0.Spaces[0].Tabs[0] with { Title = "Moved" };
+        var s1 = s0 with {
+            Spaces = [
+                s0.Spaces[0] with { Tabs = [renamedTab, .. s0.Spaces[0].Tabs.Skip(1)] },
+                .. s0.Spaces.Skip(1)
+            ]
+        };
+        typed = typed.Stage(s1, SyncDeletionReason.Superseded, 200);
+        full = full.Stage(StoredSessionCodec.Encode(s1), SyncDeletionReason.Superseded, 200);
+        Assert.Equal(full.Read(), typed.Read());
+
+        // History edit in Space 0 while Space 1's history list stays shared.
+        var visit3 = new HistoryEntryState(Guid.NewGuid(), "https://order.example/three", "Three",
+            DateTimeOffset.FromUnixTimeSeconds(1_700_000_400), DateTimeOffset.FromUnixTimeSeconds(1_700_000_500), 1);
+        var s2 = s1 with {
+            Spaces = [
+                s1.Spaces[0] with { History = [visit1, visit3] },
+                .. s1.Spaces.Skip(1)
+            ]
+        };
+        typed = typed.Stage(s2, SyncDeletionReason.Superseded, 300);
+        full = full.Stage(StoredSessionCodec.Encode(s2), SyncDeletionReason.Superseded, 300);
+        Assert.Equal(full.Read(), typed.Read());
+
+        // Clearing Space 1's history tombstones its history record identically.
+        var s3 = s2 with {
+            Spaces = [
+                s2.Spaces[0],
+                s2.Spaces[1] with { History = [] },
+                .. s2.Spaces.Skip(2)
+            ]
+        };
+        typed = typed.Stage(s3, SyncDeletionReason.ExplicitDelete, 400);
+        full = full.Stage(StoredSessionCodec.Encode(s3), SyncDeletionReason.ExplicitDelete, 400);
+        Assert.Equal(full.Read(), typed.Read());
+    }
 }

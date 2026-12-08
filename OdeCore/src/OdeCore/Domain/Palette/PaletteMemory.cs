@@ -116,10 +116,17 @@ public sealed class PaletteMemory {
     }
 
     /// Whether a person typed or picked a page on `host` within the lifetime.
-    public bool WasTyped(string host, DateTimeOffset now) {
+    public bool WasTyped(string host, DateTimeOffset now) =>
+        WasTypedFolded(host.ToLowerInvariant(), now);
+
+    /// Whether a person typed or picked a page on `foldedHost` (already
+    /// lower-case) within the lifetime.
+    internal bool WasTypedFolded(string foldedHost, DateTimeOffset now) {
         typedHosts ??= TypedHosts();
-        return typedHosts.TryGetValue(WithoutWww(host.ToLowerInvariant()), out var typed) && now - typed <= Lifetime;
+        return typedHosts.TryGetValue(WithoutWww(foldedHost), out var typed) && now - typed <= Lifetime;
     }
+
+    private Dictionary<PaletteDestination, List<PaletteChoice>>? choicesByDestination;
 
     /// The frecency at `now` of every host the memory knows: the sum of its
     /// places' frecencies, by host without port, in one pass over the places.
@@ -144,19 +151,36 @@ public sealed class PaletteMemory {
     /// the picks whose text starts with what was typed, by how often it was
     /// picked and how much of its text was typed, at least half, doubled when
     /// it was exactly this text. Zero when nothing learned matches.
-    public double Learned(string typed, PaletteDestination destination, DateTimeOffset now) {
-        if (Choices.Count == 0) return 0;
-        string text = Folded(typed);
-        if (text.Length == 0) return 0;
+    public double Learned(string typed, PaletteDestination destination, DateTimeOffset now) =>
+        LearnedFolded(Folded(typed), destination, now);
+
+    /// Like <see cref="Learned"/>, reusing an already-folded query string and
+    /// indexing remembered choices by destination.
+    internal double LearnedFolded(string text, PaletteDestination destination, DateTimeOffset now) {
+        if (text.Length == 0 || Choices.Count == 0) return 0;
+        choicesByDestination ??= ChoicesByDestination();
+        if (!choicesByDestination.TryGetValue(destination, out var matching)) return 0;
         double best = 0;
-        foreach (var choice in Choices) {
-            if (choice.Destination != destination || !choice.Text.StartsWith(text, StringComparison.Ordinal)) continue;
+        foreach (var choice in matching) {
+            if (!choice.Text.StartsWith(text, StringComparison.Ordinal)) continue;
             double uses = Current(choice, now);
             double coverage = Math.Max(LeastCoverage, (double)text.Length / choice.Text.Length);
             double boost = ChoiceBoost * uses / (uses + 1) * coverage * (choice.Text.Length == text.Length ? 2 : 1);
             best = Math.Max(best, boost);
         }
         return best;
+    }
+
+    private Dictionary<PaletteDestination, List<PaletteChoice>> ChoicesByDestination() {
+        var map = new Dictionary<PaletteDestination, List<PaletteChoice>>();
+        foreach (var choice in Choices) {
+            if (!map.TryGetValue(choice.Destination, out var list)) {
+                list = [];
+                map[choice.Destination] = list;
+            }
+            list.Add(choice);
+        }
+        return map;
     }
 
     /// The destination a person picked at least twice for exactly `typed`,

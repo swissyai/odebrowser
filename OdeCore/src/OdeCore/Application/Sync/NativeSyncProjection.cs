@@ -47,20 +47,27 @@ public static class NativeSyncProjection {
         return ArchiveReason.Named(name)?.SyncProjection(shared) ?? name;
     }
 
+    private static (Dictionary<string, string?> OrderTokens, Dictionary<Guid, string?> ArchiveReasons) ReadExistingRecords(
+        IEnumerable<JsonObject> existingRecords) {
+        var existing = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var archiveReasons = new Dictionary<Guid, string?>();
+        foreach (var json in existingRecords) {
+            var record = new SyncJournalRecord(json);
+            if (record.KindName == SyncRecordKind.History.Name || record.Payload?[SyncPayload.Key.Value] is not JsonObject value)
+                continue;
+            var type = SyncPayloadType.Of(record.Payload);
+            existing[type.Kind.RecordName(record.Id)] = Text(type.Subject(value)[SyncPayload.Key.OrderToken]);
+            if (type == SyncPayloadType.Archive) archiveReasons[record.Id] = Text(value[StoredSessionCodec.Key.Reason]);
+        }
+        return (existing, archiveReasons);
+    }
+
     internal static SyncPreferences Preferences(JsonNode source) => new(
         source["savedStructure"]!.GetValue<bool>(), source["currentTabs"]!.GetValue<bool>(), source["historyAndArchive"]!.GetValue<bool>());
 
     public static JsonArray Project(JsonObject session, JsonNode preferences, IEnumerable<JsonObject> existingRecords) {
         var policy = Preferences(preferences);
-        var existing = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var archiveReasons = new Dictionary<Guid, string?>();
-        foreach (var json in existingRecords) {
-            var record = new SyncJournalRecord(json);
-            if (record.Payload?[SyncPayload.Key.Value] is not JsonObject value) continue;
-            var type = SyncPayloadType.Of(record.Payload);
-            existing[type.Kind.RecordName(record.Id)] = Text(type.Subject(value)[SyncPayload.Key.OrderToken]);
-            if (type == SyncPayloadType.Archive) archiveReasons[record.Id] = Text(value[StoredSessionCodec.Key.Reason]);
-        }
+        var (existing, archiveReasons) = ReadExistingRecords(existingRecords);
         var result = new JsonArray();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         void Add(SyncPayloadType type, JsonObject value) {

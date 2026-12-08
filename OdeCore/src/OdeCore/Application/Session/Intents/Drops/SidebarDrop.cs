@@ -23,11 +23,21 @@ public abstract record SidebarDrop(Guid WorkspaceId, Guid WindowId, Guid SpaceId
 
     #endregion
 
+    #region Variables
+
+    /// How this drop stages when it commits, or null to keep its committed
+    /// intent's own staging.
+    internal virtual SyncStaging? DropStaging => null;
+
+    #endregion
+
     #region Actions - Session
 
     /// A drop commits the edit it decides, from the same basis.
-    internal sealed override SessionEdit? Edit(NativeSessionAuthority workspace, SessionTurn turn) =>
-        Committed(workspace.Lifting(turn.Basis, WindowId, SpaceId, Selection), turn.Ids).Edit(workspace, turn);
+    internal sealed override SessionEdit? Edit(NativeSessionAuthority workspace, SessionTurn turn) {
+        var edit = Committed(workspace.Lifting(turn.Basis, WindowId, SpaceId, Selection), turn.Ids).Edit(workspace, turn);
+        return edit is not null && DropStaging is { } staging ? edit with { Staging = staging } : edit;
+    }
 
     #endregion
 }

@@ -69,6 +69,9 @@ internal sealed class PaletteContext {
     /// The tabs whose pages play media now.
     public IReadOnlySet<Guid> PlayingTabs { get; }
 
+    private Dictionary<Guid, TabState>? tabsById;
+    private (string Raw, string Folded)? foldedQuery;
+
     #endregion
 
     #region Constructors
@@ -127,12 +130,15 @@ internal sealed class PaletteContext {
         entry ??= text.NormalizedUrl is { } normalized ? History?.Entry(normalized) : null;
         double frecency = text.Url is null ? 0 : Memory.FrecencyOf(text.Place, entry, Now);
         var use = text.Place is { } place ? Memory.Places.GetValueOrDefault(place) : null;
-        double learned = Preferences.LearnsChoices && text.Place is { } learnedPlace
-            ? Memory.Learned(query.Text, new(PaletteDestinationKind.Address, learnedPlace), Now) : 0;
+        double learned = text.Place is { } learnedPlace ? LearnedAddress(query, learnedPlace) : 0;
         return new(score, leadsByText, prefixesTitle, frecency, lastUsed, isOpen, isKept, learned, text,
             match?.Offset ?? int.MaxValue, text.IsHostOnly ? HostFrecency(text.Host) : 0, use?.TypedAt is not null, use?.TypedUses ?? 0,
             entry?.VisitCount ?? 0);
     }
+
+    private double LearnedAddress(PaletteQuery query, string place) =>
+        Preferences.LearnsChoices && Memory.Choices.Count > 0
+            ? Memory.LearnedFolded(FoldedQuery(query.Text), new(PaletteDestinationKind.Address, place), Now) : 0;
 
     /// What ranking reads of a row that matched with `score` and is no
     /// place: only the match and what earlier picks add.
@@ -146,25 +152,42 @@ internal sealed class PaletteContext {
     public double HostFrecency(string host) {
         if (hostFrecencies is null) {
             var hosts = Memory.HostFrecencies(Now);
-            if (Space is { } space)
-                foreach (var entry in space.History.Take(HistoryFinder.Scan)) {
+            if (Space is { } space) {
+                int scan = Math.Min(HistoryFinder.Scan, space.History.Count);
+                for (int index = 0; index < scan; index++) {
+                    var entry = space.History[index];
                     var text = PlaceText.Of(entry);
                     if (text.Place is not { } place || Memory.Places.ContainsKey(place)) continue;
                     hosts[text.Host] = hosts.GetValueOrDefault(text.Host) + Memory.FrecencyOf(null, entry, Now);
                 }
+            }
             hostFrecencies = hosts;
         }
         return hostFrecencies.GetValueOrDefault(host);
     }
 
     /// What the person's earlier picks for what was typed add to `row`.
-    public double Learned(PaletteQuery query, PaletteRow row) =>
-        Preferences.LearnsChoices && Destination(row) is { } destination ? Memory.Learned(query.Text, destination, Now) : 0;
+    public double Learned(PaletteQuery query, PaletteRow row) {
+        if (!Preferences.LearnsChoices || Memory.Choices.Count == 0 || Destination(row) is not { } destination) return 0;
+        return Memory.LearnedFolded(FoldedQuery(query.Text), destination, Now);
+    }
+
+    private string FoldedQuery(string raw) {
+        if (foldedQuery is { } cached && cached.Raw == raw) return cached.Folded;
+        string folded = PaletteMemory.Folded(raw);
+        foldedQuery = (raw, folded);
+        return folded;
+    }
 
     /// Where `row` leads, as picks remember it.
     public PaletteDestination? Destination(PaletteRow row) =>
-        row.Kind.Destination(row, tab => Space?.Tabs.FirstOrDefault(candidate => candidate.Id == tab) is { } found
-            ? found.SavedAddress ?? found.Url : null);
+        row.Kind.Destination(row, TabAddress);
+
+    private string? TabAddress(Guid tabId) {
+        if (Space is not { } space) return null;
+        tabsById ??= space.Tabs.ToDictionary(tab => tab.Id);
+        return tabsById.TryGetValue(tabId, out var found) ? found.SavedAddress ?? found.Url : null;
+    }
 
     #endregion
 

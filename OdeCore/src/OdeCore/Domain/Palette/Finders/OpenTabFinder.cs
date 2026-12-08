@@ -28,7 +28,9 @@ internal sealed class OpenTabFinder : PaletteFinder {
         PaletteSuggestions question, bool narrowed) {
         if (context.Space is not { } space) yield break;
         bool asksPlaying = context.PlayingTabs.Count > 0 && PlayingTabRequest.Matches(query.Text);
-        foreach (var tab in space.Tabs.Where(tab => tab.Id != context.ShownTabId && !tab.IsStartPage && !tab.Placement.IsDurable)) {
+        for (int index = 0; index < space.Tabs.Count; index++) {
+            var tab = space.Tabs[index];
+            if (tab.Id == context.ShownTabId || tab.IsStartPage || tab.Placement.IsDurable) continue;
             var text = PlaceText.Of(tab);
             bool playing = asksPlaying && context.PlayingTabs.Contains(tab.Id);
             var evidence = context.Evidence(query, text, tab.LastActivatedAt, isOpen: true);

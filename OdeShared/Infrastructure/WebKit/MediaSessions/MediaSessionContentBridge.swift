@@ -515,8 +515,17 @@ enum BrowserMediaSessionContentBridge {
             if (knownElements.size < 32 || knownElements.has(media)) knownElements.add(media);
             post({}, event.type === "seeked");
           };
-          const observerOptions = { childList:true, subtree:true, attributes:true,
+          const attributeObserverOptions = { subtree:true, attributes:true,
             attributeFilter:["controls", "src", "hidden", "inert", "aria-hidden", "role", "class", "style"] };
+          const shadowHostTags = new Set([
+            "ARTICLE", "ASIDE", "BLOCKQUOTE", "BODY", "DIV", "FOOTER",
+            "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "MAIN", "NAV", "P", "SECTION", "SPAN"
+          ]);
+          const roots = new Set([document]);
+          const pendingRoots = new Set();
+          let discoveryTimer = null;
+          let observesAttributes = false;
+          let mutationObserverPaused = false;
           const pruneDisconnected = () => {
             for (const element of knownElements) {
               if (!element.isConnected) {
@@ -525,32 +534,69 @@ enum BrowserMediaSessionContentBridge {
               }
             }
           };
-          const discover = root => {
-            if (!root.querySelectorAll) return false;
-            if (knownElements.size >= 32) pruneDisconnected();
+          const updateAttributeObservation = () => {
+            let removedRoot = false;
+            for (const root of roots) {
+              if (root !== document && !root.host?.isConnected) { roots.delete(root); removedRoot = true; }
+            }
+            const needed = knownElements.size > 0 || qualifiedElements.size > 0;
+            if (needed === observesAttributes && !removedRoot) return;
+            observesAttributes = needed;
+            attributeObserver.disconnect();
+            if (!needed) return;
+            for (const root of roots) attributeObserver.observe(root, attributeObserverOptions);
+          };
+          const registerMedia = element => {
+            if (!(element instanceof HTMLMediaElement)) return false;
+            let added = false;
+            if (!knownElements.has(element)) {
+              if (knownElements.size >= 32) pruneDisconnected();
+              if (knownElements.size < 32) {
+                knownElements.add(element);
+                added = true;
+              }
+            }
+            if (knownElements.has(element) && !observedElements.has(element)) {
+              observedElements.add(element);
+              for (const type of mediaEvents) element.addEventListener(type, observeMedia);
+            }
+            return added;
+          };
+          const attachShadowRoot = (shadow, scannedRoots) => {
+            if (!shadow) return false;
+            if (!observedRoots.has(shadow)) {
+              observedRoots.add(shadow);
+              roots.add(shadow);
+              if (!mutationObserverPaused) mutationObserver.observe(shadow, { childList:true, subtree:true });
+              if (observesAttributes) attributeObserver.observe(shadow, attributeObserverOptions);
+            }
+            if (!scannedRoots.has(shadow)) return discover(shadow, scannedRoots);
+            return false;
+          };
+          const discover = (root, scannedRoots = new WeakSet()) => {
+            if (!root || !root.querySelectorAll) return false;
+            for (let ancestor = root; ancestor; ancestor = ancestor.parentNode) {
+              if (scannedRoots.has(ancestor)) return false;
+            }
+            scannedRoots.add(root);
             let foundNewMedia = false;
-            const inspect = element => {
-              if (element instanceof HTMLMediaElement) {
-                if (!knownElements.has(element) && knownElements.size < 32) {
-                  knownElements.add(element);
-                  foundNewMedia = true;
+            if (registerMedia(root)) foundNewMedia = true;
+            if (root.shadowRoot && attachShadowRoot(root.shadowRoot, scannedRoots)) foundNewMedia = true;
+            for (const media of root.querySelectorAll('audio, video')) {
+              if (registerMedia(media)) foundNewMedia = true;
+            }
+            if (root.firstElementChild || root === document || root instanceof ShadowRoot) {
+              const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+              let visited = 0;
+              let element = walker.nextNode();
+              while (element) {
+                if (++visited > 10000) break;
+                const tag = element.tagName;
+                if (element.shadowRoot && (shadowHostTags.has(tag) || tag.includes('-'))) {
+                  if (attachShadowRoot(element.shadowRoot, scannedRoots)) foundNewMedia = true;
                 }
-                if (knownElements.has(element) && !observedElements.has(element)) {
-                  observedElements.add(element);
-                  for (const type of mediaEvents) element.addEventListener(type, observeMedia);
-                }
+                element = walker.nextNode();
               }
-              if (element.shadowRoot && !observedRoots.has(element.shadowRoot)) {
-                observedRoots.add(element.shadowRoot);
-                observer.observe(element.shadowRoot, observerOptions);
-                if (discover(element.shadowRoot)) foundNewMedia = true;
-              }
-            };
-            inspect(root);
-            let visited = 0;
-            for (const element of root.querySelectorAll('*')) {
-              if (++visited > 10000) break;
-              inspect(element);
             }
             return foundNewMedia;
           };
@@ -586,7 +632,87 @@ enum BrowserMediaSessionContentBridge {
             }
             return false;
           };
-          const observer = new MutationObserver(records => {
+          const flushDiscovery = () => {
+            discoveryTimer = null;
+            if (mutationObserverPaused) {
+              mutationObserverPaused = false;
+              for (const root of roots) {
+                if (root === document || root.host?.isConnected) {
+                  mutationObserver.observe(root, { childList:true, subtree:true });
+                }
+              }
+            }
+            let foundNewMedia = false;
+            const scannedRoots = new WeakSet();
+            for (const root of pendingRoots) {
+              if (root === document || root.isConnected) {
+                if (discover(root, scannedRoots)) foundNewMedia = true;
+              }
+            }
+            pendingRoots.clear();
+            if (foundNewMedia || knownElements.size > 0 || qualifiedElements.size > 0) {
+              currentPlayers();
+              updateAttributeObservation();
+              if (foundNewMedia) schedule();
+            }
+          };
+          const queueFullRescan = pauseObserver => {
+            pendingRoots.clear();
+            for (const root of roots) {
+              if (root === document || root.host?.isConnected) pendingRoots.add(root);
+            }
+            if (pauseObserver && !mutationObserverPaused) {
+              mutationObserverPaused = true;
+              mutationObserver.disconnect();
+            }
+            if (discoveryTimer === null) discoveryTimer = setTimeout(flushDiscovery, 250);
+          };
+          const queueDiscovery = node => {
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            if (node instanceof HTMLMediaElement) {
+              const added = registerMedia(node);
+              updateAttributeObservation();
+              if (added) schedule();
+              return;
+            }
+            if (!node.firstElementChild && !node.shadowRoot) return;
+            if (pendingRoots.has(document)) return;
+            if (pendingRoots.size >= 16) {
+              queueFullRescan(!knownElements.size && !qualifiedElements.size);
+              return;
+            }
+            pendingRoots.add(node);
+            if (discoveryTimer === null) discoveryTimer = setTimeout(flushDiscovery, 250);
+          };
+          const attributeObserver = new MutationObserver(records => {
+            if (!knownElements.size && !qualifiedElements.size) return;
+            let relevant = false;
+            let cachedContainers = null;
+            const containers = () => (cachedContainers ??= playerContainers());
+            for (const record of records) {
+              const target = record.target;
+              if (target instanceof HTMLMediaElement
+                  && (record.attributeName === "src" || record.attributeName === "controls")) {
+                if (!knownElements.has(target)) registerMedia(target);
+                relevant = true;
+              } else if (!relevant) {
+                if (isKnownOrAncestor(target)) {
+                  relevant = true;
+                } else if (isWithinPlayerContainer(target, containers())) {
+                  if (record.attributeName === "role" || isControlOrContainsControl(target)) {
+                    relevant = true;
+                  }
+                }
+              }
+            }
+            if (relevant) schedule();
+          });
+          const mutationObserver = new MutationObserver(records => {
+            const hadMedia = knownElements.size > 0 || qualifiedElements.size > 0;
+            if (!hadMedia && records.length >= 64) {
+              queueFullRescan(true);
+              return;
+            }
             let relevant = false;
             for (const media of knownElements) {
               if (!media.isConnected) {
@@ -597,49 +723,42 @@ enum BrowserMediaSessionContentBridge {
             let cachedContainers = null;
             const containers = () => (cachedContainers ??= playerContainers());
             for (const record of records) {
-              if (record.type === "childList") {
-                for (const node of record.addedNodes) {
-                  if ((node.nodeType === 1 || node.nodeType === 9 || node.nodeType === 11) && discover(node)) {
-                    relevant = true;
-                  }
+              for (const node of record.addedNodes) {
+                if (node instanceof HTMLMediaElement) {
+                  if (registerMedia(node)) relevant = true;
+                } else {
+                  queueDiscovery(node);
                 }
-                if (!relevant && knownElements.size > 0) {
-                  const target = record.target;
-                  if (isKnownOrAncestor(target) || isWithinPlayerContainer(target, containers())) {
-                    for (const node of record.addedNodes) {
-                      if (isControlOrContainsControl(node)) { relevant = true; break; }
-                    }
-                    if (!relevant) {
-                      for (const node of record.removedNodes) {
-                        if (isControlOrContainsControl(node)) { relevant = true; break; }
-                      }
-                    }
-                  }
-                }
-              } else if (record.type === "attributes") {
+              }
+              if (!relevant && hadMedia) {
                 const target = record.target;
-                if (target instanceof HTMLMediaElement
-                    && (record.attributeName === "src" || record.attributeName === "controls")) {
-                  if (!knownElements.has(target)) discover(target);
-                  relevant = true;
-                } else if (!relevant && knownElements.size > 0) {
-                  if (isKnownOrAncestor(target)) {
-                    relevant = true;
-                  } else if (isWithinPlayerContainer(target, containers())) {
-                    if (record.attributeName === "role" || isControlOrContainsControl(target)) {
-                      relevant = true;
+                if (isKnownOrAncestor(target) || isWithinPlayerContainer(target, containers())) {
+                  for (const node of record.addedNodes) {
+                    if (isControlOrContainsControl(node)) { relevant = true; break; }
+                  }
+                  if (!relevant) {
+                    for (const node of record.removedNodes) {
+                      if (isControlOrContainsControl(node)) { relevant = true; break; }
                     }
                   }
                 }
               }
             }
-            if (relevant) schedule();
+            if (relevant) {
+              updateAttributeObservation();
+              schedule();
+            }
           });
-          observer.observe(document, observerOptions);
+          mutationObserver.observe(document, { childList:true, subtree:true });
           discover(document);
-          for (const type of mediaEvents) document.addEventListener(type, observeMedia, { capture:true, passive:true });
+          updateAttributeObservation();
+          for (const type of mediaEvents) document.addEventListener(type, event => {
+            observeMedia(event);
+            updateAttributeObservation();
+          }, { capture:true, passive:true });
           const observeInteraction = event => {
-            if (!event.isTrusted || (event.type === 'keydown' && ![' ', 'Enter', 'k', 'K'].includes(event.key))) return;
+            if (!event.isTrusted || !knownElements.size) return;
+            if (event.type === 'keydown' && ![' ', 'Enter', 'k', 'K'].includes(event.key)) return;
             for (const media of knownElements) {
               let container = media;
               for (let depth = 0; container && depth < 4; depth++, container = parentOf(container)) {
@@ -657,9 +776,11 @@ enum BrowserMediaSessionContentBridge {
           document.addEventListener('keydown', observeInteraction, true);
           // Opening the video a preview showed may name nothing new, so what the
           // page named for the preview waits for its player again.
+          const hasMediaActivity = () => knownElements.size > 0 || qualifiedElements.size > 0
+            || previewed || didObservePlayback || Boolean(session.metadata) || actionHandlers.size > 0;
           const addressChanged = () => {
             if (previewed) hold();
-            schedule();
+            if (hasMediaActivity()) schedule();
           };
           for (const name of ['pushState', 'replaceState']) {
             const original = history[name];
@@ -671,8 +792,8 @@ enum BrowserMediaSessionContentBridge {
           }
           addEventListener('popstate', addressChanged);
           addEventListener('hashchange', addressChanged);
-          addEventListener('resize', schedule);
-          document.addEventListener('visibilitychange', schedule);
+          addEventListener('resize', () => { if (hasMediaActivity()) schedule(); });
+          document.addEventListener('visibilitychange', () => { if (hasMediaActivity()) schedule(); });
 
           const bridge = Object.freeze({
             activate(identifier) {

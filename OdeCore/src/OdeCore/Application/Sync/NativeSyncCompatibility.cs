@@ -74,6 +74,11 @@ internal static class NativeSyncCompatibility {
         [SyncRecordKind.Archive.Name] = new(ArchivePayload.Members, new() { [StoredSessionCodec.Key.Tab] = Tab })
     };
 
+    private static readonly Dictionary<string, Shape> Envelopes = Values.ToDictionary(
+        pair => pair.Key,
+        pair => new Shape([SyncPayload.Key.Type, SyncPayload.Key.Value], new() { [SyncPayload.Key.Value] = pair.Value }),
+        StringComparer.Ordinal);
+
     #endregion
 
     #region Actions - Sync
@@ -83,8 +88,41 @@ internal static class NativeSyncCompatibility {
     internal static JsonObject Preserve(JsonObject current, JsonObject? previous) {
         string kind = current[SyncPayload.Key.Type]!.GetValue<string>();
         if (previous?[SyncPayload.Key.Type]?.GetValue<string>() != kind) return current;
-        return Merge(new([SyncPayload.Key.Type, SyncPayload.Key.Value], new() { [SyncPayload.Key.Value] = Values[kind] }), current, previous)
-            .AsObject();
+        var envelope = Envelopes[kind];
+        if (!HasAdditiveFields(envelope, current, previous)) return current;
+        return Merge(envelope, current, previous).AsObject();
+    }
+
+    private static bool HasAdditiveFields(Shape shape, JsonNode current, JsonNode? previous) => current switch {
+        JsonObject fields when previous is JsonObject old => HasAdditiveObjectFields(shape, fields, old),
+        JsonArray items when previous is JsonArray oldItems && shape.Element is { } element =>
+            HasAdditiveArrayFields(shape, element, items, oldItems),
+        _ => false
+    };
+
+    private static bool HasAdditiveObjectFields(Shape shape, JsonObject fields, JsonObject old) {
+        foreach (var (key, _) in old)
+            if (!shape.Fields.Contains(key) && !fields.ContainsKey(key)) return true;
+        if (shape.Children is null) return false;
+        foreach (var (key, child) in shape.Children)
+            if (fields[key] is { } value && old[key] is { } prior && HasAdditiveFields(child, value, prior)) return true;
+        return false;
+    }
+
+    private static bool HasAdditiveArrayFields(Shape shape, Shape element, JsonArray items, JsonArray oldItems) {
+        if (oldItems.Count == 0) return false;
+        if (!shape.ById) {
+            int count = Math.Min(items.Count, oldItems.Count);
+            for (int i = 0; i < count; i++)
+                if (items[i] is { } item && oldItems[i] is { } prior && HasAdditiveFields(element, item, prior)) return true;
+            return false;
+        }
+        var byId = oldItems.Where(n => MemberId(n) is not null)
+            .GroupBy(n => MemberId(n)!).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        foreach (var item in items)
+            if (item is not null && MemberId(item) is { } id && byId.TryGetValue(id, out var prior)
+                && HasAdditiveFields(element, item, prior)) return true;
+        return false;
     }
 
     private static string? MemberId(JsonNode? value) {

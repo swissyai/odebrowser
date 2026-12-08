@@ -52,7 +52,9 @@ enum BrowserCredentialContentBridge {
           const handler = webkit.messageHandlers.crestCredentials;
           const rootsByID = new Map();
           const idsByRoot = new WeakMap();
-          const observersByRoot = new WeakMap();
+          const trackedRoots = new Set();
+          const registeredRoots = new WeakSet();
+          const activeObservers = new Map();
           let nextID = 1;
           let pendingSubmission = false;
           let trackedField = null;
@@ -62,6 +64,8 @@ enum BrowserCredentialContentBridge {
           let lastUsernameFingerprint = "";
           let lastUsernameTime = 0;
           let observeRoot = () => {};
+          let syncFieldGeometryListeners = () => {};
+          let syncMutationObservers = () => {};
 
           const post = (body) => {
             try { handler.postMessage({ version: 1, ...body }); } catch (_) {}
@@ -102,6 +106,7 @@ enum BrowserCredentialContentBridge {
             if (!input || !input.isConnected || !isVisible(input)) {
               trackedField = null;
               trackedFieldRect = null;
+              syncFieldGeometryListeners();
               return;
             }
             const rect = rectOf(input);
@@ -228,6 +233,7 @@ enum BrowserCredentialContentBridge {
             lastSubmissionFingerprint = fingerprint;
             lastSubmissionTime = now;
             pendingSubmission = true;
+            syncMutationObservers();
             const body = {
               event: "submit",
               trusted: true,
@@ -262,7 +268,9 @@ enum BrowserCredentialContentBridge {
           };
 
           const hasVisiblePasswordField = () => {
-            if (Array.from(document.querySelectorAll("input[type='password']")).some(isVisible)) {
+            const firstPassword = document.querySelector("input[type='password']");
+            if (firstPassword && (isVisible(firstPassword)
+                || Array.from(document.querySelectorAll("input[type='password']")).some(isVisible))) {
               return true;
             }
             for (const [id, reference] of rootsByID) {
@@ -292,17 +300,63 @@ enum BrowserCredentialContentBridge {
             attributeFilter: ["hidden", "style", "class", "disabled", "type"]
           };
 
+          let listeningForFieldGeometry = false;
+          syncFieldGeometryListeners = () => {
+            const needed = trackedField !== null;
+            if (needed === listeningForFieldGeometry) return;
+            listeningForFieldGeometry = needed;
+            if (needed) {
+              addEventListener("scroll", reportFieldGeometry, { capture: true, passive: true });
+              addEventListener("resize", reportFieldGeometry, { passive: true });
+            } else {
+              removeEventListener("scroll", reportFieldGeometry, true);
+              removeEventListener("resize", reportFieldGeometry);
+            }
+          };
+
+          syncMutationObservers = () => {
+            if (!pendingSubmission) {
+              for (const observer of activeObservers.values()) observer.disconnect();
+              activeObservers.clear();
+              return;
+            }
+            if (document.documentElement) observeRoot(document.documentElement);
+            for (const reference of trackedRoots) {
+              const root = reference.deref();
+              if (!root || !root.isConnected) {
+                trackedRoots.delete(reference);
+                if (root) {
+                  activeObservers.get(root)?.disconnect();
+                  activeObservers.delete(root);
+                }
+                continue;
+              }
+              if (!activeObservers.has(root)) {
+                const observer = new MutationObserver(mutationDidOccur);
+                observer.observe(root, mutationOptions);
+                activeObservers.set(root, observer);
+              }
+            }
+          };
+
           const mutationDidOccur = () => {
             if (!pendingSubmission || hasVisiblePasswordField()) return;
             pendingSubmission = false;
+            syncMutationObservers();
             reportDocumentState();
           };
 
           observeRoot = (root) => {
-            if (observersByRoot.has(root)) return;
-            const observer = new MutationObserver(mutationDidOccur);
-            observer.observe(root, mutationOptions);
-            observersByRoot.set(root, observer);
+            if (!root) return;
+            if (!registeredRoots.has(root)) {
+              registeredRoots.add(root);
+              trackedRoots.add(new WeakRef(root));
+            }
+            if (pendingSubmission && !activeObservers.has(root)) {
+              const observer = new MutationObserver(mutationDidOccur);
+              observer.observe(root, mutationOptions);
+              activeObservers.set(root, observer);
+            }
           };
 
           // Raising the prompt, and starting to follow the field it points at.
@@ -315,6 +369,7 @@ enum BrowserCredentialContentBridge {
             const rect = rectOf(input);
             trackedField = rect ? { input: new WeakRef(input), formID: fields.formID } : null;
             trackedFieldRect = rect;
+            syncFieldGeometryListeners();
             post({
               event: "focus",
               trusted: true,
@@ -366,8 +421,9 @@ enum BrowserCredentialContentBridge {
           });
 
           document.addEventListener("focusin", (event) => {
+            if (!event.isTrusted) return;
             const input = passwordInputFromEvent(event);
-            if (!event.isTrusted || !input) return;
+            if (!input) return;
             reportFocus(input);
           }, true);
 
@@ -380,11 +436,9 @@ enum BrowserCredentialContentBridge {
             if (event.relatedTarget instanceof Element) {
               trackedField = null;
               trackedFieldRect = null;
+              syncFieldGeometryListeners();
             }
           }, true);
-
-          addEventListener("scroll", reportFieldGeometry, { capture: true, passive: true });
-          addEventListener("resize", reportFieldGeometry, { passive: true });
 
           document.addEventListener("submit", (event) => {
             captureFormInteraction(event.target, event.isTrusted);
@@ -401,15 +455,15 @@ enum BrowserCredentialContentBridge {
           }, true);
 
           document.addEventListener("keydown", (event) => {
+            if (!event.isTrusted || event.key !== "Enter") return;
             const input = elementFromEvent(event);
-            if (!event.isTrusted
-                || event.key !== "Enter"
-                || !(input instanceof HTMLInputElement)) return;
+            if (!(input instanceof HTMLInputElement)) return;
             captureFormInteraction(rootFor(input), true);
           }, true);
 
           const begin = () => {
             observeRoot(document.documentElement);
+            if (location.protocol === "about:" && !hasVisiblePasswordField()) return;
             reportDocumentState();
           };
 

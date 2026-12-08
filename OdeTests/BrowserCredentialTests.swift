@@ -1247,6 +1247,54 @@ final class BrowserCredentialInventoryTests: XCTestCase {
         XCTAssertEqual(personalUsernames, ["personal"])
         XCTAssertEqual(authenticator.reasons.count, 1)
     }
+
+    @MainActor
+    func testAPageFillsWhatItsSpaceGroupOffersAndNothingElse() async throws {
+        let seed = SessionState.Seed.subSpaces
+        let (work, clientA, personal) = (seed.spaces[0], seed.spaces[1], seed.spaces[3])
+        let browser = BrowserStore(seed: seed, credentialVault: InMemoryCredentialVault())
+        let url = try XCTUnwrap(URL(string: "https://accounts.ode.test/login"))
+        let origin = try XCTUnwrap(CredentialOrigin(url: url))
+        let saved = try await browser.saveCredential(username: "member", password: "secret", for: url, in: clientA.id)
+        XCTAssertEqual(saved.spaceID, work.id)
+
+        let page = BrowserCredentialPageState<Int>(spaceID: clientA.id, core: browser.core)
+        let focus: [String: Any] = [
+            "version": 1, "event": "focus", "trusted": true, "formID": "form-1",
+            "passwordKind": "current",
+            "fieldRect": ["x": 10.0, "y": 20.0, "width": 120.0, "height": 32.0],
+        ]
+        page.receive(
+            try XCTUnwrap(BrowserCredentialFormMessage(body: focus)), frameOrigin: origin, topLevelOrigin: origin,
+            isMainFrame: true, fillTarget: 1)
+        let request = try XCTUnwrap(page.fillRequest)
+
+        let loadedMember = try await browser.credential(id: saved.id, in: clientA.id)
+        let member = try XCTUnwrap(loadedMember)
+        XCTAssertNoThrow(try page.fillContext(for: request.id, credential: member))
+        let otherOriginURL = try XCTUnwrap(URL(string: "https://other.ode.test"))
+        let otherOrigin = try XCTUnwrap(CredentialOrigin(url: otherOriginURL))
+        let elsewhere = BrowserCredential(
+            descriptor: CredentialDescriptor(
+                spaceID: work.id, origin: otherOrigin, username: "elsewhere",
+                createdAt: Date(timeIntervalSince1970: 500)
+            ),
+            password: "secret"
+        )
+        XCTAssertThrowsError(try page.fillContext(for: request.id, credential: elsewhere)) {
+            XCTAssertEqual($0 as? BrowserCredentialFillError, .staleOrMismatchedRequest)
+        }
+        let outside = BrowserCredential(
+            descriptor: CredentialDescriptor(
+                spaceID: personal.id, origin: origin, username: "personal",
+                createdAt: Date(timeIntervalSince1970: 500)
+            ),
+            password: "secret"
+        )
+        XCTAssertThrowsError(try page.fillContext(for: request.id, credential: outside)) {
+            XCTAssertEqual($0 as? BrowserCredentialFillError, .staleOrMismatchedRequest)
+        }
+    }
 }
 
 @MainActor

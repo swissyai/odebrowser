@@ -64,11 +64,18 @@ public sealed partial class Palette {
     /// typed one, so a typed `http://` never opens a known `https://` page.
     private string? Known(string url, string? scheme) {
         if (context.Space is not { } space || PaletteMemory.Place(url) is not { } place) return null;
-        bool Same(string known) => PaletteMemory.Place(known) == place
+        bool Same(string known, string? knownPlace) => knownPlace == place
             && (scheme is null || Uri.TryCreate(known, UriKind.Absolute, out var parsed) && parsed.Scheme == scheme);
-        foreach (var tab in space.Tabs)
-            if ((tab.SavedAddress ?? tab.Url) is { } known && Same(known)) return known;
-        return space.History.Take(HistoryFinder.Scan).FirstOrDefault(entry => Same(entry.Url))?.Url;
+        for (int index = 0; index < space.Tabs.Count; index++) {
+            var tab = space.Tabs[index];
+            if ((tab.SavedAddress ?? tab.Url) is { } known && Same(known, PlaceText.Of(tab).Place)) return known;
+        }
+        int scan = Math.Min(HistoryFinder.Scan, space.History.Count);
+        for (int index = 0; index < scan; index++) {
+            var entry = space.History[index];
+            if (Same(entry.Url, PlaceText.Of(entry).Place)) return entry.Url;
+        }
+        return null;
     }
 
     private static PaletteRow Searching(PaletteRowKind kind, string title, string subtitle, string address, SearchProvider provider,
@@ -179,7 +186,7 @@ public sealed partial class Palette {
                 : candidate.Visits * Math.Pow(2, -(context.Now - candidate.Date).TotalDays / PaletteMemory.HalfLifeDays);
         }
         foreach (var candidate in CompletionCandidates()) {
-            if (!Completes(candidate) || candidate.Completing(typed) is not { } match) continue;
+            if (candidate.Completing(typed) is not { } match || !Completes(candidate)) continue;
             if (string.Equals(match.Text, typed.Text, StringComparison.OrdinalIgnoreCase)) return null;
             if (best is null || match.Outranks(best, Use)) best = match;
         }
@@ -196,7 +203,7 @@ public sealed partial class Palette {
     /// a history address the person typed or used heavily before memory began.
     private bool Completes(AddressCandidate candidate) {
         if (candidate.Source != AddressCandidate.HistorySource) return true;
-        if (context.Memory.WasTyped(candidate.Authority, context.Now)) return true;
+        if (context.Memory.WasTypedFolded(candidate.FoldedAuthority, context.Now)) return true;
         return candidate.Visits >= 4 && candidate.FirstVisited is { } first && first < context.Memory.Since;
     }
 

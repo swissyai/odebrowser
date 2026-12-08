@@ -1,3 +1,4 @@
+using System.Runtime;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -137,6 +138,9 @@ internal sealed class FilterLibrary {
     private readonly Dictionary<string, ContentFilter.ContentRules> convertedRuleGroups = [];
     private HashSet<string> publishedGroupKeys = [];
     private HashSet<string> previousGroupKeys = [];
+    /// Whether a WebKit engine has asked for compiled content rules; platforms
+    /// running Chromium alone skip converting 100k+ WebKit JSON rules until needed.
+    private bool rulesRequested;
     /// The rules being converted, and whether the inputs changed meanwhile.
     private string? buildingKey;
     private bool rebuildWanted;
@@ -429,7 +433,10 @@ internal sealed class FilterLibrary {
     /// The content rule lists a page that blocks applies now. The first call
     /// finds the rules a previous launch converted, or starts converting.
     public ContentRuleListSet Rules() {
-        lock (gate) if (publishedKey is not null) return published;
+        lock (gate) {
+            rulesRequested = true;
+            if (publishedKey is not null) return published;
+        }
         Rebuild();
         lock (gate) return published;
     }
@@ -451,10 +458,12 @@ internal sealed class FilterLibrary {
         }
     }
 
-    /// Brings every output up to date with the lists: the content rules, and
-    /// the compiled filter.
+    /// Brings every output up to date with the lists: the content rules (once
+    /// an engine has asked for them), and the compiled filter.
     private void Rebuild() {
-        RebuildRules();
+        bool rebuildRules;
+        lock (gate) rebuildRules = rulesRequested;
+        if (rebuildRules) RebuildRules();
         RebuildEngine();
     }
 
@@ -502,77 +511,101 @@ internal sealed class FilterLibrary {
         List<(string GroupKey, ContentFilter.ContentRules Rules)>? converted = null;
         bool again;
         try {
-            var groups = RuleGroups(inputs);
-            converted = new List<(string GroupKey, ContentFilter.ContentRules Rules)>(groups.Count);
-            foreach (var (groupKey, includeBaseline, name) in groups) {
-                ContentFilter.ContentRules? groupRules;
-                lock (gate) convertedRuleGroups.TryGetValue(groupKey, out groupRules);
-                if (groupRules is null) {
-                    var texts = new List<string>();
-                    if (includeBaseline) texts.Add(BaselineRules);
-                    if (name is not null && TextOf(name, customFilters) is { } text)
-                        texts.Add(new FilterListText(text).Resolved(conditions));
-                    if (texts.Count == 0) continue;
-                    var raw = ContentFilter.ContentRulesFor(texts);
-                    // Generic hiding goes through the cosmetic bridge, as elements
-                    // appear, on every engine; the site's own hiding stays here.
-                    groupRules = raw with { Rules = [.. raw.Rules.Where(rule => !HidesGenerically(rule))] };
-                }
-                converted.Add((groupKey, groupRules));
-            }
-
-            var allExceptions = new List<string>();
-            var seenExceptions = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (_, groupRules) in converted) {
-                foreach (var exception in groupRules.Exceptions) {
-                    if (seenExceptions.Add(exception)) allExceptions.Add(exception);
-                }
-            }
-            int room = RulesPerList - allExceptions.Count;
-            if (room <= 0) throw new InvalidOperationException("The lists hold more exceptions than one compiled list can.");
-            string exceptions = string.Join(',', allExceptions);
-
-            var identifiers = new List<string>();
-            var seenIdentifiers = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (_, groupRules) in converted) {
-                foreach (var source in Split(groupRules.Rules, room, exceptions)) {
-                    string identifier = ChunkIdentifier(source);
-                    if (seenIdentifiers.Add(identifier)) identifiers.Add(Keep(identifier, source));
-                }
-            }
-            built = new(identifiers);
+            converted = ConvertRuleGroups(inputs, customFilters);
+            built = BuildRuleSet(converted);
         } catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException
             or DllNotFoundException or EntryPointNotFoundException) {
             // The lists keep their copies; the next change converts them again.
         } finally {
-            var chosen = preferences();
-            lock (gate) {
-                buildingKey = null;
-                again = rebuildWanted;
-                rebuildWanted = false;
-                // Rules for lists no longer wanted are not put in force; the
-                // wanted ones are converted, or restored, next.
-                if (built is not null && key == RulesKey(Inputs(chosen))) {
-                    if (converted is not null) {
-                        if (publishedKey is not null && publishedKey != key) previousGroupKeys = publishedGroupKeys;
-                        publishedGroupKeys = [.. converted.Select(item => item.GroupKey)];
-                        foreach (var (groupKey, groupRules) in converted) convertedRuleGroups[groupKey] = groupRules;
-                        foreach (var staleKey in convertedRuleGroups.Keys
-                            .Where(groupKey => !publishedGroupKeys.Contains(groupKey) && !previousGroupKeys.Contains(groupKey))
-                            .ToList()) {
-                            convertedRuleGroups.Remove(staleKey);
-                        }
-                    }
-                    Publish(key, built);
-                    SaveState();
-                } else if (built is not null) {
-                    built = null;
-                    again = true;
-                }
-            }
+            again = FinalizeRuleBuild(key, converted, ref built);
         }
         if (built is not null) announce(new ContentRuleListsChanged(built));
         if (again) RebuildRules();
+        else ReclaimCompilationMemory();
+    }
+
+    private List<(string GroupKey, ContentFilter.ContentRules Rules)> ConvertRuleGroups(
+        IReadOnlyList<(string Name, string Digest)> inputs, string customFilters) {
+        var groups = RuleGroups(inputs);
+        var converted = new List<(string GroupKey, ContentFilter.ContentRules Rules)>(groups.Count);
+        foreach (var (groupKey, includeBaseline, name) in groups) {
+            ContentFilter.ContentRules? groupRules;
+            lock (gate) convertedRuleGroups.TryGetValue(groupKey, out groupRules);
+            if (groupRules is null) {
+                var texts = new List<string>();
+                if (includeBaseline) texts.Add(BaselineRules);
+                if (name is not null && TextOf(name, customFilters) is { } text)
+                    texts.Add(new FilterListText(text).Resolved(conditions));
+                if (texts.Count == 0) continue;
+                var raw = ContentFilter.ContentRulesFor(texts);
+                // Generic hiding goes through the cosmetic bridge, as elements
+                // appear, on every engine; the site's own hiding stays here.
+                groupRules = raw with { Rules = [.. raw.Rules.Where(rule => !HidesGenerically(rule))] };
+            }
+            converted.Add((groupKey, groupRules));
+        }
+        return converted;
+    }
+
+    private ContentRuleListSet BuildRuleSet(List<(string GroupKey, ContentFilter.ContentRules Rules)> converted) {
+        var allExceptions = new List<string>();
+        var seenExceptions = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (_, groupRules) in converted) {
+            foreach (var exception in groupRules.Exceptions) {
+                if (seenExceptions.Add(exception)) allExceptions.Add(exception);
+            }
+        }
+        int room = RulesPerList - allExceptions.Count;
+        if (room <= 0) throw new InvalidOperationException("The lists hold more exceptions than one compiled list can.");
+        string exceptions = string.Join(',', allExceptions);
+        var identifiers = new List<string>();
+        var seenIdentifiers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (_, groupRules) in converted) {
+            foreach (var source in Split(groupRules.Rules, room, exceptions)) {
+                string identifier = ChunkIdentifier(source);
+                if (seenIdentifiers.Add(identifier)) identifiers.Add(Keep(identifier, source));
+            }
+        }
+        return new(identifiers);
+    }
+
+    private bool FinalizeRuleBuild(string key, List<(string GroupKey, ContentFilter.ContentRules Rules)>? converted,
+        ref ContentRuleListSet? built) {
+        var chosen = preferences();
+        lock (gate) {
+            buildingKey = null;
+            bool again = rebuildWanted;
+            rebuildWanted = false;
+            // Rules for lists no longer wanted are not put in force; the
+            // wanted ones are converted, or restored, next.
+            if (built is not null && key == RulesKey(Inputs(chosen))) {
+                if (converted is not null) RecordConvertedRuleGroups(key, converted);
+                Publish(key, built);
+                SaveState();
+            } else if (built is not null) {
+                built = null;
+                again = true;
+            }
+            return again;
+        }
+    }
+
+    private void RecordConvertedRuleGroups(string key, List<(string GroupKey, ContentFilter.ContentRules Rules)> converted) {
+        if (publishedKey is not null && publishedKey != key) previousGroupKeys = publishedGroupKeys;
+        publishedGroupKeys = [.. converted.Select(item => item.GroupKey)];
+        foreach (var (groupKey, groupRules) in converted) convertedRuleGroups[groupKey] = groupRules;
+        foreach (var staleKey in convertedRuleGroups.Keys
+            .Where(groupKey => !publishedGroupKeys.Contains(groupKey) && !previousGroupKeys.Contains(groupKey))
+            .ToList()) {
+            convertedRuleGroups.Remove(staleKey);
+        }
+    }
+
+    /// Schedules background Gen-2 collection after filter compilation without
+    /// blocking main-thread FFI queries behind a stop-the-world pause.
+    private static void ReclaimCompilationMemory() {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: false);
     }
 
     /// Whether a converted rule hides elements on every site: a hiding rule
@@ -584,9 +617,15 @@ internal sealed class FilterLibrary {
     /// exception, the exceptions after them in each list, since an exception
     /// reaches only the rules before it in its own list.
     private static IEnumerable<string> Split(IReadOnlyList<string> rules, int room, string exceptions) {
-        for (int start = 0; start < rules.Count; start += room) {
-            var source = new StringBuilder("[");
-            source.AppendJoin(',', rules.Skip(start).Take(room));
+        int total = rules.Count;
+        for (int start = 0; start < total; start += room) {
+            int end = Math.Min(start + room, total);
+            int estimated = exceptions.Length + (end - start) * 96 + 4;
+            var source = new StringBuilder(estimated).Append('[');
+            for (int index = start; index < end; index++) {
+                if (index > start) source.Append(',');
+                source.Append(rules[index]);
+            }
             if (exceptions.Length > 0) source.Append(',').Append(exceptions);
             yield return source.Append(']').ToString();
         }
@@ -885,6 +924,7 @@ internal sealed class FilterLibrary {
             }
         }
         if (again) RebuildEngine();
+        else ReclaimCompilationMemory();
     }
 
     /// The key of the engine filter `inputs` compile to: it changes with any

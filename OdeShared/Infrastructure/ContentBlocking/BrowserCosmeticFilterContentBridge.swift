@@ -48,10 +48,11 @@ enum BrowserCosmeticFilterContentBridge {
           const maximumNames = 4000, maximumResources = 400, maximumSeen = 20000;
           const kinds = { IFRAME: "frame", FRAME: "frame", IMG: "image", EMBED: "object", OBJECT: "object" };
           const loading = "iframe,frame,img,embed,object";
-          const seenNames = new Set(), seenResources = new Set(), collapsed = new Set();
+          const seenNames = new Set(), seenResources = new Set(), collapsed = new Set(), slotCandidates = new Set();
           const pending = { classes: [], ids: [], resources: [] };
           const procedural = [];
-          let stopped = false, first = true, blocking = false;
+          const observerOptions = { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "id", "src", "data"] };
+          let stopped = false, first = true, blocking = false, hasHidden = false, observerPaused = false, rescanQueued = false;
           let sendTimer = 0, proceduralTimer = 0, sweepTimer = 0, sheet = null, observer = null, inserted = 0;
           const styleRules = [];
           // Chromium's renderer gives this world alone a way to add user style
@@ -68,13 +69,25 @@ enum BrowserCosmeticFilterContentBridge {
           }
 
           function note(element) {
+            const className = element.getAttribute?.("class");
+            const elementId = element.id;
             if (seenNames.size < maximumSeen) {
-              if (element.classList) {
-                for (const name of element.classList) {
-                  if (!seenNames.has("." + name)) { seenNames.add("." + name); pending.classes.push(name); }
+              if (className) {
+                if (slotToken.test(className)) slotCandidates.add(element);
+                if (className.indexOf(" ") < 0 && className.indexOf("\t") < 0 && className.indexOf("\n") < 0 && className.indexOf("\r") < 0) {
+                  if (!seenNames.has("." + className)) { seenNames.add("." + className); pending.classes.push(className); }
+                } else {
+                  for (const name of className.split(/\s+/)) {
+                    if (name && !seenNames.has("." + name)) { seenNames.add("." + name); pending.classes.push(name); }
+                  }
                 }
               }
-              if (element.id && !seenNames.has("#" + element.id)) { seenNames.add("#" + element.id); pending.ids.push(element.id); }
+              if (elementId) {
+                if (slotToken.test(elementId)) slotCandidates.add(element);
+                if (!seenNames.has("#" + elementId)) { seenNames.add("#" + elementId); pending.ids.push(elementId); }
+              }
+            } else {
+              if ((className && slotToken.test(className)) || (elementId && slotToken.test(elementId))) slotCandidates.add(element);
             }
             const kind = kinds[element.tagName];
             const url = kind ? sourceOf(element) : null;
@@ -308,6 +321,7 @@ enum BrowserCosmeticFilterContentBridge {
           // video, frame or control. Content never qualifies, since it is not
           // empty.
           const slotWord = /^(ad|ads|adv|advert|adverts|advertisement|advertising|adslot|adunit|adbox|adwrap|adwrapper|adcontainer|dfp|gpt|billboard|leaderboard|mpu|skyscraper|sponsor|sponsored)$/i;
+          const slotToken = /(?:^|[\s_-])(ad|ads|adv|advert|adverts|advertisement|advertising|adslot|adunit|adbox|adwrap|adwrapper|adcontainer|dfp|gpt|billboard|leaderboard|mpu|skyscraper|sponsor|sponsored)(?:$|[\s_-])/i;
           const adLabel = /^(advertisement|advertisements|advertising|ad|ads|sponsored|sponsored content|story continues below advertisement|anzeige|publicité|publicidad|pubblicità)$/i;
           const shown = "img,video,iframe,canvas,svg,picture,object,embed,input,button,textarea,select";
           // An image still to load, which has no box yet.
@@ -384,7 +398,8 @@ enum BrowserCosmeticFilterContentBridge {
           function sweep() {
             sweepTimer = 0;
             if (stopped || !blocking || !document.body) return;
-            for (const element of document.body.querySelectorAll("[id],[class]")) {
+            for (const element of slotCandidates) {
+              if (!element.isConnected) { slotCandidates.delete(element); continue; }
               if (namedAsSlot(element)) collapseIfEmpty(element);
             }
             const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -421,15 +436,16 @@ enum BrowserCosmeticFilterContentBridge {
             if (!answer.blocks) { stop(); return; }
             if (!blocking) {
               blocking = true;
-              scheduleSweep(600);
-              addEventListener("load", () => setTimeout(() => scheduleSweep(0), 1500), { once: true });
+              if (hasHidden) scheduleSweep(600);
+              addEventListener("load", () => setTimeout(() => scheduleSweep(0), hasHidden ? 1500 : 2000), { once: true });
             }
-            if (answer.style) addStyle(answer.style);
+            if (answer.style) { hasHidden = true; addStyle(answer.style); }
             for (const text of answer.procedural ?? []) {
               try { procedural.push(JSON.parse(text)); } catch (_) {}
             }
-            if (answer.procedural?.length) runProcedural();
+            if (answer.procedural?.length) { hasHidden = true; runProcedural(); }
             if (answer.collapse?.length) {
+              hasHidden = true;
               for (const url of answer.collapse) collapsed.add(url);
               collapseKnown();
               scheduleSweep(200);
@@ -680,7 +696,35 @@ enum BrowserCosmeticFilterContentBridge {
 
           globalThis.__crestCosmetics = Object.freeze({ apply, pick, command });
 
+          function queueRescan() {
+            if (!observerPaused) {
+              observerPaused = true;
+              observer?.disconnect();
+            }
+            if (rescanQueued || stopped) return;
+            rescanQueued = true;
+            setTimeout(() => {
+              rescanQueued = false;
+              if (stopped) return;
+              if (observerPaused) {
+                observerPaused = false;
+                observer?.observe(document, observerOptions);
+              }
+              if (document.documentElement) scan(document.documentElement);
+              schedule();
+              if (procedural.length && !proceduralTimer) {
+                proceduralTimer = setTimeout(() => { proceduralTimer = 0; if (!stopped) runProcedural(); }, 150);
+              }
+              if (hasHidden) scheduleSweep(500);
+              adopt();
+            }, 500);
+          }
+
           observer = new MutationObserver((records) => {
+            if (records.length >= 64) {
+              queueRescan();
+              return;
+            }
             for (const record of records) {
               if (record.type === "childList") {
                 for (const node of record.addedNodes) scan(node);
@@ -693,10 +737,10 @@ enum BrowserCosmeticFilterContentBridge {
             if (procedural.length && !proceduralTimer) {
               proceduralTimer = setTimeout(() => { proceduralTimer = 0; if (!stopped) runProcedural(); }, 150);
             }
-            scheduleSweep(500);
+            if (hasHidden) scheduleSweep(500);
             adopt();
           });
-          observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "id", "src", "data"] });
+          observer.observe(document, observerOptions);
 
           // The first ask names only the document, so the site's filters can
           // apply before it renders; what it shows follows as it appears.

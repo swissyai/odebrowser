@@ -117,13 +117,29 @@ final class BrowserCredentialPageState<FillTarget> {
         guard let request = fillRequest,
             request.id == requestID,
             fillAllowed(from: .saved, into: request.passwordKind),
-            credential.descriptor.spaceID == spaceID,
-            credential.descriptor.origin == request.origin,
+            fillVaults.contains(credential.descriptor.spaceID),
+            fills(request.origin, from: credential.descriptor),
             let target = fillTargets[requestID]
         else {
             throw BrowserCredentialFillError.staleOrMismatchedRequest
         }
         return (request, target)
+    }
+
+    private func fills(_ origin: CredentialOrigin, from descriptor: CredentialDescriptor) -> Bool {
+        descriptor.origin == origin || ((try? core.fills(origin, from: [descriptor.origin]))?.first == true)
+    }
+
+    private var fillVaults: [UUID] {
+        guard let workspace = core.state.workspaces.values.first(where: { $0.spaces.model(spaceID) != nil }),
+            let space = workspace.spaces.model(spaceID)
+        else { return [spaceID] }
+        let primaryID = space.membership?.primaryID ?? space.id
+        let deleting = Set(workspace.spaceDeletions.map(\.spaceID))
+        let groupIDs = workspace.spaces.models
+            .filter { ($0.id == primaryID || $0.membership?.primaryID == primaryID) && !deleting.contains($0.id) }
+            .map(\.id)
+        return groupIDs.isEmpty ? [spaceID] : groupIDs
     }
 
     func generatedPasswordFillContext(

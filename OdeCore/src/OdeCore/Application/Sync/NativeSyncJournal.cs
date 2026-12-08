@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -24,11 +26,13 @@ public sealed class NativeSyncJournal {
 
     public const int MaximumBytes = 64 * 1024 * 1024;
     public const int MaximumRecords = 250_000;
+    private static readonly ConditionalWeakTable<JsonObject, byte[]> EncodedRecords = new();
+    private static readonly HashSet<string> EmptyRecordNames = new(StringComparer.Ordinal);
     private readonly byte[]? rawBytes;
     private readonly int lazyRecordCount;
     private readonly int lazyPendingCount;
     private readonly Lazy<ParsedJournal> parsed;
-    private readonly Lazy<byte[]> encoded;
+    private readonly StagedHistorySnapshot? stagedHistory;
     private ParsedJournal Materialized => parsed.Value;
     internal bool IsMaterialized => parsed.IsValueCreated;
     internal IEnumerable<JsonObject> Records => Materialized.Records.Values;
@@ -50,7 +54,7 @@ public sealed class NativeSyncJournal {
         lazyRecordCount = other.lazyRecordCount;
         lazyPendingCount = other.lazyPendingCount;
         parsed = other.parsed;
-        encoded = other.encoded;
+        stagedHistory = other.stagedHistory;
     }
 
     private NativeSyncJournal(byte[] rawBytes, int recordCount, int pendingCount) {
@@ -58,20 +62,20 @@ public sealed class NativeSyncJournal {
         lazyRecordCount = recordCount;
         lazyPendingCount = pendingCount;
         parsed = new(() => ParseFull(this.rawBytes), LazyThreadSafetyMode.ExecutionAndPublication);
-        encoded = new(() => this.rawBytes, LazyThreadSafetyMode.PublicationOnly);
     }
 
     /// The journal `source`, a stored journal parsed once, which it takes
     /// over: nothing else may hold it.
     internal NativeSyncJournal(JsonObject source) : this(ParseObject(source)) { }
 
-    private NativeSyncJournal(ParsedJournal alreadyParsed) {
+    private NativeSyncJournal(ParsedJournal alreadyParsed, StagedHistorySnapshot? stagedHistory = null) {
         parsed = new(alreadyParsed);
-        encoded = new(Encode, true);
+        this.stagedHistory = stagedHistory;
     }
 
-    private NativeSyncJournal(JsonObject metadata, Dictionary<string, JsonObject> records, HashSet<string> pending)
-        : this(new ParsedJournal(metadata, records, pending)) { }
+    private NativeSyncJournal(JsonObject metadata, Dictionary<string, JsonObject> records, HashSet<string> pending,
+        StagedHistorySnapshot? stagedHistory = null)
+        : this(new ParsedJournal(metadata, records, pending), stagedHistory) { }
 
     /// The journal of a device that has staged nothing yet: no records, the
     /// clock at zero, and every record category synced.
@@ -103,73 +107,104 @@ public sealed class NativeSyncJournal {
     /// `logicalClock`, `preferences`, `records` and `pendingRecordIDs` using
     /// a zero-allocation reader, returning `schemaVersion` and record counts
     /// without materializing the `JsonObject` DOM.
+    private readonly record struct StoredJournalHeader {
+        public int SchemaVersion { get; init; }
+        public int RecordCount { get; init; }
+        public int PendingCount { get; init; }
+        public bool HasSchemaVersion { get; init; }
+        public bool HasDeviceId { get; init; }
+        public bool HasLogicalClock { get; init; }
+        public bool HasPreferences { get; init; }
+        public bool HasRecords { get; init; }
+        public bool HasPending { get; init; }
+    }
+
     internal static void ValidateStored(ReadOnlySpan<byte> bytes, out int schemaVersion, out int recordCount, out int pendingCount) {
         if (bytes.Length is 0 or > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
         var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { MaxDepth = 64 });
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             throw new JsonException("Sync journal must be a JSON object.");
-        schemaVersion = 0;
-        recordCount = 0;
-        pendingCount = 0;
-        bool hasSchemaVersion = false, hasDeviceId = false, hasLogicalClock = false,
-            hasPreferences = false, hasRecords = false, hasPending = false;
-        while (reader.Read()) {
-            if (reader.TokenType == JsonTokenType.EndObject) break;
-            if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Expected property name.");
-            string property = reader.GetString()!;
-            if (!reader.Read()) throw new JsonException("Unexpected end of journal.");
-            switch (property) {
-                case "schemaVersion":
-                    if (reader.TokenType != JsonTokenType.Number || !TryReadInt(ref reader, out schemaVersion))
-                        throw new InvalidOperationException("Invalid schemaVersion.");
-                    hasSchemaVersion = true;
-                    break;
-                case "deviceID":
-                    ValidateIdentity(ref reader);
-                    hasDeviceId = true;
-                    break;
-                case "logicalClock":
-                    if (reader.TokenType != JsonTokenType.Number || !TryReadULong(ref reader))
-                        throw new InvalidOperationException("Invalid logicalClock.");
-                    hasLogicalClock = true;
-                    break;
-                case "preferences":
-                    if (reader.TokenType != JsonTokenType.StartObject)
-                        throw new InvalidOperationException("Sync preferences must be an object.");
-                    reader.Skip();
-                    hasPreferences = true;
-                    break;
-                case "records":
-                    if (reader.TokenType != JsonTokenType.StartArray)
-                        throw new InvalidOperationException("Sync records must be an array.");
-                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) {
-                        recordCount++;
-                        if (recordCount > MaximumRecords) throw new BrowserRuleException(BrowserRule.SyncRecordLimit);
-                        if (reader.TokenType != JsonTokenType.StartObject)
-                            throw new InvalidOperationException("Sync record must be an object.");
-                        reader.Skip();
-                    }
-                    hasRecords = true;
-                    break;
-                case "pendingRecordIDs":
-                    if (reader.TokenType != JsonTokenType.StartArray)
-                        throw new InvalidOperationException("Sync pendingRecordIDs must be an array.");
-                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) {
-                        pendingCount++;
-                        reader.Skip();
-                    }
-                    hasPending = true;
-                    break;
-                default:
-                    reader.Skip();
-                    break;
-            }
-        }
+        var header = new StoredJournalHeader();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            header = ReadStoredProperty(ref reader, header);
         if (reader.Read()) throw new JsonException("Trailing tokens after sync journal.");
-        if (!hasSchemaVersion) throw new KeyNotFoundException("Missing schemaVersion.");
-        if (schemaVersion > 1) return;
-        if (!hasDeviceId || !hasLogicalClock || !hasPreferences || !hasRecords || !hasPending)
+        RequireStoredHeader(header);
+        (schemaVersion, recordCount, pendingCount) = (header.SchemaVersion, header.RecordCount, header.PendingCount);
+    }
+
+    private static StoredJournalHeader ReadStoredProperty(ref Utf8JsonReader reader, StoredJournalHeader header) {
+        if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Expected property name.");
+        string property = reader.GetString()!;
+        if (!reader.Read()) throw new JsonException("Unexpected end of journal.");
+        switch (property) {
+            case "schemaVersion":
+                return header with { SchemaVersion = ReadRequiredSchemaVersion(ref reader, out _), HasSchemaVersion = true };
+            case "deviceID":
+                ValidateIdentity(ref reader);
+                return header with { HasDeviceId = true };
+            case "logicalClock":
+                ValidateLogicalClock(ref reader, out _);
+                return header with { HasLogicalClock = true };
+            case "preferences":
+                if (reader.TokenType != JsonTokenType.StartObject)
+                    throw new InvalidOperationException("Sync preferences must be an object.");
+                reader.Skip();
+                return header with { HasPreferences = true };
+            case "records":
+                return header with { RecordCount = CountRecords(ref reader, out _), HasRecords = true };
+            case "pendingRecordIDs":
+                return header with { PendingCount = CountArrayItems(ref reader, out _), HasPending = true };
+            default:
+                reader.Skip();
+                return header;
+        }
+    }
+
+    private static void RequireStoredHeader(StoredJournalHeader header) {
+        if (!header.HasSchemaVersion) throw new KeyNotFoundException("Missing schemaVersion.");
+        if (header.SchemaVersion > 1) return;
+        if (!header.HasDeviceId || !header.HasLogicalClock || !header.HasPreferences || !header.HasRecords || !header.HasPending)
             throw new KeyNotFoundException("Missing required sync journal fields.");
+    }
+
+    private static int ReadRequiredSchemaVersion(ref Utf8JsonReader reader, out bool seen) {
+        if (reader.TokenType != JsonTokenType.Number || !TryReadInt(ref reader, out int value))
+            throw new InvalidOperationException("Invalid schemaVersion.");
+        seen = true;
+        return value;
+    }
+
+    private static void ValidateLogicalClock(ref Utf8JsonReader reader, out bool seen) {
+        if (reader.TokenType != JsonTokenType.Number || !TryReadULong(ref reader))
+            throw new InvalidOperationException("Invalid logicalClock.");
+        seen = true;
+    }
+
+    private static int CountRecords(ref Utf8JsonReader reader, out bool seen) {
+        if (reader.TokenType != JsonTokenType.StartArray)
+            throw new InvalidOperationException("Sync records must be an array.");
+        int count = 0;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) {
+            count++;
+            if (count > MaximumRecords) throw new BrowserRuleException(BrowserRule.SyncRecordLimit);
+            if (reader.TokenType != JsonTokenType.StartObject)
+                throw new InvalidOperationException("Sync record must be an object.");
+            reader.Skip();
+        }
+        seen = true;
+        return count;
+    }
+
+    private static int CountArrayItems(ref Utf8JsonReader reader, out bool seen) {
+        if (reader.TokenType != JsonTokenType.StartArray)
+            throw new InvalidOperationException("Sync pendingRecordIDs must be an array.");
+        int count = 0;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) {
+            count++;
+            reader.Skip();
+        }
+        seen = true;
+        return count;
     }
 
     internal static NativeSyncJournal FromValidated(byte[] rawBytes, int recordCount, int pendingCount) =>
@@ -260,6 +295,97 @@ public sealed class NativeSyncJournal {
     /// journal holds no such record.
     internal Guid? SpaceOf(string name) => Materialized.Records.TryGetValue(name, out var record) ? new SyncJournalRecord(record).SpaceId : null;
 
+    /// The journal after staging `session`, a typed session whose unchanged
+    /// per-Space history lists reuse the history records already staged when
+    /// sync preferences and Space cleanup allow it.
+    internal NativeSyncJournal Stage(SessionState session, SyncDeletionReason reason, double now,
+        IReadOnlyDictionary<string, SyncDeletionReason>? removals = null) {
+        var state = Materialized;
+        var preferences = state.Metadata["preferences"]!;
+        var policy = NativeSyncProjection.Preferences(preferences);
+        var cleaning = session.SpaceDeletions.Select(deletion => deletion.SpaceId).ToHashSet();
+        bool duplicateSpaces = HasDuplicateSpaces(session.Spaces);
+        var (reusedSpaces, preservedHistory) = FindReusableHistory(session.Spaces, cleaning, duplicateSpaces, policy.HistoryAndArchive);
+        var projectedSession = ProjectableSession(session, policy.HistoryAndArchive, reusedSpaces);
+        var encodedSession = StoredSessionCodec.Encode(projectedSession);
+        var payloads = NativeSyncProjection.Project(encodedSession, preferences, state.Records.Values);
+        var result = StageCore(payloads, ArchiveReasons(encodedSession), cleaning, reason, now, removals, preservedHistory, out var desired);
+        if (duplicateSpaces) return result;
+        var nextSpaces = BuildStagedHistory(session.Spaces, cleaning, reusedSpaces, desired, policy.HistoryAndArchive);
+        return result.WithStagedHistory(new(policy.HistoryAndArchive, nextSpaces));
+    }
+
+    private static bool HasDuplicateSpaces(IReadOnlyList<SpaceState> spaces) {
+        var seen = new HashSet<Guid>();
+        foreach (var space in spaces)
+            if (!seen.Add(space.Id)) return true;
+        return false;
+    }
+
+    private (HashSet<Guid>? ReusedSpaces, HashSet<string>? PreservedHistory) FindReusableHistory(
+        IReadOnlyList<SpaceState> spaces, HashSet<Guid> cleaning, bool duplicateSpaces, bool syncedHistory) {
+        if (duplicateSpaces || stagedHistory is not { } prior || prior.SyncedHistoryAndArchive != syncedHistory)
+            return (null, null);
+        HashSet<Guid>? reusedSpaces = null;
+        HashSet<string>? preservedHistory = null;
+        foreach (var space in spaces) {
+            if (cleaning.Contains(space.Id)) continue;
+            if (!prior.Spaces.TryGetValue(space.Id, out var cached) || !ReferenceEquals(cached.Entries, space.History)) continue;
+            reusedSpaces ??= [];
+            reusedSpaces.Add(space.Id);
+            if (cached.RecordNames.Count > 0) {
+                preservedHistory ??= new(StringComparer.Ordinal);
+                preservedHistory.UnionWith(cached.RecordNames);
+            }
+        }
+        return (reusedSpaces, preservedHistory);
+    }
+
+    private static SessionState ProjectableSession(SessionState session, bool syncedHistory, HashSet<Guid>? reusedSpaces) =>
+        !syncedHistory || reusedSpaces is { Count: > 0 }
+            ? session with {
+                Spaces = [.. session.Spaces.Select(space =>
+                    !syncedHistory || reusedSpaces?.Contains(space.Id) == true
+                        ? space with { History = [] }
+                        : space)]
+            }
+            : session;
+
+    private static Dictionary<Guid, ArchiveReason> ArchiveReasons(JsonObject encodedSession) =>
+        NativeSyncProjection.Items(encodedSession, StoredSessionCodec.Key.Spaces)
+            .SelectMany(space => NativeSyncProjection.Items(space!, StoredSessionCodec.Key.ArchivedTabs))
+            .ToDictionary(archived => Id(archived![StoredSessionCodec.Key.Tab]![StoredSessionCodec.Key.Id]),
+                archived => Known(NativeSyncProjection.ArchiveReasonName(archived!)));
+
+    private Dictionary<Guid, (IReadOnlyList<HistoryEntryState> Entries, HashSet<string> RecordNames)> BuildStagedHistory(
+        IReadOnlyList<SpaceState> spaces, HashSet<Guid> cleaning, HashSet<Guid>? reusedSpaces,
+        Dictionary<string, JsonObject> desired, bool syncedHistory) {
+        var projectedHistory = syncedHistory ? CollectProjectedHistory(desired) : null;
+        var nextSpaces = new Dictionary<Guid, (IReadOnlyList<HistoryEntryState> Entries, HashSet<string> RecordNames)>();
+        foreach (var space in spaces) {
+            if (cleaning.Contains(space.Id)) continue;
+            if (reusedSpaces?.Contains(space.Id) == true) nextSpaces[space.Id] = stagedHistory!.Spaces[space.Id];
+            else if (!syncedHistory) nextSpaces[space.Id] = (space.History, EmptyRecordNames);
+            else nextSpaces[space.Id] = (space.History, projectedHistory?.GetValueOrDefault(space.Id) ?? EmptyRecordNames);
+        }
+        return nextSpaces;
+    }
+
+    private static Dictionary<Guid, HashSet<string>>? CollectProjectedHistory(Dictionary<string, JsonObject> desired) {
+        Dictionary<Guid, HashSet<string>>? projectedHistory = null;
+        foreach (var (name, payload) in desired) {
+            if (SyncPayloadType.Of(payload) != SyncPayloadType.History) continue;
+            var spaceId = Id(PayloadSpace(payload));
+            projectedHistory ??= [];
+            if (!projectedHistory.TryGetValue(spaceId, out var names)) {
+                names = new(StringComparer.Ordinal);
+                projectedHistory[spaceId] = names;
+            }
+            names.Add(name);
+        }
+        return projectedHistory;
+    }
+
     /// The journal after staging `session`, a whole session in the stored
     /// format that nothing else holds, under this journal's preferences.
     /// Records it no longer holds are deleted, where their absence authorizes a
@@ -267,12 +393,13 @@ public sealed class NativeSyncJournal {
     /// for `reason`; `now` in seconds since 2001 dates the tombstones.
     internal NativeSyncJournal Stage(JsonObject session, SyncDeletionReason reason, double now,
         IReadOnlyDictionary<string, SyncDeletionReason>? removals = null) {
+        var state = Materialized;
         var archiveReasons = NativeSyncProjection.Items(session, StoredSessionCodec.Key.Spaces)
             .SelectMany(space => NativeSyncProjection.Items(space!, StoredSessionCodec.Key.ArchivedTabs))
             .ToDictionary(archived => Id(archived![StoredSessionCodec.Key.Tab]![StoredSessionCodec.Key.Id]),
                 archived => Known(NativeSyncProjection.ArchiveReasonName(archived!)));
-        return Stage(NativeSyncProjection.Project(session, Preferences, Materialized.Records.Values), archiveReasons, Cleaning(session), reason, now,
-            removals);
+        return Stage(NativeSyncProjection.Project(session, state.Metadata["preferences"]!, state.Records.Values), archiveReasons,
+            Cleaning(session), reason, now, removals);
     }
 
     /// The journal after staging `payloads`, everything a session holds that
@@ -280,44 +407,71 @@ public sealed class NativeSyncJournal {
     /// tab was archived, and a record of a Space in `cleaning`, whose deletion
     /// is under way on this device, is left as it is.
     internal NativeSyncJournal Stage(JsonArray payloads, IReadOnlyDictionary<Guid, ArchiveReason> archiveReasons,
-        IReadOnlySet<Guid> cleaning, SyncDeletionReason reason, double now, IReadOnlyDictionary<string, SyncDeletionReason>? removals = null) {
+        IReadOnlySet<Guid> cleaning, SyncDeletionReason reason, double now, IReadOnlyDictionary<string, SyncDeletionReason>? removals = null) =>
+        StageCore(payloads, archiveReasons, cleaning, reason, now, removals, preservedHistory: null, out _);
+
+    private NativeSyncJournal StageCore(JsonArray payloads, IReadOnlyDictionary<Guid, ArchiveReason> archiveReasons,
+        IReadOnlySet<Guid> cleaning, SyncDeletionReason reason, double now, IReadOnlyDictionary<string, SyncDeletionReason>? removals,
+        HashSet<string>? preservedHistory, out Dictionary<string, JsonObject> desired) {
+        var state = Materialized;
+        var preferences = state.Metadata["preferences"]!;
         var draft = new Draft(this);
-        var desired = draft.Desired(payloads, cleaning);
-        // Parent evidence is from the accepted journal before staging.
-        var accepted = Materialized.Records.Values.Select(r => new SyncJournalRecord(r)).ToArray();
-        var spaces = accepted.Where(r => r.KindName == SyncRecordKind.Space.Name).Select(r => r.SpaceId).ToHashSet();
-        var folders = accepted.Where(r => r.KindName == SyncRecordKind.Folder.Name).ToDictionary(r => r.Id);
+        desired = draft.Desired(payloads, cleaning, preservedHistory);
         foreach (var (name, payload) in desired.OrderBy(p => p.Key, StringComparer.Ordinal)) {
             if (draft.Records.TryGetValue(name, out var existing)
                 && NativeSyncEvaluator.Equivalent(new SyncJournalRecord(existing).Payload, payload)) continue;
             draft.Records[name] = draft.Save(payload);
             draft.Pending.Add(name);
         }
+        StageDeletions(draft, state.Records.Values, desired, archiveReasons, cleaning, preferences, reason, now, removals, preservedHistory);
+        return draft.Finish();
+    }
+
+    private static void StageDeletions(Draft draft, IEnumerable<JsonObject> existingRecords,
+        Dictionary<string, JsonObject> desired, IReadOnlyDictionary<Guid, ArchiveReason> archiveReasons, IReadOnlySet<Guid> cleaning,
+        JsonNode preferences, SyncDeletionReason reason, double now, IReadOnlyDictionary<string, SyncDeletionReason>? removals,
+        HashSet<string>? preservedHistory) {
+        HashSet<Guid>? spaces = null;
+        Dictionary<Guid, SyncJournalRecord>? folders = null;
         foreach (var (name, json) in draft.Records.ToArray()) {
+            if (desired.ContainsKey(name) || preservedHistory?.Contains(name) == true) continue;
             var record = new SyncJournalRecord(json);
-            if (cleaning.Contains(record.SpaceId)) continue;
-            if (record.Payload is not { } payload) continue;
-            var type = SyncPayloadType.Of(payload);
-            var value = SyncPayload.ValueOf(payload);
-            if (!type.SyncsUnder(Preferences, value) || desired.ContainsKey(name)) continue;
-            SyncDeletionReason? deletion;
-            if (!type.IsPortable(value)) deletion = SyncDeletionReason.Superseded;
-            else {
-                if (!spaces.Contains(record.SpaceId) || !AncestryArrived(type.ParentFolder(value), folders)) continue;
-                deletion = type.DeletionReason(value, archiveReasons.GetValueOrDefault(record.Id),
-                    desired.ContainsKey(SyncRecordKind.Space.RecordName(record.SpaceId)), removals?.GetValueOrDefault(name) ?? reason);
-            }
+            if (cleaning.Contains(record.SpaceId) || record.Payload is not { } payload) continue;
+            var deletion = DeletionForRecord(name, record, payload, existingRecords, desired, archiveReasons, preferences, reason,
+                removals, ref spaces, ref folders);
             if (deletion is null) continue;
             draft.Records[name] = draft.Delete(json, deletion, now);
             draft.Pending.Add(name);
         }
-        return draft.Finish();
     }
+
+    private static SyncDeletionReason? DeletionForRecord(string name, SyncJournalRecord record, JsonObject payload,
+        IEnumerable<JsonObject> existingRecords, Dictionary<string, JsonObject> desired,
+        IReadOnlyDictionary<Guid, ArchiveReason> archiveReasons, JsonNode preferences, SyncDeletionReason reason,
+        IReadOnlyDictionary<string, SyncDeletionReason>? removals,
+        ref HashSet<Guid>? spaces, ref Dictionary<Guid, SyncJournalRecord>? folders) {
+        var type = SyncPayloadType.Of(payload);
+        var value = SyncPayload.ValueOf(payload);
+        if (!type.SyncsUnder(preferences, value)) return null;
+        if (!type.IsPortable(value)) return SyncDeletionReason.Superseded;
+        if (spaces is null) {
+            var accepted = existingRecords.Select(r => new SyncJournalRecord(r)).ToArray();
+            spaces = accepted.Where(r => r.KindName == SyncRecordKind.Space.Name).Select(r => r.SpaceId).ToHashSet();
+            folders = accepted.Where(r => r.KindName == SyncRecordKind.Folder.Name).ToDictionary(r => r.Id);
+        }
+        if (!spaces.Contains(record.SpaceId) || !AncestryArrived(type.ParentFolder(value), folders!)) return null;
+        return type.DeletionReason(value, archiveReasons.GetValueOrDefault(record.Id),
+            desired.ContainsKey(SyncRecordKind.Space.RecordName(record.SpaceId)), removals?.GetValueOrDefault(name) ?? reason);
+    }
+
+    private NativeSyncJournal WithStagedHistory(StagedHistorySnapshot snapshot) =>
+        new(Materialized, snapshot);
 
     /// The journal after merging `incoming`, records in the journal's form:
     /// a record it lacks is taken, and one it holds resolves with the local
     /// copy. A resolution that is neither side's waits to upload.
     internal NativeSyncJournal Merge(JsonArray incoming) {
+        if (incoming.Count == 0) return this;
         var draft = new Draft(this);
         foreach (var (name, remote) in draft.Arrive(incoming)) {
             if (!draft.Records.TryGetValue(name, out var local)) {
@@ -350,17 +504,19 @@ public sealed class NativeSyncJournal {
     /// tombstones.
     internal NativeSyncJournal Overwrite(JsonObject session, JsonArray cloud, double now,
         IReadOnlyDictionary<string, SyncDeletionReason>? removals = null) {
+        var state = Materialized;
+        var preferences = state.Metadata["preferences"]!;
         var draft = new Draft(this);
         foreach (var (name, remote) in draft.Arrive(cloud)) draft.Records[name] = remote;
         var cleaning = Cleaning(session);
-        var desired = draft.Desired(NativeSyncProjection.Project(session, Preferences, Materialized.Records.Values), cleaning);
+        var desired = draft.Desired(NativeSyncProjection.Project(session, preferences, state.Records.Values), cleaning);
         draft.Pending.Clear();
         foreach (string name in draft.Records.Keys.Union(desired.Keys).Order(StringComparer.Ordinal).ToArray()) {
             if (draft.Records.TryGetValue(name, out var held) && cleaning.Contains(new SyncJournalRecord(held).SpaceId)) continue;
             if (desired.TryGetValue(name, out var payload)) draft.Records[name] = draft.Save(payload);
             else {
                 if (new SyncJournalRecord(draft.Records[name]).Payload is { } old
-                    && !SyncPayloadType.Of(old).SyncsUnder(Preferences, SyncPayload.ValueOf(old))) continue;
+                    && !SyncPayloadType.Of(old).SyncsUnder(preferences, SyncPayload.ValueOf(old))) continue;
                 draft.Records[name] = draft.Delete(draft.Records[name], removals?.GetValueOrDefault(name) ?? SyncDeletionReason.Superseded, now);
             }
             draft.Pending.Add(name);
@@ -431,7 +587,7 @@ public sealed class NativeSyncJournal {
             string name = upload.Record.Kind.RecordName(upload.Record.Id);
             if (state.Records.TryGetValue(name, out var record) && new SyncJournalRecord(record).Version == upload.Version) queued.Remove(name);
         }
-        return new(state.Metadata.DeepClone().AsObject(), state.Records, queued);
+        return new(state.Metadata.DeepClone().AsObject(), state.Records, queued, stagedHistory);
     }
 
     /// How this journal compares with `cloud`, every record the cloud holds;
@@ -483,17 +639,56 @@ public sealed class NativeSyncJournal {
 
     #region Actions - Encoding
 
-    public byte[] Read() => encoded.Value;
+    public byte[] Read() => rawBytes ?? Encode();
+
+    /// Ensures the encoded journal fits within `MaximumBytes` without retaining
+    /// or allocating a full serialized buffer on the heap.
+    internal void ValidateSize() {
+        if (rawBytes is not null) {
+            if (rawBytes.Length > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
+            return;
+        }
+        using var writer = new Utf8JsonWriter(Stream.Null);
+        WriteTo(writer);
+        writer.Flush();
+        if (writer.BytesCommitted > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
+    }
+
+    private static byte[] EncodedRecord(JsonObject record) =>
+        EncodedRecords.GetValue(record, static json => {
+            var buffer = new ArrayBufferWriter<byte>(512);
+            using (var writer = new Utf8JsonWriter(buffer)) json.WriteTo(writer);
+            return buffer.WrittenSpan.ToArray();
+        });
 
     private byte[] Encode() {
         var state = Materialized;
-        var value = state.Metadata.DeepClone().AsObject();
-        value["records"] = new JsonArray(state.Records.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.DeepClone()).ToArray());
-        value["pendingRecordIDs"] = new JsonArray(state.Pending.Order(StringComparer.Ordinal)
-            .Select(id => state.Records[id][SyncJournalRecord.Key.Id]!.DeepClone()).ToArray());
-        var result = Encoding.UTF8.GetBytes(value.ToJsonString());
-        if (result.Length > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
-        return result;
+        var buffer = new ArrayBufferWriter<byte>(Math.Max(4096, state.Records.Count * 256));
+        using (var writer = new Utf8JsonWriter(buffer)) WriteTo(writer, state);
+        if (buffer.WrittenCount > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    private void WriteTo(Utf8JsonWriter writer) => WriteTo(writer, Materialized);
+
+    private static void WriteTo(Utf8JsonWriter writer, ParsedJournal state) {
+        writer.WriteStartObject();
+        foreach (var (key, node) in state.Metadata) {
+            writer.WritePropertyName(key);
+            if (node is null) writer.WriteNullValue();
+            else node.WriteTo(writer);
+        }
+        writer.WritePropertyName("records");
+        writer.WriteStartArray();
+        foreach (var (_, record) in state.Records.OrderBy(p => p.Key, StringComparer.Ordinal))
+            writer.WriteRawValue(EncodedRecord(record), skipInputValidation: true);
+        writer.WriteEndArray();
+        writer.WritePropertyName("pendingRecordIDs");
+        writer.WriteStartArray();
+        foreach (var id in state.Pending.Order(StringComparer.Ordinal))
+            state.Records[id][SyncJournalRecord.Key.Id]!.WriteTo(writer);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     #endregion
@@ -514,6 +709,12 @@ public sealed class NativeSyncJournal {
     #endregion
 
     #region Types
+
+    /// Per-Space history references whose sync records this journal already
+    /// holds under `SyncedHistoryAndArchive`.
+    private sealed record StagedHistorySnapshot(
+        bool SyncedHistoryAndArchive,
+        Dictionary<Guid, (IReadOnlyList<HistoryEntryState> Entries, HashSet<string> RecordNames)> Spaces);
 
     /// One update of the journal under way: copies of its records, of what
     /// waits to upload and of its clock, which a new journal takes only once
@@ -556,7 +757,8 @@ public sealed class NativeSyncJournal {
         /// The payloads by record name that `payloads` stage, each keeping the
         /// additive fields the record it replaces carried, skipping those of a
         /// Space in `cleaning`.
-        public Dictionary<string, JsonObject> Desired(JsonArray payloads, IReadOnlySet<Guid> cleaning) {
+        public Dictionary<string, JsonObject> Desired(JsonArray payloads, IReadOnlySet<Guid> cleaning,
+            HashSet<string>? preservedHistory = null) {
             var desired = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
             foreach (var node in payloads) {
                 var payload = node!.AsObject();
@@ -572,10 +774,12 @@ public sealed class NativeSyncJournal {
                     && new SyncJournalRecord(other).Payload is { } held)
                     previousPayload = SyncPayload.Envelope(type.Kind, type.Holding(counterpart.Subject(SyncPayload.ValueOf(held))));
                 payload = NativeSyncCompatibility.Preserve(payload, previousPayload);
-                if (!desired.TryAdd(SyncJournalRecord.NameOf(SyncJournalRecord.IdentityOf(payload)), payload))
+                string name = SyncJournalRecord.NameOf(SyncJournalRecord.IdentityOf(payload));
+                if (preservedHistory?.Contains(name) == true || !desired.TryAdd(name, payload))
                     throw new BrowserRuleException(BrowserRule.DuplicateSyncRecord);
             }
-            if (desired.Count > MaximumRecords) throw new BrowserRuleException(BrowserRule.SyncRecordLimit);
+            if (desired.Count + (preservedHistory?.Count ?? 0) > MaximumRecords)
+                throw new BrowserRuleException(BrowserRule.SyncRecordLimit);
             return desired;
         }
 

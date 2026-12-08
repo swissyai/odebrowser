@@ -25,6 +25,8 @@ public sealed class AddressIndex {
     /// Each entry taken apart for completion, by its identity; null until
     /// completion first reads it.
     private ImmutableDictionary<Guid, AddressCandidate>? candidates;
+    /// Flat snapshot of `candidates` for zero-allocation iteration across keystrokes.
+    private AddressCandidate[]? candidateList;
     private readonly IReadOnlyList<HistoryEntryState>? history;
 
     #endregion
@@ -53,11 +55,17 @@ public sealed class AddressIndex {
 
     /// Every entry taken apart for completing addresses.
     public IEnumerable<AddressCandidate> Candidates() {
-        if (candidates is { } made) return made.Values;
-        var built = ImmutableDictionary.CreateBuilder<Guid, AddressCandidate>();
-        foreach (var entry in history ?? []) Add(built, entry);
-        candidates = built.ToImmutable();
-        return candidates.Values;
+        if (candidateList is { } flat) return flat;
+        if (candidates is null) {
+            var built = ImmutableDictionary.CreateBuilder<Guid, AddressCandidate>();
+            foreach (var entry in history ?? []) Add(built, entry);
+            candidates = built.ToImmutable();
+        }
+        var array = new AddressCandidate[candidates.Count];
+        int index = 0;
+        foreach (var entry in candidates) array[index++] = entry.Value;
+        candidateList = array;
+        return array;
     }
 
     private static AddressIndex Made(IReadOnlyList<HistoryEntryState> history) {

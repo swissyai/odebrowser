@@ -12,6 +12,14 @@ namespace OdeCore.Contracts;
 /// dropped among the pinned tabs.
 public sealed record DropIntoList(Guid WorkspaceId, Guid WindowId, Guid SpaceId, TabSelection Selection, TabPlacement Section,
     Guid? FolderId, Guid? BeforeTabId, Guid? BeforeFolderId) : SidebarDrop(WorkspaceId, WindowId, SpaceId, Selection) {
+    #region Variables
+
+    /// Reordering inside one Space stages once drags pause, as `MoveTab` and
+    /// `MoveFolder` do; emptying a folder still upgrades to a synchronous save.
+    internal override SyncStaging? DropStaging => SyncStaging.Edit;
+
+    #endregion
+
     #region Actions - Session
 
     internal override SessionIntent Committed(NativeSessionAuthority.Lift lift, IIdSource ids) {

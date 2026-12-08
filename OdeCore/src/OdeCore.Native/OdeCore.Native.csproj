@@ -6,9 +6,13 @@
     <IsAotCompatible>true</IsAotCompatible>
     <OptimizationPreference>Size</OptimizationPreference>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <!-- The apps' deployment target (project.yml), which the content filter is built for too. -->
     <AppleMinOSVersion>26.1</AppleMinOSVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../OdeCore/OdeCore.csproj" />
   </ItemGroup>

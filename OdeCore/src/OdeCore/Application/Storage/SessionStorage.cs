@@ -226,15 +226,7 @@ internal sealed class SessionStorage : IDisposable {
             int partReads = validated is null ? 0 : 1;
             var connection = SqliteConnection.Open(path, Sqlite.OpenReadWrite | Sqlite.OpenCreate);
             try {
-                RequireVersion(connection.ReadUserVersion());
-                connection.Execute("PRAGMA journal_mode=WAL");
-                connection.Execute("PRAGMA journal_size_limit=4194304");
-                connection.Execute("PRAGMA synchronous=FULL");
-                connection.InTransaction(() => {
-                    connection.Execute("CREATE TABLE IF NOT EXISTS checkpoint (part TEXT PRIMARY KEY, data BLOB NOT NULL)");
-                    connection.CreateDeviceTables();
-                    connection.Execute($"PRAGMA user_version={StorageVersion}");
-                });
+                EnsureOpenSchema(connection);
                 Dictionary<string, byte[]> parts;
                 if (validated is { } earlier) {
                     parts = earlier.Parts;
@@ -269,6 +261,23 @@ internal sealed class SessionStorage : IDisposable {
     private static void CreateDirectory(string directory) {
         if (OperatingSystem.IsWindows()) System.IO.Directory.CreateDirectory(directory);
         else System.IO.Directory.CreateDirectory(directory, OwnerOnly);
+    }
+
+    private static void EnsureOpenSchema(SqliteConnection connection) {
+        int version = connection.ReadUserVersion();
+        RequireVersion(version);
+        if (!string.Equals(connection.ReadJournalMode(), "wal", StringComparison.OrdinalIgnoreCase)) {
+            connection.Execute("PRAGMA journal_mode=WAL");
+        }
+        connection.Execute("PRAGMA journal_size_limit=4194304");
+        connection.Execute("PRAGMA synchronous=FULL");
+        if (version != StorageVersion || !connection.HasExpectedSchema()) {
+            connection.InTransaction(() => {
+                connection.Execute("CREATE TABLE IF NOT EXISTS checkpoint (part TEXT PRIMARY KEY, data BLOB NOT NULL)");
+                connection.CreateDeviceTables();
+                if (version != StorageVersion) connection.Execute($"PRAGMA user_version={StorageVersion}");
+            });
+        }
     }
 
     private static string[] WithSidecars(string path) => [path, .. SidecarSuffixes.Select(suffix => path + suffix)];
@@ -448,41 +457,51 @@ internal sealed class SessionStorage : IDisposable {
 
     private void Run() {
         while (true) {
-            bool takeRecovery = false;
-            bool writePending = false;
-            lock (queue) {
-                while (!pendingIsNew && !recoveryRequested && !stopping) Monitor.Wait(queue);
-                if (!pendingIsNew && !recoveryRequested) return;
-                if (recoveryRequested) {
-                    takeRecovery = true;
-                    recoveryRequested = false;
-                }
-                if (pendingIsNew) {
-                    while (!stopping && !expedited && !recoveryRequested) {
-                        long remainingTicks = pendingDeadline - System.Diagnostics.Stopwatch.GetTimestamp();
-                        if (remainingTicks <= 0) break;
-                        long remainingMs = Math.Max(1,
-                            (remainingTicks * 1000 + System.Diagnostics.Stopwatch.Frequency - 1) / System.Diagnostics.Stopwatch.Frequency);
-                        Monitor.Wait(queue, TimeSpan.FromMilliseconds(remainingMs));
-                    }
-                    if (recoveryRequested) {
-                        takeRecovery = true;
-                        recoveryRequested = false;
-                    }
-                    if (pendingIsNew && (stopping || expedited || System.Diagnostics.Stopwatch.GetTimestamp() >= pendingDeadline)) {
-                        pendingIsNew = false;
-                        expedited = false;
-                        pendingDeadline = 0;
-                        writePending = true;
-                    }
-                }
-            }
+            var (takeRecovery, writePending) = NextWorkerWork();
+            if (!takeRecovery && !writePending) return;
             if (takeRecovery) WritePendingRecoveryCheckpoint();
             if (writePending) {
                 Announce(WriteBehind());
                 Announce(WriteDeviceBehind());
                 WriteRemovedBehind();
             }
+        }
+    }
+
+    private (bool TakeRecovery, bool WritePending) NextWorkerWork() {
+        bool takeRecovery = false;
+        bool writePending = false;
+        lock (queue) {
+            while (!pendingIsNew && !recoveryRequested && !stopping) Monitor.Wait(queue);
+            if (!pendingIsNew && !recoveryRequested) return (false, false);
+            if (recoveryRequested) {
+                takeRecovery = true;
+                recoveryRequested = false;
+            }
+            if (pendingIsNew) {
+                WaitPendingDeadlineLocked();
+                if (recoveryRequested) {
+                    takeRecovery = true;
+                    recoveryRequested = false;
+                }
+                if (pendingIsNew && (stopping || expedited || System.Diagnostics.Stopwatch.GetTimestamp() >= pendingDeadline)) {
+                    pendingIsNew = false;
+                    expedited = false;
+                    pendingDeadline = 0;
+                    writePending = true;
+                }
+            }
+        }
+        return (takeRecovery, writePending);
+    }
+
+    private void WaitPendingDeadlineLocked() {
+        while (!stopping && !expedited && !recoveryRequested) {
+            long remainingTicks = pendingDeadline - System.Diagnostics.Stopwatch.GetTimestamp();
+            if (remainingTicks <= 0) break;
+            long remainingMs = Math.Max(1,
+                (remainingTicks * 1000 + System.Diagnostics.Stopwatch.Frequency - 1) / System.Diagnostics.Stopwatch.Frequency);
+            Monitor.Wait(queue, TimeSpan.FromMilliseconds(remainingMs));
         }
     }
 

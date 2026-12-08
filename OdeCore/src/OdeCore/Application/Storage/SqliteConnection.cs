@@ -89,6 +89,41 @@ internal sealed partial class SqliteConnection : IDisposable {
         return Sqlite.sqlite3_column_int(statement, 0);
     });
 
+    /// The current journal mode reported by `PRAGMA journal_mode`.
+    public string ReadJournalMode() => Query("PRAGMA journal_mode", statement => {
+        if (Sqlite.sqlite3_step(statement) != Sqlite.Row) throw Failure(Sqlite.sqlite3_extended_errcode(handle));
+        return Sqlite.ColumnText(statement, 0);
+    });
+
+    /// Whether every expected checkpoint and device table already exists.
+    public bool HasExpectedSchema() => Query("SELECT name FROM sqlite_master WHERE type='table'", statement => {
+        var existing = new HashSet<string>(StringComparer.Ordinal);
+        while (true) {
+            int result = Sqlite.sqlite3_step(statement);
+            if (result == Sqlite.Done) break;
+            if (result != Sqlite.Row) throw Failure(result);
+            existing.Add(Sqlite.ColumnText(statement, 0));
+        }
+        foreach (string table in ExpectedTables)
+            if (!existing.Contains(table)) return false;
+        return true;
+    });
+
+    private static readonly string[] ExpectedTables = [
+        "checkpoint",
+        "device_window", "device_window_tab", "device_window_split", "device_window_reopen",
+        "device_marker", "device_adoption",
+        "device_site_permission", "device_site_engine", "device_space_engine", "device_engine",
+        "device_shortcut", "device_shortcut_preference",
+        "device_link", "device_link_behavior", "device_link_route", "device_link_site",
+        "device_cloud_transport", "device_cloud_record",
+        "device_setup_draft", "device_palette", "device_search_catalog",
+        "device_download", "device_import_outcome", "device_setup", "device_tab_group",
+        "device_agents", "device_agents_space", "device_agent_space", "device_agent",
+        "device_filter_list", "device_blocking_site", "device_custom_filter_list",
+        "device_custom_filters", "device_content_blocking"
+    ];
+
     private T Query<T>(string sql, Func<nint, T> body) {
         int prepared = Sqlite.sqlite3_prepare_v2(handle, sql, -1, out var statement, 0);
         if (prepared != Sqlite.Ok) throw Failure(prepared);

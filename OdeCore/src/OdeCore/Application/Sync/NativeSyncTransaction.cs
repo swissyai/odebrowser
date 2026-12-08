@@ -39,14 +39,14 @@ internal sealed class NativeSyncTransaction : IDisposable {
     /// `NativeSyncJournal.Acknowledge`.
     internal void Acknowledge(IReadOnlyList<UploadedRecord> uploaded) {
         Journal = Journal.Acknowledge(uploaded);
-        _ = Journal.Read();
+        Journal.ValidateSize();
     }
 
     /// Takes `journal`, computed from this transaction's, as the journal it
     /// commits. Throws when the journal outgrows what sync keeps.
     internal void Adopt(NativeSyncJournal journal) {
         Journal = journal;
-        _ = Journal.Read();
+        Journal.ValidateSize();
     }
 
     /// Stages `session`, deleting each record it lost for the reason `removals`
@@ -54,8 +54,8 @@ internal sealed class NativeSyncTransaction : IDisposable {
     /// since 2001.
     internal void Stage(SessionState session, SyncDeletionReason reason,
         IReadOnlyDictionary<string, SyncDeletionReason> removals, double now) {
-        Journal = Journal.Stage(StoredSessionCodec.Encode(session), reason, now, removals);
-        _ = Journal.Read();
+        Journal = Journal.Stage(session, reason, now, removals);
+        Journal.ValidateSize();
     }
 
     internal bool Seal() => Owner.Seal(this);
