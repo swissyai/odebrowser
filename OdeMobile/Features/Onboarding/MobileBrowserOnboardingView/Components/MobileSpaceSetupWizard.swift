@@ -24,12 +24,21 @@ struct MobileSpaceSetupWizard: View {
     var body: some View {
         VStack(spacing: 0) {
             if let draft {
+                topBar
                 if step == .appearance {
-                    Text("Make it yours")
-                        .font(.title2.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
+                    VStack(alignment: .leading, spacing: OdeSpacing.extraSmall) {
+                        Text("Make it yours")
+                            .font(.largeTitle.weight(.bold))
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Name your first Space and choose a color.")
+                            .font(.subheadline)
+                            .foregroundStyle(SpaceRoleStyle.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+
                     BrowserMobileSpaceAppearanceWorkspace(
                         branding: setup.brandingBinding(for: draft.spaceID),
                         symbol: setup.symbolBinding(for: draft.spaceID),
@@ -37,7 +46,7 @@ struct MobileSpaceSetupWizard: View {
                         spacePicker: spacePicker(for: draft.spaceID), defersDetails: true
                     )
                     .id(draft.spaceID)
-                    footer.padding(20)
+                    footer
                 } else {
                     VStack(spacing: 0) {
                         ScrollView {
@@ -46,13 +55,13 @@ struct MobileSpaceSetupWizard: View {
                                 .padding(20)
                                 .frame(maxWidth: .infinity)
                         }
-                        footer.padding(20)
+                        footer
                     }
                 }
             } else {
                 ContentUnavailableView("Create your first Space", systemImage: "square.grid.2x2")
                 Button("Add Space", action: addSpace).buttonStyle(.odePrimary)
-                footer.padding(20)
+                footer
             }
         }
         .background { BrowserSpaceBannerBackground(branding: branding, surface: .window) }
@@ -61,57 +70,93 @@ struct MobileSpaceSetupWizard: View {
         .onChange(of: setup.spaces.map(\.spaceID)) { _, _ in setup.repairSelection($selectedSpaceID) }
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: OdeSpacing.small) {
-            if let message = errorMessage ?? setup.errorMessage {
-                Text(message).foregroundStyle(SpaceRoleStyle.dangerText).font(.callout)
+    private var topBar: some View {
+        HStack {
+            Button {
+                if step == .appearance { back() } else { step = .appearance }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(SpaceRoleStyle.text)
+                    .frame(width: OdeLayout.minimumHitTarget, height: OdeLayout.minimumHitTarget)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                    }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: OdeSpacing.medium) { navigation }
-                VStack(alignment: .leading, spacing: OdeSpacing.small) { navigation }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back")
+
+            Spacer()
+
+            HStack(spacing: 6) {
+                Capsule()
+                    .fill(SpaceRoleStyle.text.opacity(step == .appearance ? 0.85 : 0.22))
+                    .frame(width: step == .appearance ? 22 : 8, height: 5)
+                Capsule()
+                    .fill(SpaceRoleStyle.text.opacity(step == .lesson ? 0.85 : 0.22))
+                    .frame(width: step == .lesson ? 22 : 8, height: 5)
             }
-            .controlSize(.large)
+            .animation(OdeMotion.selection, value: step)
+            .accessibilityHidden(true)
+
+            Spacer()
+
+            if step == .appearance {
+                Button(action: finish) {
+                    Text("Open Ode")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(SpaceRoleStyle.secondaryText)
+                        .lineLimit(1)
+                        .frame(minHeight: OdeLayout.minimumHitTarget)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.plain)
+                .disabled(draft == nil)
+            } else {
+                Color.clear
+                    .frame(width: OdeLayout.minimumHitTarget, height: OdeLayout.minimumHitTarget)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
     }
 
-    @ViewBuilder private var navigation: some View {
-        Button {
-            if step == .appearance { back() } else { step = .appearance }
-        } label: {
-            Label("Back", systemImage: "arrow.left")
-                .font(.body.weight(.semibold))
-                .frame(minHeight: OdeLayout.minimumHitTarget)
-        }
-        .buttonStyle(.odeSecondary)
-        if step == .appearance {
-            Button(action: finish) {
-                Text("Open Ode")
-                    .font(.body.weight(.semibold))
-                    .frame(minHeight: OdeLayout.minimumHitTarget)
+    private var footer: some View {
+        VStack(alignment: .center, spacing: OdeSpacing.small) {
+            if let message = errorMessage ?? setup.errorMessage {
+                Text(message)
+                    .foregroundStyle(SpaceRoleStyle.dangerText)
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.odeSecondary)
-            .disabled(draft == nil)
             Button {
-                step = .lesson
+                if step == .appearance {
+                    step = .lesson
+                } else {
+                    finish()
+                }
             } label: {
-                Label("Continue", systemImage: "arrow.right")
-                    .font(.body.weight(.semibold))
-                    .frame(minHeight: OdeLayout.minimumHitTarget)
+                HStack(spacing: OdeSpacing.small) {
+                    Text(step == .appearance ? "Continue" : "Open Ode")
+                        .lineLimit(1)
+                    Image(systemName: "arrow.right")
+                        .font(.body.weight(.semibold))
+                }
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.odePrimary)
-            .disabled(draft == nil)
-            .accessibilityIdentifier("space-setup-continue")
-        } else {
-            Button(action: finish) {
-                Label("Open Ode", systemImage: "arrow.right")
-                    .font(.body.weight(.semibold))
-                    .frame(minHeight: OdeLayout.minimumHitTarget)
-            }
-            .buttonStyle(.odePrimary)
+            .controlSize(.large)
             .disabled(draft == nil)
             .accessibilityIdentifier("space-setup-continue")
         }
+        .frame(maxWidth: MobileOnboardingLayout.pageActionsMaximumWidth)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Actions - Spaces

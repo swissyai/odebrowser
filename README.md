@@ -29,7 +29,7 @@ Ode is independent, and is not affiliated with or endorsed by Crest, Paul Davis,
 ## Features
 
 - Spaces, each its own browsing profile with isolated cookies, history and passwords, and Sub-Spaces that share one profile
-- Pinned tabs, favorites, Today tabs, folders, Split View, Peek and Quick Window
+- Up to 24 pinned tabs per Space, Today tabs, nested folders, local-first RSS/Atom and GitHub Live Folders, Split View, Peek, Quick Window and hold-to-cycle `Control-Tab` switcher
 - Arc import: Spaces, pinned tabs, favorites, Today tabs, folders, the archive, recent history, saved passwords and sign-ins
 - Imports from Chrome, Brave, Dia, Edge and other Chromium browsers, Safari, Firefox and Zen: profiles or Spaces, bookmarks, open and pinned tabs, and history; passwords from Chromium browsers through their Keychain item
 - Command Bar with search shortcuts and tab-to-search

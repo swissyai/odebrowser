@@ -102,8 +102,8 @@ Shortcut: **Command-T**
 ## Run a command or open a setting by typing its name {#run-command-by-name}
 
 1. Open the Command Bar.
-2. Type what you want to do, such as archive, downloads, split or reader. Settings pages show too.
-3. Press Return to run it. Initials work as well, such as tsv for Toggle Split View.
+2. Type what you want to do, such as split window, undo split, downloads or reader. Settings pages show too.
+3. Press Return to run it. Initials work as well, such as tsv for Toggle Split View. Longer searches like split windows macos still search the web.
 
 Shortcut: **Command-T**
 

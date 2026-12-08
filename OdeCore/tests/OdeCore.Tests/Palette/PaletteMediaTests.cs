@@ -767,6 +767,39 @@ public sealed partial class BrowserContractsTests {
         return (app, workspace, primary, subSpace);
     }
 
+    [Fact]
+    public void FirstPersonTemporalRecallFindsMediaPlayedInThatWindowWithoutHijackingSearches() {
+        using var directory = new StorageDirectory();
+        var now = new DateTimeOffset(2026, 12, 8, 18, 0, 0, TimeSpan.Zero);
+        var twoDaysAgo = now.AddDays(-2);
+        var fiveDaysAgo = now.AddDays(-5);
+        var (app, engine, workspace, space, page, window) = StoredBrowsing(directory, new TestClock(now));
+        using var disposal = app;
+        Browse(app, engine, page, "https://youtube.com/watch?v=funny1", "Backyard Submarine");
+        Browse(app, engine, page, "https://youtube.com/watch?v=older", "Older Talk");
+        Browse(app, engine, page, "https://podcasts.example/ep/9", "Hardcore History");
+        var tab = TabOf(app, workspace, space);
+        app.Send(new RememberMediaPlayback(workspace, space, tab, "https://youtube.com/watch?v=funny1", "Backyard Submarine", null,
+            null, IsVideo: true, 420, 420, twoDaysAgo));
+        app.Send(new RememberMediaPlayback(workspace, space, tab, "https://youtube.com/watch?v=older", "Older Talk", null,
+            null, IsVideo: true, 900, 900, fiveDaysAgo));
+        app.Send(new RememberMediaPlayback(workspace, space, tab, "https://podcasts.example/ep/9", "Hardcore History", null,
+            null, IsVideo: false, 3600, 1800, twoDaysAgo));
+        app.History!.Flush();
+
+        var recalled = app.Query(new PaletteSuggestions(window, "pull up that funny video i watched 2 days ago", [], [], [], null, null, true, null));
+        var lead = recalled.Groups[0].Rows[0];
+        Assert.Equal("Backyard Submarine", lead.Title);
+        Assert.Equal("https://youtube.com/watch?v=funny1", lead.Address);
+        Assert.True(lead.ContinuesMedia);
+
+        var podcast = app.Query(new PaletteSuggestions(window, "podcast i listened to two days ago", [], [], [], null, null, true, null));
+        Assert.Equal("Hardcore History", podcast.Groups[0].Rows[0].Title);
+
+        var ordinarySearch = app.Query(new PaletteSuggestions(window, "best funny video 2 days ago", [], [], [], null, null, true, null));
+        Assert.Equal(PaletteRowKind.Search, ordinarySearch.Groups[0].Rows[0].Kind);
+    }
+
     /// The first tab `space` holds in `workspace`.
     private static Guid TabOf(OdeApp app, Guid workspace, Guid space) => app.Workspace(workspace).Current.Space(space)!.Tabs[0].Id;
 

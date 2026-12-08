@@ -74,7 +74,11 @@
                     #endif
                 }
                 if let spacePicker {
+                    Divider()
+                        .opacity(0.35)
+                        .padding(.horizontal, 14)
                     spacePicker
+                        .padding(.top, 4)
                 }
             }
             .background { BrowserSpaceBannerBackground(branding: branding) }

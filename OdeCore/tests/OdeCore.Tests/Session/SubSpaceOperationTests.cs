@@ -84,7 +84,7 @@ public sealed partial class BrowserContractsTests {
     public void ASharedPinIsOneTabTheprimaryKeepsAndVisitsGoToThePrimary() {
         var (primary, subSpace) = (Fixed(3_200), Fixed(3_201));
         var pins = Enumerable.Range(0, TabPlacement.PinnedCapacity - 1).Select(index => Fixed(3_210 + index)).ToArray();
-        var (first, second, hidden) = (Fixed(3_230), Fixed(3_231), Fixed(3_232));
+        var (first, second, hidden) = (Fixed(3_250), Fixed(3_251), Fixed(3_252));
         using var device = new TestDevice(SessionOf(
             SpaceOf(primary, Fixed(3_290), "Work", tabs: [.. pins.Select(pin => TabOf(pin, placement: "pinned"))]),
             Joined(SpaceOf(subSpace, Fixed(3_291), "Client",
@@ -126,8 +126,8 @@ public sealed partial class BrowserContractsTests {
     public void APrimaryHandsItsGroupAndRecordsToTheSubSpaceChosenToLeadIt() {
         var (primary, follower, successor, leaving) = (Fixed(3_300), Fixed(3_301), Fixed(3_302), Fixed(3_303));
         var groupProfile = Fixed(3_390);
-        var primaryPins = Enumerable.Range(0, 8).Select(index => Fixed(3_310 + index)).ToArray();
-        var successorPins = Enumerable.Range(0, 6).Select(index => Fixed(3_320 + index)).ToArray();
+        var primaryPins = Enumerable.Range(0, TabPlacement.PinnedCapacity - 4).Select(index => Fixed(3_310 + index)).ToArray();
+        var successorPins = Enumerable.Range(0, 6).Select(index => Fixed(3_350 + index)).ToArray();
         var shared = SpaceOf(primary, groupProfile, "Work", tabs: [.. primaryPins.Select(pin => TabOf(pin, placement: "pinned"))]);
         shared["history"] = new JsonArray(VisitOf(Fixed(3_340), "a", last: 30), VisitOf(Fixed(3_341), "b", last: 40, count: 2));
         var leader = SpaceOf(successor, Fixed(3_392), "Client B",

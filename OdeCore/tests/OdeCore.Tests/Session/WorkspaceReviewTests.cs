@@ -44,7 +44,7 @@ public sealed class WorkspaceReviewTests {
 
     [Fact]
     public void EditsFlagPinnedOverflowPerDestinationAndMatchOnlyIncludedSpaces() {
-        var pinnedTabs = Enumerable.Range(0, 11).Select(index => Tab($"https://pinned.example/{index}", TabPlacement.Pinned)).ToArray();
+        var pinnedTabs = Enumerable.Range(0, TabPlacement.PinnedCapacity - 1).Select(index => Tab($"https://pinned.example/{index}", TabPlacement.Pinned)).ToArray();
         var existing = Space("Work", [.. pinnedTabs, Tab("https://example.com/a")]);
         var first = Tab("https://one.example", TabPlacement.Pinned); var second = Tab("https://two.example", TabPlacement.Pinned);
         var promoted = Tab("https://example.com/a");

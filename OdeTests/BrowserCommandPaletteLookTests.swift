@@ -9,21 +9,20 @@ import XCTest
 /// parts of a title the core marked for what was typed.
 @MainActor
 final class BrowserCommandPaletteLookTests: XCTestCase {
-    func testTheBloomSwellsQuicklyThenFadesAwayWithinTwoThirdsOfASecond() {
+    func testTheBloomSwellsQuicklyThenFadesAwayWithinOneSecond() {
         let duration = KeyframeTimeline(initialValue: BrowserSearchProviderBloom.Frame.rest) {
             BrowserSearchProviderBloom.keyframes
         }.duration
         XCTAssertEqual(duration, BrowserSearchProviderBloom.duration, accuracy: 0.001)
-        XCTAssertGreaterThanOrEqual(duration, 0.6)
-        XCTAssertLessThanOrEqual(duration, 0.7)
+        XCTAssertGreaterThanOrEqual(duration, 0.85)
+        XCTAssertLessThanOrEqual(duration, 1.05)
 
         let start = BrowserSearchProviderBloom.frame(at: 0)
-        let early = BrowserSearchProviderBloom.frame(at: 0.05)
-        let peak = BrowserSearchProviderBloom.frame(at: 0.15)
-        let fading = BrowserSearchProviderBloom.frame(at: 0.45)
+        let early = BrowserSearchProviderBloom.frame(at: 0.08)
+        let peak = BrowserSearchProviderBloom.frame(at: 0.22)
+        let fading = BrowserSearchProviderBloom.frame(at: 0.65)
         let end = BrowserSearchProviderBloom.frame(at: duration)
         XCTAssertEqual(start, .rest)
-        // Ease-out: a third of the rise takes well over a third of the strength.
         XCTAssertGreaterThan(early.strength, 0.4)
         XCTAssertGreaterThanOrEqual(peak.strength, 0.95)
         XCTAssertLessThan(fading.strength, peak.strength)
@@ -38,16 +37,16 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
 
         let brand = BrandColor(red: 1, green: 0, blue: 0, alpha: 1)
         XCTAssertTrue(
-            BrowserSearchProviderGlow.showsAmbientGlow(
+            BrowserSearchProviderGlow.showsExteriorHalo(
                 color: brand, reduceTransparency: false, contrast: .standard))
         XCTAssertFalse(
-            BrowserSearchProviderGlow.showsAmbientGlow(
+            BrowserSearchProviderGlow.showsExteriorHalo(
                 color: nil, reduceTransparency: false, contrast: .standard))
         XCTAssertFalse(
-            BrowserSearchProviderGlow.showsAmbientGlow(
+            BrowserSearchProviderGlow.showsExteriorHalo(
                 color: brand, reduceTransparency: true, contrast: .standard))
         XCTAssertFalse(
-            BrowserSearchProviderGlow.showsAmbientGlow(
+            BrowserSearchProviderGlow.showsExteriorHalo(
                 color: brand, reduceTransparency: false, contrast: .increased))
     }
 

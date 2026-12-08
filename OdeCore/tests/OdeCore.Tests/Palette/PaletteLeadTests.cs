@@ -52,6 +52,16 @@ public sealed partial class BrowserContractsTests {
     [InlineData("close all other tabs", "search", null)]
     [InlineData("open new tab", "search", null)]
     [InlineData("unmute all tabs", "search", null)]
+    [InlineData("split window", "command", "splitWithNextTab")]
+    [InlineData("split view", "command", "splitWithNextTab")]
+    [InlineData("split tab", "command", "splitWithNextTab")]
+    [InlineData("undo split", "command", "separateSplitTabs")]
+    [InlineData("undo split window", "command", "separateSplitTabs")]
+    [InlineData("unsplit", "command", "separateSplitTabs")]
+    [InlineData("split windows", "search", null)]
+    [InlineData("split window vw bus", "search", null)]
+    [InlineData("split windows macos", "search", null)]
+    [InlineData("boost", "search", null)]
     public void ACommandTheTextNamesLeadsOverAWrittenAnswerAboutIt(string text, string kind, string? command) {
         var (session, space) = PaletteSession([]);
         using var device = new TestDevice(session);

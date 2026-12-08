@@ -9,6 +9,7 @@ struct BrowserFolderOrganizationMenu: View {
     let renameFolder: () -> Void
     let changeColor: () -> Void
     let changeIcon: () -> Void
+    let editLiveFeed: () -> Void
     let deleteFolder: () -> Void
 
     @Environment(\.browserInteractionCapabilities) private var capabilities

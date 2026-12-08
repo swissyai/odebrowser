@@ -68,16 +68,20 @@ internal sealed class PaletteLeadRule {
 
     /// The command the text names, ahead of a written answer that may only
     /// say how to run it: its whole title, enough of its title from its
-    /// start, or its title in words around small ones, as "close this window"
-    /// names Close Window. Of several, the one whose title the text leaves
-    /// fewest words of leads, so "close window" runs Close Window rather than
-    /// Close Current Tab or Window.
+    /// start, its title in words around small ones, as "close this window"
+    /// names Close Window, or one of its exact imperative former names, as
+    /// "split window" names Split With Next Tab and "undo split" names
+    /// Separate All Tabs. Single ordinary words in former names (as "boost")
+    /// stay below the search unless the word is a browser word (as "unsplit").
+    /// Of several, the one whose title the text leaves fewest words of leads,
+    /// so "close window" runs Close Window rather than Close Current Tab or
+    /// Window.
     public static readonly PaletteLeadRule NamedCommand = new((context, leading) => {
         if (!leading.Completes) return null;
         var asked = AnswerText.Of(leading.Query.Text);
         var named = leading.Ranked
             .Select(entry => (Entry: entry, Left: entry.Row.Kind != PaletteRowKind.Command ? null
-                : asked.Leaves(entry.Row.Title) ?? (SpellsTitle(leading, entry) ? 0 : null)))
+                : asked.Leaves(entry.Row.Title) ?? (SpellsTitle(leading, entry) || NamesFormerCommand(entry.Row, leading.Query.Text, asked) ? 0 : null)))
             .Where(named => named.Left is not null)
             .OrderBy(named => named.Left).ThenBy(named => named.Entry, PaletteOrder.Comparer)
             .Select(named => named.Entry).ToList();
@@ -208,6 +212,18 @@ internal sealed class PaletteLeadRule {
         return AnswerText.Plain(shown) == typed || AnswerText.Plain(command.Title) == typed
             || command.MenuTitle is { } menu && AnswerText.Plain(menu) == typed
             || AnswerCatalog.Shipped.CommandNames.TryGetValue(command, out var names) && names.Any(name => AnswerText.Plain(name) == typed);
+    }
+
+    /// Whether `text` is, word for word (unstemmed), one of `row.Command`'s
+    /// former names, and is either a multi-word imperative phrase or a browser
+    /// word so ordinary single words ("boost", "zap") and plural web searches
+    /// ("split windows") keep Return on the search.
+    private static bool NamesFormerCommand(PaletteRow row, string text, AnswerText asked) {
+        if (row.Command is not { FormerNames.Count: > 0 } command) return false;
+        if (asked.Words.Count == 0) return false;
+        if (asked.Words.Count == 1 && !AnswerCatalog.Shipped.BrowserWords.Contains(asked.Words[0])) return false;
+        string typed = AnswerText.Plain(text);
+        return command.FormerNames.Any(name => AnswerText.Plain(name) == typed);
     }
 
     /// Whether `asked` is one ordinary word that only begins `row`'s title,

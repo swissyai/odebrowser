@@ -9,6 +9,7 @@ struct BrowserFolderGroupInteractionContext {
     let draftTitle: Binding<String>
     let isChoosingColor: Binding<Bool>
     let isChoosingIcon: Binding<Bool>
+    let isEditingLiveFeed: Binding<Bool>
     let folderSymbol: Binding<String>
     let isConfirmingDeletion: Binding<Bool>
     let collapsedTabVisibility: Binding<BrowserCollapsedFolderTabVisibilityState>

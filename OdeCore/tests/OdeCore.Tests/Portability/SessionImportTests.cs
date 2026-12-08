@@ -302,12 +302,20 @@ public sealed partial class BrowserContractsTests {
 
     [Fact]
     public void PinnedTabsPastWhatOdePinsAreSavedInAFolderOfTheirOwn() {
-        var space = Assert.Single(ReadSession("zen", "zen-overflow", Path.Combine("profile", "zen-sessions.jsonlz4")));
+        using var folder = new BrowserDataFolder();
+        string session = Path.Combine(folder.Path, "zen-sessions.jsonlz4");
+        int totalPins = TabPlacement.PinnedCapacity + 2;
+        string tabsJson = string.Join(",", Enumerable.Range(1, totalPins).Select(index =>
+            $"{{\"entries\":[{{\"url\":\"https://pin{index}.example/\",\"title\":\"Pin {index}\"}}],\"pinned\":true,\"zenEssential\":true,\"zenWorkspace\":\"w\"}}"));
+        File.WriteAllBytes(session, MozillaLz4($"{{\"spaces\":[{{\"uuid\":\"w\",\"name\":\"Work\"}}],\"tabs\":[{tabsJson}]}}"));
+        using var app = Importer();
+        var space = Assert.Single(app.Query(new ReadImport(ImportSource.Zen, [new("profile", "Zen", null, session)])).Spaces);
 
         Assert.Equal(TabPlacement.PinnedCapacity, space.Tabs.Count(tab => tab.Placement == TabPlacement.Pinned));
         var overflow = Assert.Single(space.Folders);
         Assert.Equal(("Imported Pinned Tabs", "pin.slash", TabPlacement.Saved), (overflow.Title, overflow.Symbol, overflow.Location));
-        Assert.Equal(["Pin 13", "Pin 14"], space.Tabs.Where(tab => tab.FolderId == overflow.Id).Select(tab => tab.Title));
+        Assert.Equal([$"Pin {TabPlacement.PinnedCapacity + 1}", $"Pin {TabPlacement.PinnedCapacity + 2}"],
+            space.Tabs.Where(tab => tab.FolderId == overflow.Id).Select(tab => tab.Title));
     }
 
     [Fact]

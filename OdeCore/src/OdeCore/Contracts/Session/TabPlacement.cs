@@ -10,7 +10,7 @@ public sealed class TabPlacement {
     #region Variables
 
     /// The most pinned tabs one Space holds.
-    public const int PinnedCapacity = 12;
+    public const int PinnedCapacity = 24;
 
     // Saved is made before Pinned, which overflows to it; `All` keeps the sections' order.
     public static readonly TabPlacement Saved = new(name: "saved", title: "Saved", symbol: "bookmark.fill", rank: 1, fallbackRank: 2,

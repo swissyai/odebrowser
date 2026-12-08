@@ -236,6 +236,10 @@ struct BrowserCommandPaletteCard: View {
             maximumResultAreaHeight: resultAreaHeight,
             listsUpward: presentation.listsUpward
         )
+        .environment(
+            \.commandPaletteBrandColor,
+            BrowserSearchProviderGlow.activeColor(provider: model.activeProvider, scope: model.activeScope)
+        )
     }
 
     private var showsResults: Bool { !model.groups.isEmpty }

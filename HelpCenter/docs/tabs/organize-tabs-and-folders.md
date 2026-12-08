@@ -80,7 +80,7 @@ Tidy needs intelligence, which is off until you turn it on.
 
 Shortcut: **Command-D**
 
-A Space holds up to 12 pinned tabs.
+A Space holds up to 24 pinned tabs.
 
 ### Unpin a tab {#unpin-tab}
 
@@ -199,7 +199,7 @@ Shortcut: **Option-Command-Down Arrow**
 
 Shortcut: **Control-Tab**
 
-It jumps straight to the tab. There's no tab switcher panel.
+Tap Control-Tab to jump straight back, or hold Control-Tab to cycle recent tabs in the switcher panel.
 
 ### Move a tab up or down the sidebar {#reorder-tabs}
 

@@ -25812,7 +25812,7 @@ struct TabIconMode: Hashable, Sendable {
 
 /// The members of the core's `TabPlacement`. A member's wire tag is its index in `all`.
 struct TabPlacement: Hashable, Sendable {
-    static let pinnedCapacity = 12
+    static let pinnedCapacity = 24
 
     let tag: Int
     var name: String { facts.name }
@@ -25875,7 +25875,7 @@ struct TabPlacement: Hashable, Sendable {
         holdsFolders: false,
         holdsSplits: false,
         isCollapsible: false,
-        capacity: 12,
+        capacity: 24,
         importedSymbol: "pin.fill",
         isGrid: true,
         paletteRow: PaletteRowKind.pinnedTab

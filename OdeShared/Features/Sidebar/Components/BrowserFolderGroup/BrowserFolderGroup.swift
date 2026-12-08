@@ -33,6 +33,7 @@ struct BrowserFolderGroup: View {
     @State private var draftTitle = ""
     @State private var iconRequest: BrowserFolderRuntimeAssignment?
     @State private var colorRequest: BrowserFolderRuntimeAssignment?
+    @State private var liveFeedRequest: BrowserFolderRuntimeAssignment?
     @State private var deletionRequest: BrowserFolderRuntimeAssignment?
     #if os(macOS)
         private var collapsedTabVisibility: BrowserCollapsedFolderTabVisibilityState {
@@ -81,6 +82,7 @@ struct BrowserFolderGroup: View {
             draftTitle: $draftTitle,
             isChoosingColor: colorPresentation,
             isChoosingIcon: iconPresentation,
+            isEditingLiveFeed: liveFeedPresentation,
             folderSymbol: folderSymbolBinding,
             isConfirmingDeletion: deletionPresentation,
             collapsedTabVisibility: Binding(
@@ -152,20 +154,38 @@ struct BrowserFolderGroup: View {
     /// which the folder's view holds until it ends.
     private var hasPendingActions: Bool {
         sidebarInteraction.editingFolderRequest == configuration.folderRuntimeAssignment
-            || colorRequest != nil || iconRequest != nil || deletionRequest != nil
+            || colorRequest != nil || iconRequest != nil || liveFeedRequest != nil || deletionRequest != nil
     }
 
     /// Nested folders are children of the section they move with, so a parent's
     /// measurement, hover surface and lift include the entire expanded subtree.
     private func folderContents(configuration: BrowserFolderGroupConfiguration) -> some View {
-        BrowserSidebarListRows(list: configuration.inside, context: context) { items in
-            if items.isEmpty { BrowserFolderEmptyRunBand(configuration: configuration) }
+        let liveSubscription = BrowserLiveFolderStore.shared.subscription(for: folder.id)
+        return VStack(spacing: 0) {
+            BrowserSidebarListRows(list: configuration.inside, context: context) { items in
+                if items.isEmpty, liveSubscription == nil {
+                    BrowserFolderEmptyRunBand(configuration: configuration)
+                }
+            }
+            .equatable()
+            .browserSidebarReorderSectionIndicator(
+                .tabs(placement: folder.location, folderID: folder.id),
+                state: sidebarInteraction.sidebarReorderState
+            )
+            if let liveSubscription {
+                BrowserLiveFolderFeedRows(
+                    folderID: folder.id,
+                    subscription: liveSubscription
+                ) { url in
+                    guard configuration.isCurrentAndUnlocked else { return }
+                    context.browser.openNewTab(
+                        url: url,
+                        matching: configuration.assignment,
+                        selecting: true
+                    )
+                }
+            }
         }
-        .equatable()
-        .browserSidebarReorderSectionIndicator(
-            .tabs(placement: folder.location, folderID: folder.id),
-            state: sidebarInteraction.sidebarReorderState
-        )
         // Each row says its own depth; this is for what the run draws between
         // them, such as the slot a lift leaves.
         .environment(\.sidebarLayerDepth, depth + 1)
@@ -337,6 +357,19 @@ struct BrowserFolderGroup: View {
         }
     }
 
+    private var liveFeedPresentation: Binding<Bool> {
+        Binding {
+            guard let request = liveFeedRequest else { return false }
+            return isDeferredAssignmentAvailable(request)
+        } set: { isPresented in
+            if isPresented, configuration.isCurrentAndUnlocked {
+                liveFeedRequest = configuration.folderRuntimeAssignment
+            } else if !isPresented {
+                liveFeedRequest = nil
+            }
+        }
+    }
+
     private var deletionPresentation: Binding<Bool> {
         Binding {
             guard let request = deletionRequest else { return false }
@@ -373,6 +406,11 @@ struct BrowserFolderGroup: View {
             !isDeferredAssignmentAvailable(request)
         {
             colorRequest = nil
+        }
+        if let request = liveFeedRequest,
+            !isDeferredAssignmentAvailable(request)
+        {
+            liveFeedRequest = nil
         }
         if let request = deletionRequest,
             !isDeferredAssignmentAvailable(request)

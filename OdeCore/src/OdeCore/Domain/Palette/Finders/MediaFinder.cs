@@ -54,7 +54,7 @@ internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyLis
     };
 
     /// Words that name a kind of media rather than the media, with the kind.
-    private static readonly IReadOnlyDictionary<string, bool> KindWords = new Dictionary<string, bool>(StringComparer.Ordinal) {
+    internal static readonly IReadOnlyDictionary<string, bool> KindWords = new Dictionary<string, bool>(StringComparer.Ordinal) {
         ["podcast"] = false,
         ["audiobook"] = false,
         ["album"] = false,
@@ -70,7 +70,7 @@ internal sealed record MediaRequest(MediaAsking Asking, bool? Kind, IReadOnlyLis
 
     /// Words too small to name anything: never a naming word, and never one
     /// of the words a name is counted by.
-    private static readonly HashSet<string> Small = new(StringComparer.Ordinal) {
+    internal static readonly HashSet<string> Small = new(StringComparer.Ordinal) {
         "a", "an", "the", "of", "to", "in", "on", "for", "and", "or", "with", "my", "your", "our", "how", "what", "is", "are", "was",
         "it", "its", "i", "im", "ive", "me", "you", "we", "at", "by", "from",
     };
@@ -332,6 +332,68 @@ internal sealed class MediaNames {
     #endregion
 }
 
+/// A first-person temporal recall request for media played during a relative
+/// time window, as "video i watched yesterday" or "pull up that funny video
+/// i watched 2 days ago". Always requires explicit first-person playback
+/// phrasing plus a relative time window so ordinary searches never trigger.
+internal sealed record TemporalMediaRequest(HistoryTimeFilter Window, bool? Kind, IReadOnlyList<string> Hints) {
+    private static readonly (string Phrase, bool? Kind)[] Markers = [
+        ("i watched", true),
+        ("i was watching", true),
+        ("did i watch", true),
+        ("was i watching", true),
+        ("i listened", false),
+        ("i was listening", false),
+        ("did i listen", false),
+        ("was i listening", false),
+        ("i played", null),
+        ("i was playing", null),
+        ("did i play", null),
+        ("was i playing", null),
+    ];
+
+    private static readonly HashSet<string> Filler = new(StringComparer.Ordinal) {
+        "pull", "up", "find", "open", "show", "play", "that", "this", "did", "watched", "watching", "watch",
+        "listened", "listening", "listen", "played", "playing", "play",
+    };
+
+    public static TemporalMediaRequest? Of(string text, DateTimeOffset now, TimeZoneInfo zone) {
+        if (HistoryTimeFilter.Of(text, now, zone) is not { } filter) return null;
+        string subject = MediaRequest.Said(filter.Subject.Text);
+        if (subject.Length == 0) return null;
+        string padded = $" {subject} ";
+        bool? kind = null;
+        bool matchedMarker = false;
+        foreach (var (phrase, markerKind) in Markers) {
+            if (!padded.Contains($" {phrase} ", StringComparison.Ordinal)) continue;
+            matchedMarker = true;
+            kind = markerKind;
+            break;
+        }
+        if (!matchedMarker) return null;
+        List<string> hints = [];
+        foreach (string word in subject.Split(' ', StringSplitOptions.RemoveEmptyEntries)) {
+            if (MediaRequest.Small.Contains(word) || Filler.Contains(word)) continue;
+            if (MediaRequest.KindWords.TryGetValue(word, out bool namedKind)) {
+                if (kind is { } existing && existing != namedKind) return null;
+                kind = namedKind;
+                continue;
+            }
+            hints.Add(word);
+        }
+        return new(filter, kind, hints);
+    }
+
+    public int HintMatches(PlayedMedia media) {
+        if (Hints.Count == 0) return 0;
+        var names = MediaNames.Of(media).Everything;
+        int matched = 0;
+        for (int index = 0; index < Hints.Count; index++)
+            if (MediaField.AnyHolds(names, Hints[index]) || MediaField.AnyStarts(names, Hints[index])) matched++;
+        return matched;
+    }
+}
+
 /// What history remembers pages played, for text that plainly asks to go
 /// back to it, read from the newest `Device.MediaReadLimit` remembered:
 /// up to three, those that may lead first, then, for a phrase, what a tab
@@ -371,7 +433,34 @@ internal sealed class MediaFinder : PaletteFinder {
 
     internal override IEnumerable<PaletteCandidate> Find(PaletteContext context, PaletteSource source, PaletteQuery query,
         PaletteSuggestions question, bool narrowed) {
-        if (context.Space is not { } space || MediaRequest.Of(query.Text) is not { } request) yield break;
+        if (context.Space is not { } space) yield break;
+        if (MediaRequest.Of(query.Text) is { } request) {
+            foreach (var candidate in FindContinuing(context, source, space, request)) yield return candidate;
+            yield break;
+        }
+        if (TemporalMediaRequest.Of(query.Text, context.Now, context.Zone) is not { } temporal) yield break;
+        var played = context.PlayedMedia();
+        TabState? Open(PlayedMedia media) => space.Tabs.FirstOrDefault(tab => tab.Id != context.ShownTabId && tab.Url is { } url
+            && new WebAddress(url).Normalized == media.Url);
+        var found = played.Where(media => temporal.Window.Contains(media.PlayedAt)
+                && (temporal.Kind is not { } kind || media.IsVideo is not { } video || video == kind))
+            .OrderByDescending(temporal.HintMatches)
+            .ThenByDescending(media => media.PlayedAt)
+            .Take(MaximumRows);
+        int index = 0;
+        foreach (var media in found) {
+            var open = Open(media);
+            string title = media.Title ?? (media.IsVideo == false ? "Played audio" : "Watched video");
+            string subtitle = $"{HistoryStore.Site(media.Url)} · {When(media.PlayedAt, context.Now, context.Zone)}";
+            var row = (open is null
+                ? PaletteRow.Of(PaletteRowKind.History, title, subtitle, symbol: Symbol(media), address: media.Url)
+                : PaletteRow.Of(PaletteRowKind.Tab, title, subtitle, symbol: Symbol(media), tab: open.Id)) with { ContinuesMedia = true };
+            yield return new PaletteCandidate(row, source, Score - index++, PaletteMemory.Place(media.Url), MayLead: true);
+        }
+    }
+
+    private static IEnumerable<PaletteCandidate> FindContinuing(PaletteContext context, PaletteSource source, SpaceState space,
+        MediaRequest request) {
         var played = context.PlayedMedia();
         bool[] sited = request.Asking == MediaAsking.Phrase ? [] : request.SiteWords(MediaNames.Sites(played, space.History));
         TabState? Open(PlayedMedia media) => space.Tabs.FirstOrDefault(tab => tab.Id != context.ShownTabId && tab.Url is { } url

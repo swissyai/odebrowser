@@ -192,8 +192,13 @@ struct BrowserOnboardingTabLesson: View {
                 .buttonStyle(.odeSecondary)
         }
         if moment != .room {
-            Button("Continue", systemImage: "arrow.right") {
+            Button {
                 moment = moment == .commandBar ? .organization : .room
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Continue")
+                    Image(systemName: "arrow.right")
+                }
             }
             .buttonStyle(.odeSecondary)
         }

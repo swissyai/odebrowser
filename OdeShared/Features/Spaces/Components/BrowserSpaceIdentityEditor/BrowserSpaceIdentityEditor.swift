@@ -34,9 +34,22 @@ struct BrowserSpaceIdentityEditor: View {
                         .padding(.top, OdeSpacing.medium)
                     }
                 } label: {
-                    Text("More options").frame(minHeight: OdeLayout.minimumHitTarget)
+                    Text("More options")
+                        .font(.subheadline.weight(.medium))
+                        .frame(minHeight: OdeLayout.minimumHitTarget)
                         .odeControlPointer()
                 }
+                #if os(iOS)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                    .background(
+                        .ultraThinMaterial, in: RoundedRectangle(cornerRadius: OdeCornerScale.row, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: OdeCornerScale.row, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                    }
+                #endif
             } else {
                 grainToggle
                 iconGroup
@@ -46,7 +59,7 @@ struct BrowserSpaceIdentityEditor: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("space-identity-editor")
         .onAppear {
-            if !isWearingImported, SpaceColorPreset.worn(by: branding) == nil {
+            if !defersDetails, !isWearingImported, SpaceColorPreset.worn(by: branding) == nil {
                 showsCustomOKLCH = true
             }
         }
@@ -56,31 +69,58 @@ struct BrowserSpaceIdentityEditor: View {
 
     private var nameGroup: some View {
         VStack(alignment: .leading, spacing: OdeSpacing.small) {
-            Text("Name").font(.headline)
-            TextField("Space name", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("space-identity-name")
+            Text("Name").font(.subheadline.weight(.semibold))
+            #if os(iOS)
+                TextField("Space name", text: $name)
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(
+                        .ultraThinMaterial, in: RoundedRectangle(cornerRadius: OdeCornerScale.row, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: OdeCornerScale.row, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("space-identity-name")
+            #else
+                TextField("Space name", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("space-identity-name")
+            #endif
         }
+    }
+
+    private var swatchColumns: [GridItem] {
+        #if os(iOS)
+            Array(repeating: GridItem(.flexible(), spacing: OdeSpacing.small), count: 5)
+        #else
+            [GridItem(.adaptive(minimum: OdeLayout.minimumHitTarget), spacing: OdeSpacing.small)]
+        #endif
     }
 
     private var accentGroup: some View {
         let imported = importedSwatchBranding
         return VStack(alignment: .leading, spacing: OdeSpacing.small) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Color").font(.headline)
+                Text("Color").font(.subheadline.weight(.semibold))
                 Spacer()
-                Button(showsCustomOKLCH ? "Hide OKLCH" : "Custom OKLCH") {
-                    showsCustomOKLCH.toggle()
+                Button(showsCustomOKLCH ? "Hide Custom Color" : "Custom Color") {
+                    withAnimation(OdeMotion.selection) {
+                        showsCustomOKLCH.toggle()
+                    }
                 }
                 .buttonStyle(.plain)
-                .font(.caption.weight(.medium))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .odeControlPointer()
                 .accessibilityIdentifier("space-identity-oklch-toggle")
             }
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: OdeLayout.minimumHitTarget), spacing: OdeSpacing.small)],
+                columns: swatchColumns,
                 alignment: .leading, spacing: OdeSpacing.small
             ) {
                 if let imported {
@@ -114,9 +154,9 @@ struct BrowserSpaceIdentityEditor: View {
 
     private var importedCaption: LocalizedStringKey {
         if let importedSourceTitle, !importedSourceTitle.isEmpty {
-            return "Matched from \(importedSourceTitle) in OKLCH"
+            return "Matched from \(importedSourceTitle)"
         }
-        return "Matched in OKLCH"
+        return "Matched color"
     }
 
     private var grainToggle: some View {
@@ -344,11 +384,19 @@ private struct BrowserSpaceIdentityColorDot: View {
 
     // MARK: - Actions - Presentation
 
+    private var dotDiameter: CGFloat {
+        #if os(iOS)
+            30
+        #else
+            24
+        #endif
+    }
+
     var body: some View {
         Button(action: select) {
             Circle()
                 .fill(preset.swatch.color)
-                .frame(width: 24, height: 24)
+                .frame(width: dotDiameter, height: dotDiameter)
                 .padding(3)
                 .overlay {
                     Circle().strokeBorder(isSelected ? Color.primary : .clear, lineWidth: 2)

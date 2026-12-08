@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// The palette card's light in the brand color of the provider or scope it
-/// searches. Entering a provider or colored scope blooms the color around the
-/// full Command Bar (``BrowserSearchProviderBloom``) and leaves a sustained
-/// ambient glow plus a colored edge on the entire card (rather than glowing the
-/// pill text). Reduce Motion skips the entry bloom while keeping the calm
-/// sustained glow; Reduce Transparency and Increase Contrast draw no blur and a
-/// strong edge instead.
+/// searches. Entering a provider or colored scope blooms smoothly around the
+/// outside of the entire Command Bar card (``BrowserSearchProviderBloom``) and
+/// settles into a clean exterior-only halo around the card perimeter so the
+/// typing surface and pill wording stay crisp. Reduce Motion skips the entry
+/// bloom while keeping the calm exterior halo; Reduce Transparency and Increase
+/// Contrast draw no blur and a strong edge instead.
 struct BrowserSearchProviderGlow: ViewModifier {
     let brandColor: BrandColor?
     let triggerKey: String?
@@ -44,34 +44,37 @@ struct BrowserSearchProviderGlow: ViewModifier {
         !reduceTransparency && contrast != .increased
     }
 
-    static func showsAmbientGlow(
+    static func showsExteriorHalo(
         color: BrandColor?, reduceTransparency: Bool, contrast: ColorSchemeContrast
     ) -> Bool {
         color != nil && showsBlur(reduceTransparency: reduceTransparency, contrast: contrast)
     }
 
-    static func ambientOpacity(for colorScheme: ColorScheme) -> Double {
-        colorScheme == .dark
-            ? BrowserCommandPaletteMetrics.providerCardAmbientGlowDarkOpacity
-            : BrowserCommandPaletteMetrics.providerCardAmbientGlowLightOpacity
+    static func exteriorHaloOpacity(for colorScheme: ColorScheme) -> Double {
+        colorScheme == .dark ? 0.42 : 0.28
     }
 
     func body(content: Content) -> some View {
         let showsBlur = Self.showsBlur(reduceTransparency: reduceTransparency, contrast: contrast)
-        let showsAmbient = Self.showsAmbientGlow(
+        let showsHalo = Self.showsExteriorHalo(
             color: brandColor, reduceTransparency: reduceTransparency, contrast: contrast)
         let color = brandColor?.color
         let shape = shape
         content
             .background {
-                shape.fill(showsAmbient ? (color ?? .clear) : .clear)
-                    .padding(-BrowserCommandPaletteMetrics.providerCardAmbientGlowSpread)
-                    .blur(radius: BrowserCommandPaletteMetrics.providerCardAmbientGlowBlur)
-                    .opacity(showsAmbient ? Self.ambientOpacity(for: colorScheme) : 0)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .animation(
-                        OdeMotion.surface.unlessReducingMotion(reduceMotion), value: showsAmbient ? brandColor : nil)
+                ZStack {
+                    shape.stroke(showsHalo ? (color ?? .clear) : .clear, lineWidth: 8)
+                        .padding(-4)
+                        .blur(radius: 14)
+                    shape.stroke(showsHalo ? (color ?? .clear) : .clear, lineWidth: 14)
+                        .padding(-8)
+                        .blur(radius: 26)
+                }
+                .opacity(showsHalo ? Self.exteriorHaloOpacity(for: colorScheme) : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .animation(
+                    OdeMotion.surface.unlessReducingMotion(reduceMotion), value: showsHalo ? brandColor : nil)
             }
             .background {
                 if showsBlur, !reduceMotion {
@@ -108,9 +111,8 @@ struct BrowserSearchProviderGlow: ViewModifier {
 }
 
 /// Entering a search provider: a burst of its blurred brand color blooms out
-/// around the whole card, swelling with an ease-out for about a sixth of a
-/// second, then fades as it drifts a little further, gone at
-/// ``duration``, leaving the card's faint edge.
+/// around the outside of the whole card, swelling smoothly with an ease-out,
+/// then settling into the card's exterior halo by ``duration``.
 enum BrowserSearchProviderBloom {
     struct Frame: Equatable, Sendable {
         /// How strong the color is, from 0 to 1.
@@ -121,27 +123,27 @@ enum BrowserSearchProviderBloom {
         static let rest = Frame(strength: 0, spread: 0)
     }
 
-    static let duration: TimeInterval = 0.65
+    static let duration: TimeInterval = 0.95
     /// A moment to hold the bloom at, in seconds after it starts, for the
     /// test harness to capture; nil plays it as it happens.
     @MainActor static var heldMoment: TimeInterval?
     /// The color's opacity at full strength.
-    static let peakOpacity = 0.8
+    static let peakOpacity = 0.72
     /// The blur at no spread, which grows with the spread.
     static let baseBlur: CGFloat = 14
     /// The brand line left on the card's edge.
-    static let edgeOpacity = 0.4
+    static let edgeOpacity = 0.5
 
     @KeyframesBuilder<Frame>
     static var keyframes: some Keyframes<Frame> {
         KeyframeTrack(\.strength) {
-            LinearKeyframe(1, duration: 0.15, timingCurve: .easeOut)
-            LinearKeyframe(0.9, duration: 0.07)
-            LinearKeyframe(0, duration: 0.43, timingCurve: .easeIn)
+            LinearKeyframe(1, duration: 0.22, timingCurve: .easeOut)
+            LinearKeyframe(0.88, duration: 0.13)
+            LinearKeyframe(0, duration: 0.60, timingCurve: .easeIn)
         }
         KeyframeTrack(\.spread) {
-            LinearKeyframe(14, duration: 0.2, timingCurve: .easeOut)
-            LinearKeyframe(22, duration: 0.45, timingCurve: .easeOut)
+            LinearKeyframe(15, duration: 0.28, timingCurve: .easeOut)
+            LinearKeyframe(24, duration: 0.67, timingCurve: .easeOut)
         }
     }
 
@@ -151,8 +153,8 @@ enum BrowserSearchProviderBloom {
     }
 }
 
-/// One frame of the bloom: the card's outline grown by the spread, filled
-/// with the brand color and blurred, behind the card.
+/// One frame of the bloom: the card's outline grown by the spread, stroked
+/// around the outside perimeter in the brand color and blurred behind the card.
 private struct BrowserSearchProviderBloomLight: View {
     let shape: RoundedRectangle
     let color: Color?
@@ -160,8 +162,8 @@ private struct BrowserSearchProviderBloomLight: View {
 
     var body: some View {
         if let color, frame.strength > 0 {
-            shape.fill(color)
-                .padding(-frame.spread)
+            shape.stroke(color, lineWidth: max(8, frame.spread * 0.75))
+                .padding(-frame.spread * 0.5)
                 .blur(radius: BrowserSearchProviderBloom.baseBlur + frame.spread / 2)
                 .opacity(frame.strength * BrowserSearchProviderBloom.peakOpacity)
                 .allowsHitTesting(false)

@@ -2,18 +2,24 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// Whether the views draw on the Command Bar's selected row, whose
-    /// secondary text is white rather than the panel's gray.
+    /// secondary text matches the selection's contrast-safe ink.
     @Entry var commandPaletteRowIsSelected = false
+    /// The active search provider or colored scope's brand color, which tints
+    /// the selected row highlight in place of the Space's color.
+    @Entry var commandPaletteBrandColor: BrandColor? = nil
 }
 
 /// Secondary text in the Command Bar: the panel's gray on a plain row, and
-/// white at the Space's secondary-label strength on the selected one. A
-/// hierarchical `.secondary` would draw white at half strength there, under
-/// 3:1 at every hue.
+/// the selection's readable ink on the selected one. A hierarchical
+/// `.secondary` would draw white at half strength there, under 3:1 at every hue.
 struct BrowserCommandPaletteDetailStyle: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color.Resolved {
         guard environment.commandPaletteRowIsSelected else {
             return OdePanelDetailStyle().resolve(in: environment)
+        }
+        if let brandColor = environment.commandPaletteBrandColor {
+            let fill = BrowserSearchProviderFill(brand: brandColor)
+            return fill.textColor.opacity(0.82).resolve(in: environment)
         }
         let roles = BrowserCommandPaletteRowButtonStyle.roles(in: environment)
         return Color.white.opacity(roles.commandBarSecondaryLabelOpacity).resolve(in: environment)
@@ -58,7 +64,7 @@ struct BrowserCommandPaletteRowButtonStyle: ButtonStyle {
                 .padding(.horizontal, BrowserCommandPaletteMetrics.rowHorizontalPadding)
                 .frame(minHeight: BrowserCommandPaletteMetrics.resultRowHeight)
                 .contentShape(.rect)
-                .modifier(SelectedForeground(color: isSelected ? .white : nil))
+                .modifier(SelectedForeground(color: isSelected ? selectionTextColor : nil))
                 .environment(\.commandPaletteRowIsSelected, isSelected)
                 .background(
                     isSelected
@@ -71,16 +77,26 @@ struct BrowserCommandPaletteRowButtonStyle: ButtonStyle {
                     // in its label color, a cue beyond its fill.
                     if isSelected, contrast == .increased {
                         shape.strokeBorder(
-                            Color.white.opacity(0.9),
+                            selectionTextColor.opacity(0.9),
                             lineWidth: OdeInteractiveSurfaceMetrics.increasedContrastBorderWidth)
                     }
                 }
         }
 
-        /// The Space's hue, solved deep enough for white text and its
-        /// secondary label at every hue.
+        /// The active provider or scope's brand fill when one is entered,
+        /// otherwise the Space's hue solved deep enough for white text.
         private var selectionFill: Color {
-            BrowserCommandPaletteRowButtonStyle.roles(in: environment).commandBarSelection.color
+            if let brandColor = environment.commandPaletteBrandColor {
+                return BrowserSearchProviderFill(brand: brandColor).fillColor
+            }
+            return BrowserCommandPaletteRowButtonStyle.roles(in: environment).commandBarSelection.color
+        }
+
+        private var selectionTextColor: Color {
+            if let brandColor = environment.commandPaletteBrandColor {
+                return BrowserSearchProviderFill(brand: brandColor).textColor
+            }
+            return .white
         }
     }
 

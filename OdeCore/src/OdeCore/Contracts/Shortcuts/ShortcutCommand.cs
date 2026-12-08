@@ -271,7 +271,8 @@ public sealed class ShortcutCommand {
         searchTerms: "developer tools inspect element webkit safari", whenPageUsesKeys: ShortcutPreference.UseBoth);
     public static readonly ShortcutCommand SplitWithNextTab = new(Kinds.SplitWithNextTab, name: "splitWithNextTab",
         ShortcutSection.Tabs, title: "Split With Next Tab", symbol: "rectangle.split.2x1",
-        searchTerms: "split view cards side by side columns", availableWhen: facts => facts.HasSplitCandidate);
+        searchTerms: "split view cards side by side columns", availableWhen: facts => facts.HasSplitCandidate,
+        formerNames: ["Split Window", "Split View", "Split Screen", "Split Tab", "Split Tabs"]);
     // ⌃⌘←/→ is the one arrow pair left free: ⌥⌘←/→ switch Spaces and ⌥⌘↑/↓ tabs.
     // Splitting a single card stays menu-only because Arc's ⌘⇧+ collides with
     // zoom and ⌘W already closes the focused card.
@@ -289,7 +290,8 @@ public sealed class ShortcutCommand {
     public static readonly ShortcutCommand SeparateSplitTabs = new(Kinds.SeparateSplitTabs, name: "separateSplitTabs",
         ShortcutSection.Tabs, title: "Separate All Tabs", symbol: "rectangle.split.2x1.slash",
         shortcuts: Everywhere(Character("u", Command | Option)), searchTerms: "split view break up unsplit separate cards",
-        availableWhen: ShowingSplit, whenPageUsesKeys: ShortcutPreference.UseBoth);
+        availableWhen: ShowingSplit, whenPageUsesKeys: ShortcutPreference.UseBoth,
+        formerNames: ["Undo Split", "Undo Split View", "Undo Split Window", "Unsplit", "Unsplit Tabs", "Unsplit Window"]);
     // A fixed-direction arrow, not a mirroring backward or forward one: the
     // command names a side of the screen, and it still names that side in a
     // right-to-left layout. ⇧⌘←/→ shadows extend-selection only while a split

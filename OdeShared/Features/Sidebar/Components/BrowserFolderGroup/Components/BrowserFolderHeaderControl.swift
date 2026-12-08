@@ -79,6 +79,12 @@ struct BrowserFolderHeaderControl: View {
                         }
 
                         Spacer(minLength: 8)
+                        if BrowserLiveFolderStore.shared.subscription(for: folder.id) != nil {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.caption2)
+                                .foregroundStyle(SpaceRoleStyle.secondaryText)
+                                .accessibilityLabel("Live Folder")
+                        }
                         if showsTabCounts {
                             BrowserFolderTabCount(folder: folder, space: configuration.context.space).equatable()
                         }

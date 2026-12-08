@@ -18,7 +18,7 @@ Favorites are pinned tabs, Arc's pinned tabs are saved tabs, and Today tabs are 
 | In Arc | In Ode |
 | --- | --- |
 | Command Bar | [Command Bar](../command-palette/) |
-| Favorites | [Pinned tabs](../organize-tabs-and-folders/#pin-tab), at most 12 per Space |
+| Favorites | [Pinned tabs](../organize-tabs-and-folders/#pin-tab), at most 24 per Space |
 | Pinned tabs | [Saved tabs](../organize-tabs-and-folders/#save-tab), above the line |
 | Today, unpinned tabs | [Open tabs](../organize-tabs-and-folders/#sidebar-sections), below the line |
 | Clear, Shift-Command-K | [Clear Unpinned Tabs](../organize-tabs-and-folders/#clear-open-tabs), Shift-Command-K |
@@ -51,7 +51,7 @@ Ode doesn't have notes yet, and Arc's notes don't come over in the import. Copy 
 
 ### Live Folders {#arc-live-folders}
 
-Ode doesn't have Live Folders. Pinned Gmail and Google Calendar tabs can show what's new when you hover over them.
+Right-click any folder in the sidebar and choose Live Feed… to attach an RSS, Atom, or GitHub feed. Live Folders refresh locally when you open them, with no cloud relay.
 
 ### Arc Max, Ask on Page and AI previews {#arc-max}
 
@@ -63,10 +63,10 @@ Arc's Boosts don't come over in the import. Make them again with Page > Style Th
 
 ### The same pinned tabs in every Space {#shared-pins}
 
-Each Space has its own pinned tabs, because each Space has its own sign-ins. Pin the site in each Space where you want it.
+Sub-Spaces inside a Space group share one profile and can share the same pinned tabs. Separate Spaces keep isolated sign-ins and their own pinned tabs.
 
 ### A tab switcher you hold Control-Tab for {#tab-switcher-panel}
 
-Ode has no tab switcher panel. Control-Tab jumps straight to the tab you used last. To pick from your recent tabs, open the Command Bar: Recent Tabs show before you type.
+Hold Control-Tab to open the recent tab switcher panel and cycle through recent tabs. Tap Control-Tab once to jump straight back to the tab you used last.
 
 Sync between Macs and an iPhone app aren't available yet either. See [Sync and iPhone](../sync-across-devices/).

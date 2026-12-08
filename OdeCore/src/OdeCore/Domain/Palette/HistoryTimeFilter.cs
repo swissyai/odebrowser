@@ -11,7 +11,8 @@ internal sealed partial record HistoryTimeFilter(PaletteQuery Subject, DateTimeO
 
     private static readonly SearchValues<char> AddressChars = SearchValues.Create("./:\\");
 
-    [GeneratedRegex(@"^(?<subject>.+?)\s+(?:from\s+)?(?<window>today|yesterday|this\s+week|past\s+week)$",
+    [GeneratedRegex(
+        @"^(?<subject>.+?)\s+(?:from\s+)?(?<window>today|yesterday|this\s+week|past\s+week|last\s+week|(?:[1-9]|[12][0-9]|30|a|one|two|three|four|five|six|seven)\s+days?\s+ago)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Suffix();
 
@@ -47,7 +48,8 @@ internal sealed partial record HistoryTimeFilter(PaletteQuery Subject, DateTimeO
     private static bool EndsWithWindow(ReadOnlySpan<char> text) =>
         text.EndsWith("today", StringComparison.OrdinalIgnoreCase)
         || text.EndsWith("yesterday", StringComparison.OrdinalIgnoreCase)
-        || text.EndsWith("week", StringComparison.OrdinalIgnoreCase);
+        || text.EndsWith("week", StringComparison.OrdinalIgnoreCase)
+        || text.EndsWith("ago", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasAddressLikeWord(string subject) {
         foreach (string word in subject.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
@@ -68,7 +70,27 @@ internal sealed partial record HistoryTimeFilter(PaletteQuery Subject, DateTimeO
         if (window.Equals("today", StringComparison.OrdinalIgnoreCase)) return (todayStart, now, true);
         if (window.Equals("yesterday", StringComparison.OrdinalIgnoreCase))
             return (LocalDayStart(localDate.AddDays(-1), zone), todayStart, false);
+        if (DaysAgo(window) is { } days)
+            return (LocalDayStart(localDate.AddDays(-days), zone), LocalDayStart(localDate.AddDays(-days + 1), zone), false);
+        if (window.StartsWith("last", StringComparison.OrdinalIgnoreCase))
+            return (LocalDayStart(localDate.AddDays(-14), zone), now, true);
         return (LocalDayStart(localDate.AddDays(-7), zone), now, true);
+    }
+
+    private static int? DaysAgo(string window) {
+        if (!window.EndsWith("ago", StringComparison.OrdinalIgnoreCase)) return null;
+        string first = window.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+        if (int.TryParse(first, out int numeric) && numeric is >= 1 and <= 30) return numeric;
+        return first.ToLowerInvariant() switch {
+            "a" or "one" => 1,
+            "two" => 2,
+            "three" => 3,
+            "four" => 4,
+            "five" => 5,
+            "six" => 6,
+            "seven" => 7,
+            _ => null,
+        };
     }
 
     private static DateTimeOffset LocalDayStart(DateTime localDate, TimeZoneInfo zone) {

@@ -8,6 +8,7 @@ struct BrowserFolderOrganizationMenuContent: View {
     let renameFolder: () -> Void
     let changeColor: () -> Void
     let changeIcon: () -> Void
+    let editLiveFeed: () -> Void
     let deleteFolder: () -> Void
 
     init(menu: BrowserFolderOrganizationMenu) {
@@ -18,6 +19,7 @@ struct BrowserFolderOrganizationMenuContent: View {
         renameFolder = menu.renameFolder
         changeColor = menu.changeColor
         changeIcon = menu.changeIcon
+        editLiveFeed = menu.editLiveFeed
         deleteFolder = menu.deleteFolder
     }
 
@@ -37,6 +39,7 @@ struct BrowserFolderOrganizationMenuContent: View {
         Button("Folder Color…", systemImage: "paintpalette") {
             performIfCurrent(changeColor)
         }
+        liveFeedButtons
 
         Button(
             folder.location == .current ? "Move to Saved Tabs" : "Move to Current Tabs",
@@ -95,6 +98,20 @@ struct BrowserFolderOrganizationMenuContent: View {
         Divider()
         Button("Delete Folder", systemImage: "trash", role: .destructive) {
             performIfCurrent(deleteFolder)
+        }
+    }
+
+    @ViewBuilder
+    private var liveFeedButtons: some View {
+        Button("Live Feed…", systemImage: "dot.radiowaves.left.and.right") {
+            performIfCurrent(editLiveFeed)
+        }
+        if BrowserLiveFolderStore.shared.subscription(for: folder.id) != nil {
+            Button("Refresh Live Feed", systemImage: "arrow.clockwise") {
+                performIfCurrent {
+                    Task { await BrowserLiveFolderStore.shared.refresh(folderID: folder.id, force: true) }
+                }
+            }
         }
     }
 

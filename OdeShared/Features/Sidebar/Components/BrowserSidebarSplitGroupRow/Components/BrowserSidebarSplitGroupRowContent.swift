@@ -26,7 +26,14 @@ struct BrowserSidebarSplitGroupRowContent: View {
             }
         }
         .environment(\.sidebarLayerDepth, depth + 1)
-        .padding([.horizontal, .top], BrowserSidebarMetrics.containerPadding)
+        .padding(.horizontal, BrowserSidebarMetrics.containerPadding)
+        .padding(.top, topPadding)
         .padding(.bottom, BrowserSidebarMetrics.containerBottomPadding(tabScale: tabScale))
+    }
+
+    private var topPadding: CGFloat {
+        configuration.metrics.headerHeight < 30
+            ? max(2, BrowserSidebarMetrics.containerPadding - 2)
+            : BrowserSidebarMetrics.containerPadding
     }
 }

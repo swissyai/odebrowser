@@ -664,8 +664,8 @@
       ],
       "steps": [
         "Open the Command Bar.",
-        "Type what you want to do, such as archive, downloads, split or reader. Settings pages show too.",
-        "Press Return to run it. Initials work as well, such as tsv for Toggle Split View."
+        "Type what you want to do, such as split window, undo split, downloads or reader. Settings pages show too.",
+        "Press Return to run it. Initials work as well, such as tsv for Toggle Split View. Longer searches like split windows macos still search the web."
       ],
       "keys": "⌘T",
       "action": {
@@ -1429,7 +1429,7 @@
       "action": {
         "command": "toggleSelectedTabPinned"
       },
-      "note": "A Space holds up to 12 pinned tabs.",
+      "note": "A Space holds up to 24 pinned tabs.",
       "help": "/organize-tabs-and-folders/#pin-tab",
       "related": [
         "unpin-tab",
@@ -2017,7 +2017,7 @@
       "action": {
         "command": "mostRecentTab"
       },
-      "note": "It jumps straight to the tab. There's no tab switcher panel.",
+      "note": "Tap Control-Tab to jump straight back, or hold Control-Tab to cycle recent tabs in the switcher panel.",
       "help": "/organize-tabs-and-folders/#most-recent-tab",
       "related": [
         "switch-tabs-keyboard"
@@ -2471,7 +2471,7 @@
         "screen"
       ],
       "steps": [
-        "Open two pages, then drag one tab from the sidebar onto the other page, or right-click a tab in the sidebar and choose Split with Current Tab.",
+        "Open two pages, then drag one tab from the sidebar onto the other page, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window.",
         "Click a side to choose which page the keyboard and address bar use."
       ],
       "action": {
@@ -2746,7 +2746,7 @@
         "stop"
       ],
       "steps": [
-        "Choose Tabs > Separate All Tabs. Every page becomes its own tab again.",
+        "Choose Tabs > Separate All Tabs, or press Command-T and type undo split or unsplit. Every page becomes its own tab again.",
         "To close all its tabs instead, right-click the Split View in the sidebar and choose Close Split."
       ],
       "keys": "⌥⌘U",
@@ -8814,7 +8814,7 @@
     {
       "id": "arc-live-folders",
       "status": "live",
-      "kind": "missing",
+      "kind": "task",
       "topic": "arc",
       "title": "Live Folders",
       "questions": [
@@ -8835,8 +8835,8 @@
         "updates"
       ],
       "steps": [
-        "Ode doesn't have Live Folders.",
-        "Pinned Gmail and Google Calendar tabs can show what's new when you hover over them."
+        "Right-click any folder in the sidebar and choose Live Feed… to attach an RSS, Atom, or GitHub feed.",
+        "Live Folders refresh locally when you open them, with no cloud relay."
       ],
       "help": "/coming-from-arc/#arc-live-folders",
       "related": [
@@ -8942,8 +8942,8 @@
         "pins"
       ],
       "steps": [
-        "Each Space has its own pinned tabs, because each Space has its own sign-ins.",
-        "Pin the site in each Space where you want it."
+        "Sub-Spaces inside a Space group share one profile and can share the same pinned tabs.",
+        "Separate Spaces keep isolated sign-ins and their own pinned tabs."
       ],
       "help": "/coming-from-arc/#shared-pins",
       "related": [
@@ -9051,7 +9051,7 @@
     {
       "id": "tab-switcher-panel",
       "status": "live",
-      "kind": "missing",
+      "kind": "task",
       "topic": "arc",
       "title": "A tab switcher you hold Control-Tab for",
       "questions": [
@@ -9071,8 +9071,8 @@
         "recent"
       ],
       "steps": [
-        "Ode has no tab switcher panel. Control-Tab jumps straight to the tab you used last.",
-        "To pick from your recent tabs, open the Command Bar: Recent Tabs show before you type."
+        "Hold Control-Tab to open the recent tab switcher panel and cycle through recent tabs.",
+        "Tap Control-Tab once to jump straight back to the tab you used last."
       ],
       "action": {
         "command": "mostRecentTab"

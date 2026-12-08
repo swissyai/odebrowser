@@ -11,7 +11,7 @@ Split View shows two to four tabs side by side in one window. The side you click
 
 ## See two tabs side by side with Split View {#split-view-create}
 
-1. Open two pages, then drag one tab from the sidebar onto the other page, or right-click a tab in the sidebar and choose Split with Current Tab.
+1. Open two pages, then drag one tab from the sidebar onto the other page, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window.
 2. Click a side to choose which page the keyboard and address bar use.
 
 Split With Next Tab needs another available tab in the same sidebar list.
@@ -58,7 +58,7 @@ Shortcut: **Shift-Command-Left Arrow**
 
 ## End a Split View {#split-view-separate}
 
-1. Choose Tabs > Separate All Tabs. Every page becomes its own tab again.
+1. Choose Tabs > Separate All Tabs, or press Command-T and type undo split or unsplit. Every page becomes its own tab again.
 2. To close all its tabs instead, right-click the Split View in the sidebar and choose Close Split.
 
 Shortcut: **Option-Command-U**

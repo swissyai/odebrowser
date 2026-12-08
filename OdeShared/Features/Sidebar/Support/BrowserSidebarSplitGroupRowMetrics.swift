@@ -38,9 +38,9 @@ struct BrowserSidebarSplitGroupRowMetrics: Equatable, Sendable {
     /// header strip.
     static let pointer = BrowserSidebarSplitGroupRowMetrics(
         memberSpacing: 0,
-        headerHeight: 30,
-        headerGlyphSize: 16,
-        headerSpacing: 7
+        headerHeight: 24,
+        headerGlyphSize: 14,
+        headerSpacing: 6
     )
 
     /// A touch shell: the same container, with the members held apart and a
