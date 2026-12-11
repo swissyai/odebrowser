@@ -36,6 +36,7 @@ struct BrowserUtilityListRequest: Equatable, Sendable {
     /// a list without a history reader shows.
     let history: [HistoryEntryState]
     let downloads: [DownloadState]
+    let screenshots: [BrowserRecentScreenshot]
     /// Whether the list reads the history kept beside the session: a history
     /// list of a Space this process may show.
     let readsHistory: Bool
@@ -51,6 +52,7 @@ struct BrowserUtilityListRequest: Equatable, Sendable {
         archivedTabs: [ArchivedTabState],
         history: [HistoryEntryState],
         downloads: [DownloadState],
+        screenshots: [BrowserRecentScreenshot] = [],
         searchText: String,
         filter: BrowserUtilityListFilter,
         readsHistory: Bool = false,
@@ -68,6 +70,7 @@ struct BrowserUtilityListRequest: Equatable, Sendable {
         self.archivedTabs = archivedTabs
         self.history = history
         self.downloads = normalizedDownloads
+        self.screenshots = screenshots
         self.readsHistory = readsHistory
         self.historyLimit = historyLimit
         self.historyRevision = historyRevision
@@ -76,15 +79,16 @@ struct BrowserUtilityListRequest: Equatable, Sendable {
         )
     }
 
-    /// A locked Space yields no rows at all. Copying its history, archive or
-    /// downloads into a request and then blurring the result still materialises
-    /// the titles and URLs the lock exists to withhold, so the gate belongs here
-    /// rather than in the drawing layer.
+    /// A locked Space yields no rows at all. Copying its history, archive,
+    /// downloads or screenshots into a request and then blurring the result still
+    /// materialises the titles, URLs and filenames the lock exists to withhold,
+    /// so the gate belongs here rather than in the drawing layer.
     @MainActor
     init(
         surface: BrowserUtilitySurface,
         space: SpaceModel,
         downloads: [DownloadState],
+        screenshots: [BrowserRecentScreenshot] = [],
         searchText: String,
         filter: BrowserUtilityListFilter,
         isUnlocked: Bool = true,
@@ -97,6 +101,7 @@ struct BrowserUtilityListRequest: Equatable, Sendable {
             archivedTabs: isUnlocked && surface == .archive ? space.archive.entries : [],
             history: isUnlocked && surface == .history ? space.groupHistory : [],
             downloads: isUnlocked && surface == .downloads ? downloads : [],
+            screenshots: isUnlocked && surface == .screenshots ? screenshots : [],
             searchText: searchText,
             filter: filter,
             readsHistory: isUnlocked && surface == .history,
@@ -116,6 +121,7 @@ struct BrowserUtilityListRequest: Equatable, Sendable {
             && lhs.historyGrouping == rhs.historyGrouping
             && lhs.archivedTabs == rhs.archivedTabs
             && lhs.history == rhs.history
+            && lhs.screenshots == rhs.screenshots
             && lhs.readsHistory == rhs.readsHistory
             && lhs.historyLimit == rhs.historyLimit
             && lhs.historyRevision == rhs.historyRevision

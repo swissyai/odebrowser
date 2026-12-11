@@ -34,6 +34,8 @@ struct MobileBrowserSpaceListSheet: View {
                 assignment: request.assignment,
                 spaceAccess: spaceAccess
             )
+        case .screenshots:
+            EmptyView()
         }
     }
 }

@@ -117,7 +117,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Websites can request camera access for calls and other browser features.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Ode accesses Desktop when you select files to upload or save downloads there.</string>
+	<string>Ode accesses Desktop when you select files to upload, save downloads there, or view recent screenshots.</string>
 	<key>NSDockTilePlugIn</key>
 	<string>OdeDockTilePlugin.docktileplugin</string>
 	<key>NSDocumentsFolderUsageDescription</key>

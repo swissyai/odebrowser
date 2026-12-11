@@ -7,6 +7,9 @@ struct BrowserUtilityFilterMenu: View {
     var clearDownloads: (() -> Void)?
     /// Whether any download has ended and can leave the list.
     var canClearDownloads = false
+    var chooseScreenshotsFolder: (() -> Void)?
+    var resetScreenshotsFolder: (() -> Void)?
+    var hasCustomScreenshotsFolder = false
 
     var body: some View {
         Menu {
@@ -36,6 +39,22 @@ struct BrowserUtilityFilterMenu: View {
                         clearDownloads()
                     }
                     .disabled(!canClearDownloads)
+                }
+
+                if let chooseScreenshotsFolder, surface.choosesFolder {
+                    Divider()
+                    Button(
+                        String(localized: "Choose Screenshots Folder…"),
+                        systemImage: "folder",
+                        action: chooseScreenshotsFolder
+                    )
+                    if hasCustomScreenshotsFolder, let resetScreenshotsFolder {
+                        Button(
+                            String(localized: "Use Default Folder"),
+                            systemImage: "arrow.counterclockwise",
+                            action: resetScreenshotsFolder
+                        )
+                    }
                 }
             }
             .odeMenuActionLabelStyle()

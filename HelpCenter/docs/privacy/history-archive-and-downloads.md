@@ -1,13 +1,13 @@
 ---
-title: History and Archive
-description: Find pages you visited, bring back closed tabs from Archive, clear history and choose how long it's kept.
+title: History, Archive and Screenshots
+description: Find pages you visited, bring back closed tabs from Archive, grab recent screenshots on your Mac, and choose how long browsing data is kept.
 slug: /history-archive-and-downloads
-keywords: [history, Archive, archived tabs, closed tabs, clear history, search history, retention]
+keywords: [history, Archive, archived tabs, closed tabs, clear history, search history, retention, screenshots, screen capture]
 ---
 
-# History and Archive
+# History, Archive and Screenshots
 
-History lists the pages you visited and, for a page whose video or audio Ode remembers, where you stopped. Archive holds the tabs you closed or that archived themselves. Both belong to one Space. The Spaces of a [Sub-Space](../sub-spaces/) group share one history.
+History lists the pages you visited and, for a page whose video or audio Ode remembers, where you stopped. Archive holds the tabs you closed or that archived themselves. Both belong to one Space. The Spaces of a [Sub-Space](../sub-spaces/) group share one history. On macOS, Screenshots also lists recent screenshots saved on your Mac so you can drag them into pages and other apps.
 
 ## History
 
@@ -66,6 +66,19 @@ Only video or audio a minute or longer counts, and only while it plays with soun
 3. Click a tab to bring it back.
 
 To find archived tabs from the Command Bar too, turn on Archived Tabs under Sections in Settings > Search.
+
+## Screenshots {#show-screenshots}
+
+On macOS, the Library's Screenshots section shows recent screenshots you took on this Mac (`Command-Shift-3`, `Command-Shift-4`, or `Command-Shift-5`) so you can attach or preview them without leaving the browser.
+
+1. Open the Library at the bottom of the sidebar and choose Screenshots.
+2. Search by filename or open Filter Screenshots to show Today, Past Week or Past Month.
+3. Drag any screenshot into a page's upload box, Finder, Mail, Slack or Messages.
+4. Click a screenshot (or rest the pointer over it and press the Space bar) to preview it in Quick Look, or right-click for Quick Look, Copy File, Show in Finder or Open.
+
+Ode looks for screenshots only while Screenshots is open and visible, and pauses immediately when you switch sections, hide the sidebar or hide the window. Screenshot discovery stays local on your Mac and sends nothing off-device.
+
+If macOS blocks access to your Desktop or configured screenshots folder, click **Choose Screenshots Folder…** (or open Filter Screenshots > Choose Screenshots Folder…) to approve the folder you want Ode to read.
 
 ## How long things are kept
 

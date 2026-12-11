@@ -62,6 +62,7 @@ struct BrowserRootSidebarContent: View {
                 showsAddressChrome: !model.chrome.tabLayout.showsTopBar
             )
         }
+        .environment(\.browserSidebarIsVisible, model.sidebarPresentation.showsSidebar)
         .environment(
             \.browserSpaceQuickPanel,
             BrowserSpaceQuickPanelHost(

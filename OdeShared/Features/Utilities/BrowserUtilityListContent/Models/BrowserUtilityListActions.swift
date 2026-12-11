@@ -17,4 +17,5 @@ struct BrowserUtilityListActions {
     /// Clears the finished, canceled and failed downloads of the Space at the
     /// assignment, where the shell offers it.
     var clearDownloads: ((BrowserSpaceRuntimeAssignment) -> Void)?
+    var performScreenshotAction: ((BrowserRecentScreenshot, BrowserScreenshotAction) -> Void)?
 }

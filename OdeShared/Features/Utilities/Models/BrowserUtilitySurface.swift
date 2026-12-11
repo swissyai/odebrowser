@@ -13,6 +13,7 @@ struct BrowserUtilitySurface: Hashable, Identifiable, Sendable {
         case archive
         case history
         case downloads
+        case screenshots
     }
 
     // MARK: - Static Variables
@@ -58,9 +59,27 @@ struct BrowserUtilitySurface: Hashable, Identifiable, Sendable {
         items: { request in request.downloads.map(BrowserUtilityListItem.download) },
         clearsDownloads: true
     )
+    static let screenshots = BrowserUtilitySurface(
+        kind: .screenshots,
+        name: "screenshots",
+        title: "Screenshots",
+        systemImage: "camera.viewfinder",
+        searchPrompt: "Search Screenshots…",
+        emptyTitle: "No recent screenshots",
+        emptyDescription: "Screenshots taken on this Mac appear here.",
+        noResults: { query in "No screenshots match “\(query)”." },
+        filterLabel: "Filter Screenshots",
+        filters: [.all] + BrowserUtilityListFilter.screenshots,
+        items: { request in request.screenshots.map(BrowserUtilityListItem.screenshot) },
+        choosesFolder: true
+    )
 
     /// The surfaces, in the order the switcher offers them.
-    static let all = [archive, history, downloads]
+    #if os(macOS)
+        static let all = [archive, history, downloads, screenshots]
+    #else
+        static let all = [archive, history, downloads]
+    #endif
 
     // MARK: - Variables
 
@@ -82,6 +101,9 @@ struct BrowserUtilitySurface: Hashable, Identifiable, Sendable {
     /// The filter menu also offers to clear the Space's ended downloads.
     let clearsDownloads: Bool
 
+    /// The filter menu offers choosing a screenshots folder on macOS.
+    let choosesFolder: Bool
+
     private let noResults: @Sendable (String) -> LocalizedStringResource
     private let items: @Sendable (BrowserUtilityListRequest) -> [BrowserUtilityListItem]
 
@@ -102,7 +124,8 @@ struct BrowserUtilitySurface: Hashable, Identifiable, Sendable {
         filters: [BrowserUtilityListFilter],
         items: @escaping @Sendable (BrowserUtilityListRequest) -> [BrowserUtilityListItem],
         clearsHistory: Bool = false,
-        clearsDownloads: Bool = false
+        clearsDownloads: Bool = false,
+        choosesFolder: Bool = false
     ) {
         self.kind = kind
         self.name = name
@@ -117,6 +140,7 @@ struct BrowserUtilitySurface: Hashable, Identifiable, Sendable {
         self.items = items
         self.clearsHistory = clearsHistory
         self.clearsDownloads = clearsDownloads
+        self.choosesFolder = choosesFolder
     }
 
     // MARK: - Actions - Lookup

@@ -14,6 +14,7 @@ struct BrowserUtilityListContent: View {
     let surface: BrowserUtilitySurface
     let space: SpaceModel
     let downloads: [DownloadState]
+    var screenshots: [BrowserRecentScreenshot] = []
     let searchText: String
     let filter: BrowserUtilityListFilter
     let actions: BrowserUtilityListActions
@@ -96,6 +97,7 @@ struct BrowserUtilityListContent: View {
             surface: surface,
             space: space,
             downloads: downloads,
+            screenshots: screenshots,
             searchText: searchText,
             filter: filter,
             isUnlocked: !isLocked,

@@ -55,6 +55,18 @@ struct BrowserUtilityListFilter: Hashable, Identifiable, Sendable {
     ) { $0.needsAttention }
     static let downloads = [downloadsInProgress, downloadsFinished, downloadsNeedsAttention]
 
+    static let screenshotsToday = BrowserUtilityListFilter(
+        name: "screenshots.today",
+        title: "Today",
+        systemImage: "calendar"
+    ) { item, now, calendar in
+        guard case .screenshot(let screenshot) = item else { return false }
+        return calendar.isDate(screenshot.capturedAt, inSameDayAs: now)
+    }
+    static let screenshotsPastWeek = captured(within: 7, .day, name: "screenshots.pastWeek", title: "Past Week")
+    static let screenshotsPastMonth = captured(within: 1, .month, name: "screenshots.pastMonth", title: "Past Month")
+    static let screenshots = [screenshotsToday, screenshotsPastWeek, screenshotsPastMonth]
+
     let name: String
     let title: LocalizedStringResource
     let systemImage: String
@@ -112,6 +124,28 @@ struct BrowserUtilityListFilter: Hashable, Identifiable, Sendable {
             guard case .download(let download) = item else { return false }
             return phase(download.phase)
         }
+    }
+
+    /// Screenshots captured within the last `count` units.
+    private static func captured(
+        within count: Int,
+        _ unit: Calendar.Component,
+        name: String,
+        title: LocalizedStringResource
+    ) -> BrowserUtilityListFilter {
+        BrowserUtilityListFilter(
+            name: name,
+            title: title,
+            systemImage: "calendar.badge.clock",
+            expiry: { item, calendar in
+                guard case .screenshot(let screenshot) = item else { return nil }
+                return calendar.date(byAdding: unit, value: count, to: screenshot.capturedAt)
+            },
+            passes: { item, now, calendar in
+                guard case .screenshot(let screenshot) = item else { return false }
+                return screenshot.capturedAt >= calendar.date(byAdding: unit, value: -count, to: now) ?? .distantPast
+            }
+        )
     }
 
     // MARK: - Actions - Filtering

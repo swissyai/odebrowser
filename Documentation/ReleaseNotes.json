@@ -1755,6 +1755,10 @@
     "folder-sync-passkeys-autofill-and-test-stability": {
       "category": "improved",
       "message": "Watch and safely merge automatic export folders across Macs without overwriting local credentials, clarify local Touch ID passkey status, respect built-in autofill preferences when using external password managers, and harden load-indicator timing tests."
+    },
+    "drag-out-downloads-and-recent-screenshots": {
+      "category": "new",
+      "message": "Drag finished downloads directly onto web pages or other apps from the Downloads popover, and browse and drag recent macOS screenshots straight from the sidebar Library."
     }
   }
 }

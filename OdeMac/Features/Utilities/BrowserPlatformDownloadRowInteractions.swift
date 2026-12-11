@@ -1,27 +1,15 @@
 import SwiftUI
 
-/// What the windowed shell adds to a download's row: a finished file drags
-/// straight out into Finder or another app, and the Space bar shows it in
-/// Quick Look while the pointer rests on its row.
+/// What the windowed shell adds to a download's row: delegates to the shared
+/// file row interactions when the finished file still stands on disk.
 struct BrowserPlatformDownloadRowInteractions: ViewModifier {
+    // MARK: - Variables
+
     let download: DownloadState
 
+    // MARK: - Actions - Body
+
     func body(content: Content) -> some View {
-        if let fileURL = download.savedFileURL() {
-            content
-                .onDrag {
-                    BrowserDownloadFileTransfer.dragItem(for: fileURL)
-                } preview: {
-                    BrowserDownloadDragPreview(fileURL: fileURL)
-                }
-                .onContinuousHover { phase in
-                    switch phase {
-                    case .active: BrowserMacDownloadQuickLook.shared.pointerMoved(over: fileURL)
-                    case .ended: BrowserMacDownloadQuickLook.shared.pointerLeft(fileURL)
-                    }
-                }
-        } else {
-            content
-        }
+        content.modifier(BrowserPlatformFileRowInteractions(fileURL: download.savedFileURL()))
     }
 }

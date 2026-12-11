@@ -24,8 +24,10 @@ Running and just-finished downloads show above the Space icons, up to three at a
 
 ## Drag a download into another app {#drag-download}
 
-1. Show your downloads, or find the file at the bottom of the sidebar.
-2. Drag the finished file into Finder, Mail, Messages or a page's upload box.
+1. Show your downloads, or find the finished file at the bottom of the sidebar.
+2. Drag the finished file into Finder, Mail, Slack, Messages or a web page's upload box or dropzone.
+
+Only finished downloads still on your Mac can be dragged out.
 
 ## Open, preview or delete a downloaded file {#download-actions}
 
@@ -71,3 +73,5 @@ Each Space keeps its finished, canceled and failed downloads when you quit and o
 ## Why Ode asks before quitting {#quit-with-downloads}
 
 Ode asks when a download is still running, because quitting cancels it. Click Keep Browsing to let it finish, or Quit to cancel it.
+
+For dragging recent macOS screenshots into pages or other apps, see [Screenshots](../history-archive-and-downloads/#show-screenshots).

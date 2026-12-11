@@ -4,12 +4,14 @@ enum BrowserUtilityListItem: Identifiable, Sendable {
     case archive(ArchivedTabState)
     case history(HistoryPlace)
     case download(DownloadState)
+    case screenshot(BrowserRecentScreenshot)
 
     var id: BrowserUtilityListItemID {
         switch self {
         case .archive(let item): .archive(item.tab.id)
         case .history(let item): .history(item.url)
         case .download(let item): .download(item.id)
+        case .screenshot(let item): .screenshot(item.id)
         }
     }
 
@@ -18,6 +20,7 @@ enum BrowserUtilityListItem: Identifiable, Sendable {
         case .archive(let item): item.archivedAt
         case .history(let item): item.lastVisitedAt
         case .download(let item): item.createdAt
+        case .screenshot(let item): item.capturedAt
         }
     }
 
@@ -37,6 +40,8 @@ enum BrowserUtilityListItem: Identifiable, Sendable {
                 || BrowserDownloadRowPresentation.status(of: download)
                     .resolvedForSearch()
                     .localizedStandardContains(query)
+        case .screenshot(let screenshot):
+            return screenshot.matches(query)
         }
     }
 }
@@ -45,6 +50,7 @@ enum BrowserUtilityListItemID: Hashable, Sendable {
     case archive(UUID)
     case history(String)
     case download(UUID)
+    case screenshot(URL)
 }
 
 struct BrowserUtilityListSection: Identifiable, Sendable {

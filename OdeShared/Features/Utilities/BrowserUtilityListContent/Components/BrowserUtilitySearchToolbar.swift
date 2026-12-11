@@ -11,6 +11,9 @@ struct BrowserUtilitySearchToolbar: View {
     var clearHistory: (() -> Void)?
     var clearDownloads: (() -> Void)?
     var canClearDownloads = false
+    var chooseScreenshotsFolder: (() -> Void)?
+    var resetScreenshotsFolder: (() -> Void)?
+    var hasCustomScreenshotsFolder = false
     var focusRequest = 0
     var consumeFocusRequest: @MainActor (Int, BrowserUtilitySurface) -> Bool = { _, _ in false }
 
@@ -64,7 +67,10 @@ struct BrowserUtilitySearchToolbar: View {
                 filter: $filter,
                 clearHistory: clearHistory,
                 clearDownloads: clearDownloads,
-                canClearDownloads: canClearDownloads
+                canClearDownloads: canClearDownloads,
+                chooseScreenshotsFolder: chooseScreenshotsFolder,
+                resetScreenshotsFolder: resetScreenshotsFolder,
+                hasCustomScreenshotsFolder: hasCustomScreenshotsFolder
             )
         }
         .accessibilityElement(children: .contain)

@@ -70,6 +70,12 @@ struct BrowserUtilityListRow: View {
                     assignment: assignment,
                     actions: actions
                 )
+
+            case .screenshot(let screenshot):
+                BrowserUtilityScreenshotRow(
+                    screenshot: screenshot,
+                    actions: actions
+                )
             }
         }
         .odeHoverSurface(
@@ -154,7 +160,6 @@ private struct BrowserUtilityDownloadRow: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
-                .browserDownloadFileDrag(download)
                 .accessibilityLabel(Text(verbatim: download.filename))
                 .accessibilityValue(Text(verbatim: accessibilitySummary))
                 .accessibilityHint(Text(primaryDestination.title))
@@ -384,5 +389,108 @@ private struct BrowserDownloadRowLabel: View {
 
     private func etaLabel(_ seconds: TimeInterval) -> String {
         BrowserDownloadRowPresentation.timeRemaining(seconds)
+    }
+}
+
+private struct BrowserUtilityScreenshotRow: View {
+    let screenshot: BrowserRecentScreenshot
+    let actions: BrowserUtilityListActions
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button {
+                perform(.quickLook)
+            } label: {
+                rowLabel
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(Text(verbatim: screenshot.filename))
+            .accessibilityValue(Text(verbatim: subtitleText))
+            .accessibilityHint(Text(BrowserScreenshotAction.quickLook.title))
+            .accessibilityActions { menuItems }
+
+            trailingMenu
+        }
+        .contextMenu { menuItems }
+        .modifier(BrowserPlatformFileRowInteractions(fileURL: screenshot.url))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: screenshot.filename))
+        .accessibilityIdentifier(BrowserUtilityAccessibilityID.screenshotRow(screenshot.url))
+    }
+
+    private var rowLabel: some View {
+        HStack(alignment: .center, spacing: BrowserDownloadRowPresentation.iconSpacing) {
+            BrowserPlatformScreenshotThumbnail(fileURL: screenshot.url, filename: screenshot.filename)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: screenshot.filename)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Text(verbatim: subtitleText)
+                    .font(.caption)
+                    .foregroundStyle(SpaceRoleStyle.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, OdeSpacing.extraSmall)
+        .padding(.vertical, OdeSpacing.small)
+        .contentShape(.rect)
+    }
+
+    private var trailingMenu: some View {
+        ZStack {
+            Image(systemName: "ellipsis.circle")
+                .accessibilityHidden(true)
+
+            Menu {
+                menuItems
+            } label: {
+                Color.clear
+                    .frame(
+                        width: BrowserUtilitySwitcherLayout.buttonSize,
+                        height: BrowserUtilitySwitcherLayout.buttonSize
+                    )
+                    .contentShape(.rect)
+            }
+            .odeMenuActionLabelStyle()
+            .menuIndicator(.hidden)
+            .modifier(BrowserPlatformUtilityFilterMenuStyle())
+            .frame(
+                width: BrowserUtilitySwitcherLayout.buttonSize,
+                height: BrowserUtilitySwitcherLayout.buttonSize
+            )
+            .clipped()
+            .accessibilityLabel(Text(String(localized: "Actions")))
+        }
+        .font(BrowserDownloadRowAction.glyphFont)
+        .foregroundStyle(SpaceRoleStyle.secondaryText)
+        .frame(
+            width: BrowserUtilitySwitcherLayout.buttonSize,
+            height: BrowserUtilitySwitcherLayout.buttonSize
+        )
+        .help(Text(String(localized: "Actions")))
+    }
+
+    @ViewBuilder
+    private var menuItems: some View {
+        ForEach(BrowserScreenshotAction.all) { action in
+            Button(action.title, systemImage: action.symbol) {
+                perform(action)
+            }
+        }
+        .odeMenuActionLabelStyle()
+    }
+
+    private var subtitleText: String {
+        let time = screenshot.capturedAt.formatted(date: .omitted, time: .shortened)
+        guard let fileSize = screenshot.fileSize else { return time }
+        return "\(time) · \(fileSize.formatted(.byteCount(style: .file)))"
+    }
+
+    private func perform(_ action: BrowserScreenshotAction) {
+        actions.performScreenshotAction?(screenshot, action)
     }
 }

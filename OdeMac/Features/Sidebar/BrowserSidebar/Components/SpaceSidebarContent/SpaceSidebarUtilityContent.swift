@@ -32,35 +32,50 @@ struct SpaceSidebarUtilityContent: View {
                 .padding(.horizontal, BrowserSidebarMetrics.layerInset)
                 .padding(.bottom, OdeSpacing.small)
 
-            BrowserUtilitySearchToolbar(
-                surface: surface,
-                searchText: $searchText,
-                filter: $filter,
-                morphNamespace: commandSurfaceNamespace,
-                morph: .utilitySearch(spaceID: space.id),
-                clearHistory: clearHistory,
-                clearDownloads: clearDownloads,
-                canClearDownloads: downloads.contains(where: BrowserDownloadCenter.isClearable),
-                focusRequest: searchFocusRequest,
-                consumeFocusRequest: consumeSearchFocusRequest
-            )
-            .padding(.horizontal, BrowserSidebarMetrics.layerInset)
-            .padding(.bottom, OdeSpacing.extraSmall)
-            .transition(.opacity.combined(with: .move(edge: .trailing)))
+            if surface == .screenshots {
+                BrowserMacRecentScreenshotsUtilityBody(
+                    space: space,
+                    favicons: favicons,
+                    searchText: $searchText,
+                    filter: $filter,
+                    commandSurfaceNamespace: commandSurfaceNamespace,
+                    actions: actions,
+                    dismissOnBlankSpace: dismissOnBlankSpace,
+                    searchFocusRequest: searchFocusRequest,
+                    consumeSearchFocusRequest: consumeSearchFocusRequest
+                )
+                .transition(.opacity)
+            } else {
+                BrowserUtilitySearchToolbar(
+                    surface: surface,
+                    searchText: $searchText,
+                    filter: $filter,
+                    morphNamespace: commandSurfaceNamespace,
+                    morph: .utilitySearch(spaceID: space.id),
+                    clearHistory: clearHistory,
+                    clearDownloads: clearDownloads,
+                    canClearDownloads: downloads.contains(where: BrowserDownloadCenter.isClearable),
+                    focusRequest: searchFocusRequest,
+                    consumeFocusRequest: consumeSearchFocusRequest
+                )
+                .padding(.horizontal, BrowserSidebarMetrics.layerInset)
+                .padding(.bottom, OdeSpacing.extraSmall)
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
 
-            BrowserUtilityListContent(
-                surface: surface,
-                space: space,
-                downloads: downloads,
-                searchText: searchText,
-                filter: filter,
-                actions: actions,
-                dismissOnBlankSpace: dismissOnBlankSpace,
-                favicons: favicons
-            )
-            // A section switch cancels preparation and discards that section's paging/error state.
-            .id(surface)
-            .transition(.opacity)
+                BrowserUtilityListContent(
+                    surface: surface,
+                    space: space,
+                    downloads: downloads,
+                    searchText: searchText,
+                    filter: filter,
+                    actions: actions,
+                    dismissOnBlankSpace: dismissOnBlankSpace,
+                    favicons: favicons
+                )
+                // A section switch cancels preparation and discards that section's paging/error state.
+                .id(surface)
+                .transition(.opacity)
+            }
         } else {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
