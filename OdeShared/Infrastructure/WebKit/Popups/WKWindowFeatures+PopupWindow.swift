@@ -23,4 +23,11 @@ extension WKWindowFeatures {
         guard (bars + [x, y, width, height]).contains(where: { $0 != nil }) else { return false }
         return bars.contains { $0?.boolValue != true }
     }
+
+    var requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize? {
+        BrowserQuickWindowRequest.RequestedContentSize(
+            width: width.map { CGFloat($0.doubleValue) },
+            height: height.map { CGFloat($0.doubleValue) }
+        )
+    }
 }

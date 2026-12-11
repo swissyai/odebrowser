@@ -72,7 +72,7 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     var readerModeState: BrowserReaderModeState { readerModeSession.state }
     var isContentBlockingActive: Bool { contentRuleSession.isActive }
     private(set) var isRequestingDesktopSite = false
-    var isCredentialAccessEnabled: Bool { credentialSession.isEnabled }
+    var isCredentialAccessEnabled: Bool { credentialSession.isEffectiveEnabled }
     /// True once iOS reclaimed this page's web-content process while it was off
     /// screen. Selecting the tab again is what brings the page back.
     var credentialFillRequest: BrowserCredentialFillRequest? { credentialState.fillRequest }
@@ -387,7 +387,7 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         installObservations()
         if allowsCredentialAccess, ownsUserContentController {
             credentialMessageProxy = BrowserCredentialContentBridge.install(
-                in: webView.configuration.userContentController
+                in: webView.configuration.userContentController, enabled: isCredentialAccessEnabled
             ) { [weak self] message in
                 self?.receiveCredentialMessage(message)
             }
@@ -871,6 +871,20 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
 
     func setCredentialAccessEnabled(_ isEnabled: Bool) {
         credentialSession.setEnabled(isEnabled)
+        syncCredentialBridgeEnabled()
+    }
+
+    func syncCredentialBridgeEnabled() {
+        let enabled = isCredentialAccessEnabled
+        let script = "return globalThis.__crestCredentialBridge?.setEnabled(enabled) === true;"
+        Task { @MainActor [weak webView] in
+            _ = try? await webView?.callAsyncJavaScript(
+                script,
+                arguments: ["enabled": enabled],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            )
+        }
     }
 
     func fillCredential(_ credential: BrowserCredential, for requestID: UUID) async throws {

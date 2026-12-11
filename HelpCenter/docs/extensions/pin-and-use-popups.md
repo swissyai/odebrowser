@@ -17,7 +17,9 @@ Extension actions belong to the Space. Pin the ones you use often and leave occa
 2. Find the extension's icon in the extension action area.
 3. Select the icon to run its action or open its popup.
 
-A popup opens below the icon you selected, attached to the Ode window. It closes when you click outside it, press Escape, move or resize the window, or switch to another app.
+A popup opens below the icon you selected, attached to the Ode window, at the size the extension requests (fitted inside your screen). It closes when you click outside it, press Escape, move or resize the window, or switch to another app.
+
+When an extension or site opens a standalone popup window, Ode opens it in a Quick Window sized for the requested content without clipping toolbars or controls inside split views.
 
 Open the icon's menu for more choices: **Extension Settings…**, **Pin to Toolbar**, **Disable Extension**, **Manage Extension…**, **View on Chrome Web Store** and **Remove Extension…**. In a private window the menu offers only the choices that don't change the Space's installation.
 

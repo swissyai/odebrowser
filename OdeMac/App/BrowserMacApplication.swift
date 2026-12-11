@@ -111,6 +111,47 @@ final class BrowserMacApplication {
     ///   - launch: The facts the shell resolved before the application, such
     ///     as its session directory and the updater it started; a launch
     ///     without them resolves its own, which keep no launch record.
+    private struct LaunchServices {
+        let legacyDevice: BrowserLegacyDeviceDefaults
+        let spaceAccess: BrowserSpaceAccessController
+        let passkeyAccess: BrowserPasskeyAccessController
+        let permissionCenter: BrowserSitePermissionCenter
+        let hostedNotificationCenter: BrowserHostedWebNotificationSystemCenter
+        let sidebarDefaults: UserDefaults?
+        let tabStateArchive: (any BrowserTabStateArchiving)?
+        let mediaSessions: BrowserMediaSessionStore
+        let playbackMemory: BrowserMediaPlaybackMemory
+        let systemNowPlaying: BrowserSystemNowPlayingCoordinator?
+        let softwareUpdates: BrowserSoftwareUpdateService
+        let sidebarWidgets: BrowserSidebarWidgetRuntime
+        let transientBrowsing: BrowserTransientBrowsingCoordinator
+        let privateTransientBrowsing: BrowserTransientBrowsingCoordinator
+    }
+
+    private struct LaunchAuxiliary {
+        let tabIconBackfill: BrowserTabIconBackfill?
+        let shortcuts: BrowserShortcutStore
+        let gettingStartedMoves: BrowserGettingStartedMoves
+        let quitPreparation: BrowserQuitPreparation
+        let privateWindowCloseGate: BrowserWindowCloseGate
+        let downloadNotices: BrowserDownloadNotices
+        let engineMoveNotices: BrowserEngineMoveNotices
+        let downloadPrompts: BrowserDownloadPrompts
+        let heldCopy: BrowserHeldCopy?
+        let crashReports: BrowserCrashReports?
+        let automaticExport: BrowserAutomaticExport
+    }
+
+    private struct LaunchUI {
+        let onboardingProgress: BrowserOnboardingProgressStore
+        let startupBehavior: StartupBehavior
+        let chrome: BrowserChromeState
+        let windowCoordinator: BrowserMacWindowCoordinator
+        let privateChrome: BrowserChromeState
+        let filterLists: BrowserFilterListUpdater
+        let spaceSettingsPresentation: BrowserSpaceSettingsPresentationState
+    }
+
     init(
         defaultEngine: (any NativeEngineBinding)? = nil,
         siteControlAnchor: BrowserSiteControlAnchor? = nil,
@@ -121,35 +162,235 @@ final class BrowserMacApplication {
         let launch = Self.prepare(launch, reviewPersistenceID: reviewPersistenceID)
         let launchEnvironment = launch.environment
         let usesIsolatedLaunch = launchEnvironment.requiresIsolation
-        let usesEphemeralProfileStorage =
-            launchEnvironment.usesEphemeralProfileStorage
+        let usesEphemeralProfileStorage = launchEnvironment.usesEphemeralProfileStorage
         BrowserMacWebTextAssistancePreference.configure()
-        BrowserWebKitFeatureFlagStore.configureForLaunch(
-            usesIsolatedLaunch: usesIsolatedLaunch
-        )
+        BrowserWebKitFeatureFlagStore.configureForLaunch(usesIsolatedLaunch: usesIsolatedLaunch)
         let utilityDefaults: UserDefaults? = usesIsolatedLaunch ? nil : .standard
-        presentsInstalledApplicationUI =
-            launchEnvironment.presentsInstalledApplicationUI
+        presentsInstalledApplicationUI = launchEnvironment.presentsInstalledApplicationUI
         launchesInBackground = launchEnvironment.launchesInBackground
-        // Import review and manual setup belong to the currently open wizard.
-        // Retire drafts written by earlier releases before any new window opens.
-        if !usesIsolatedLaunch {
-            BrowserOnboardingLegacyDraftCleanup.clear()
-        }
-        // One core per process. It keeps the session file, every window of
-        // both browsing modes shares it, and standard and private windows each
-        // share one download center over it.
+        if !usesIsolatedLaunch { BrowserOnboardingLegacyDraftCleanup.clear() }
+
+        let legacyDevice = BrowserLegacyDeviceDefaults.read(for: launchEnvironment)
         let core = try BrowserStore.launchCore(sessionDirectory: launch.sessionDirectoryResult)
+        let cloudSync = Self.configureCore(
+            core, defaultEngine: defaultEngine, legacyLinkPreferences: legacyDevice.linkPreferences,
+            usesIsolatedLaunch: usesIsolatedLaunch, usesEphemeralProfileStorage: usesEphemeralProfileStorage)
+        let browser = try BrowserStore.production(core: core, launchEnvironment: launchEnvironment)
+        let privateBrowser = BrowserStore.privateBrowsing(core: core)
+        let services = Self.makeLaunchServices(
+            core: core, browser: browser, privateBrowser: privateBrowser, legacyDevice: legacyDevice,
+            launch: launch, launchEnvironment: launchEnvironment, utilityDefaults: utilityDefaults,
+            presentsInstalledApplicationUI: presentsInstalledApplicationUI)
+        let pages = Self.makeStandardPagePool(
+            browser: browser, usesEphemeralWebsiteDataStores: usesEphemeralProfileStorage, services: services)
+        let privatePages = Self.makePrivatePagePool(privateBrowser: privateBrowser, services: services)
+        let pagePoolRegistry = BrowserPagePoolRegistry(primary: pages, spaceAccess: services.spaceAccess)
+        let auxiliary = Self.makeLaunchAuxiliary(
+            core: core, browser: browser, privateBrowser: privateBrowser, services: services,
+            launch: launch, launchEnvironment: launchEnvironment, pagePoolRegistry: pagePoolRegistry)
+        let ui = Self.makeLaunchUI(
+            core: core, browser: browser, privateBrowser: privateBrowser, pages: pages, privatePages: privatePages,
+            legacyDevice: legacyDevice, launch: launch, launchEnvironment: launchEnvironment,
+            services: services, utilityDefaults: utilityDefaults)
+
+        self.browser = browser
+        self.cloudSync = cloudSync
+        self.privateBrowser = privateBrowser
+        self.hostedNotificationCenter = services.hostedNotificationCenter
+        self.transientBrowsing = services.transientBrowsing
+        self.privateTransientBrowsing = services.privateTransientBrowsing
+        self.spaceAccess = services.spaceAccess
+        self.passkeyAccess = services.passkeyAccess
+        self.onboardingProgress = ui.onboardingProgress
+        self.startupBehavior = ui.startupBehavior
+        self.spaceSettingsPresentation = ui.spaceSettingsPresentation
+        self.filterLists = ui.filterLists
+        self.chrome = ui.chrome
+        self.windowCoordinator = ui.windowCoordinator
+        self.privateChrome = ui.privateChrome
+        self.softwareUpdates = services.softwareUpdates
+        self.sidebarWidgets = services.sidebarWidgets
+        self.pages = pages
+        self.privatePages = privatePages
+        self.pagePoolRegistry = pagePoolRegistry
+        self.mediaSessions = services.mediaSessions
+        self.playbackMemory = services.playbackMemory
+        self.systemNowPlaying = services.systemNowPlaying
+        self.safeMode = launch.safeMode
+        self.pagesWaitAfterUncleanExit = launch.pagesWaitAfterUncleanExit
+        self.tabIconBackfill = auxiliary.tabIconBackfill
+        self.shortcuts = auxiliary.shortcuts
+        self.gettingStartedMoves = auxiliary.gettingStartedMoves
+        self.quitPreparation = auxiliary.quitPreparation
+        self.privateWindowCloseGate = auxiliary.privateWindowCloseGate
+        self.downloadNotices = auxiliary.downloadNotices
+        self.engineMoveNotices = auxiliary.engineMoveNotices
+        self.downloadPrompts = auxiliary.downloadPrompts
+        self.heldCopy = auxiliary.heldCopy
+        self.crashReports = auxiliary.crashReports
+        self.automaticExport = auxiliary.automaticExport
+        self.launchEnvironment = launchEnvironment.coreEnvironment
+        memoryPressure =
+            usesIsolatedLaunch
+            ? nil : BrowserMemoryPressureMonitor(core: core) { [pagePoolRegistry] in pagePoolRegistry.livePools }
+        browser.family.configureSpaceDataCleanup(pagePoolRegistry, from: browser)
+        memoryPressure?.start()
+    }
+
+    private static func makeLaunchUI(
+        core: OdeCore,
+        browser: BrowserStore,
+        privateBrowser: BrowserStore,
+        pages: BrowserPagePool,
+        privatePages: BrowserPagePool,
+        legacyDevice: BrowserLegacyDeviceDefaults,
+        launch: BrowserMacLaunchContext,
+        launchEnvironment: BrowserLaunchEnvironment,
+        services: LaunchServices,
+        utilityDefaults: UserDefaults?
+    ) -> LaunchUI {
+        browser.tabLinkProvider = pages
+        privateBrowser.tabLinkProvider = privatePages
+        browser.tabCopying = pages
+        privateBrowser.tabCopying = privatePages
+        let windowLayouts = BrowserWindowLayouts(defaults: services.sidebarDefaults)
+        core.send(AdoptSetupCompletion(completed: legacyDevice.setupCompleted), orLog: .launch)
+        windowLayouts.adoptLegacyRecords(into: core)
+        browser.sweepAtLaunch()
+        let onboardingProgress = BrowserOnboardingProgressStore(
+            core: core, environment: launchEnvironment.coreEnvironment,
+            forcesSetup: launchEnvironment.forcesMacOnboardingSetup)
+        let startupBehavior = launch.startupBehavior {
+            BrowserMacHarness.storedStartup(of: browser) ?? browser.startupBehavior(for: launchEnvironment)
+        }
+        let initialLayout = windowLayouts.layout(for: BrowserMacWindowRequest.initial.id)
+        let chrome = BrowserChromeState(
+            sidebarIsPresented: initialLayout?.sidebarIsPresented ?? true,
+            utilityPresentation: BrowserUtilityPresentationState(defaults: utilityDefaults))
+        let windowCoordinator = BrowserMacWindowCoordinator(
+            browser: browser, pages: pages, spaceAccess: services.spaceAccess, windowLayouts: windowLayouts,
+            utilityDefaults: utilityDefaults)
+        return LaunchUI(
+            onboardingProgress: onboardingProgress,
+            startupBehavior: startupBehavior,
+            chrome: chrome,
+            windowCoordinator: windowCoordinator,
+            privateChrome: BrowserChromeState(utilityPresentation: BrowserUtilityPresentationState(defaults: nil)),
+            filterLists: BrowserFilterListUpdater(core: core),
+            spaceSettingsPresentation: BrowserSpaceSettingsPresentationState())
+    }
+
+    private static func makeLaunchServices(
+        core: OdeCore,
+        browser: BrowserStore,
+        privateBrowser: BrowserStore,
+        legacyDevice: BrowserLegacyDeviceDefaults,
+        launch: BrowserMacLaunchContext,
+        launchEnvironment: BrowserLaunchEnvironment,
+        utilityDefaults: UserDefaults?,
+        presentsInstalledApplicationUI: Bool
+    ) -> LaunchServices {
+        BrowserSearchCatalog.restore(into: core)
+        BrowserMeasurementSystem.restore(into: core)
+        BrowserAppPreferenceStore.shared.bind(to: browser, legacy: LegacyAppPreferences.read(for: launchEnvironment))
+        BrowserAppPreferenceStore.shared.reconcileWebKitSpellChecking()
+        let spaceAccess = BrowserSpaceAccessController()
+        spaceAccess.announce = { message in
+            BrowserNoticeCenter.shared.post(BrowserNotice(message: message, systemImage: "lock.fill"))
+        }
+        browser.attachSpaceAccess(spaceAccess)
+        privateBrowser.attachSpaceAccess(spaceAccess)
+        let permissionCenter = BrowserSitePermissionCenter(core: core)
+        permissionCenter.adoptLegacyRecords(legacyDevice.sitePermissions)
+        let sidebarDefaults: UserDefaults? =
+            if launchEnvironment.requiresIsolation, let isolationID = launchEnvironment.persistentIsolationID {
+                UserDefaults(suiteName: BrowserLaunchEnvironment.isolatedDefaultsSuiteName(isolationID: isolationID))
+            } else { utilityDefaults }
+        let mediaSessions = BrowserMediaSessionStore()
+        let playbackMemory = makePlaybackMemory(
+            browser: browser, privateBrowser: privateBrowser, core: core, mediaSessions: mediaSessions)
+        let systemNowPlaying =
+            presentsInstalledApplicationUI && !BrowserMacHarness.isRunning
+            ? BrowserSystemNowPlayingCoordinator(store: mediaSessions) : nil
+        systemNowPlaying?.start()
+        let softwareUpdates = makeSoftwareUpdates(
+            launch: launch, environment: launchEnvironment, core: core, mediaSessions: mediaSessions)
+        let sidebarWidgets = BrowserSidebarWidgetRuntime(
+            registrations: [.softwareUpdate, .nowPlaying],
+            sources: [softwareUpdates.widgetSource, mediaSessions],
+            preferences: BrowserSidebarWidgetPreferenceStore.launch(environment: launchEnvironment))
+        if launchEnvironment.presentsShowcaseSession, let profileID = browser.shownSpace?.profileID {
+            core.addShowcaseDownloads(profileID: profileID)
+        }
+        return LaunchServices(
+            legacyDevice: legacyDevice, spaceAccess: spaceAccess,
+            passkeyAccess: BrowserPasskeyAccessController(core: core),
+            permissionCenter: permissionCenter, hostedNotificationCenter: BrowserHostedWebNotificationSystemCenter(),
+            sidebarDefaults: sidebarDefaults, tabStateArchive: BrowserTabStateArchive.forLaunch(launchEnvironment),
+            mediaSessions: mediaSessions, playbackMemory: playbackMemory, systemNowPlaying: systemNowPlaying,
+            softwareUpdates: softwareUpdates, sidebarWidgets: sidebarWidgets,
+            transientBrowsing: BrowserTransientBrowsingCoordinator(),
+            privateTransientBrowsing: BrowserTransientBrowsingCoordinator())
+    }
+
+    private static func makeLaunchAuxiliary(
+        core: OdeCore,
+        browser: BrowserStore,
+        privateBrowser: BrowserStore,
+        services: LaunchServices,
+        launch: BrowserMacLaunchContext,
+        launchEnvironment: BrowserLaunchEnvironment,
+        pagePoolRegistry: BrowserPagePoolRegistry
+    ) -> LaunchAuxiliary {
+        let tabIconBackfill = BrowserTabIconBackfill.forLaunch(browser, environment: launchEnvironment)
+        tabIconBackfill?.start()
+        let shortcuts = BrowserShortcutStore(core: core, legacyOverrides: services.legacyDevice.shortcuts)
+        if let layout = BrowserShortcutKeyboardLayout.current { shortcuts.adoptShiftedDigits(layout.shiftedDigits) }
+        let gettingStartedMoves = BrowserGettingStartedMoves(defaults: services.sidebarDefaults)
+        BrowserGettingStartedMoves.current = gettingStartedMoves
+        services.playbackMemory.enginePlays = { [weak pagePoolRegistry] owner in
+            pagePoolRegistry?.livePools.lazy.compactMap { $0.residentPage(matching: owner) }.first
+                .map { $0.enginePage.mediaActivity.contains(.playing) }
+        }
+        let downloadDialogs = BrowserDialogPresenter()
+        let downloadPrompts = BrowserDownloadPrompts(core: core) { asked, dismissal in
+            let spaceName = asked.spaceID.flatMap {
+                browser.spaceModel($0)?.settings.name ?? privateBrowser.spaceModel($0)?.settings.name
+            }
+            return await downloadDialogs.approveDownload(asked, spaceName: spaceName, dismissal: dismissal)
+        }
+        let automaticExport = makeAutomaticExport(
+            browser: browser, spaceAccess: services.spaceAccess, defaults: services.sidebarDefaults,
+            usesIsolatedLaunch: launchEnvironment.requiresIsolation, sessionDirectory: launch.sessionDirectory)
+        if !launchEnvironment.requiresIsolation { automaticExport.start() }
+        return LaunchAuxiliary(
+            tabIconBackfill: tabIconBackfill, shortcuts: shortcuts, gettingStartedMoves: gettingStartedMoves,
+            quitPreparation: BrowserQuitPreparation(core: core) {
+                browser.family.activeSpaceDeletions.union(privateBrowser.family.activeSpaceDeletions)
+            },
+            privateWindowCloseGate: BrowserWindowCloseGate(core: core) { [windowID = privateBrowser.windowID] in
+                PrepareToCloseWindows(requestID: UUID(), windowIDs: [windowID])
+            },
+            downloadNotices: BrowserDownloadNotices(core: core, access: services.spaceAccess),
+            engineMoveNotices: BrowserEngineMoveNotices(core: core), downloadPrompts: downloadPrompts,
+            heldCopy: launch.sessionDirectory.map { directory in
+                BrowserHeldCopy(directory: directory) { core.send(KeepCurrentSession(), orLog: .launch) }
+            },
+            crashReports: launch.sessionDirectory.map { BrowserCrashReports(sessionDirectory: $0) },
+            automaticExport: automaticExport)
+    }
+
+    private static func configureCore(
+        _ core: OdeCore,
+        defaultEngine: (any NativeEngineBinding)?,
+        legacyLinkPreferences: LinkPreferences,
+        usesIsolatedLaunch: Bool,
+        usesEphemeralProfileStorage: Bool
+    ) -> BrowserCloudSyncController {
         core.engines.register(
             WebKitEngineBinding(keepsProfilesInMemory: usesEphemeralProfileStorage), isDefault: defaultEngine == nil)
         if let defaultEngine { core.engines.register(defaultEngine, isDefault: true) }
-        // The core's device store keeps what an older release kept in its
-        // defaults, carried once; the link preferences come first, since every
-        // window's store reads them.
-        let legacyDevice = BrowserLegacyDeviceDefaults.read(for: launchEnvironment)
-        BrowserLinkPreferenceStore.adopt(legacyDevice.linkPreferences, into: core)
-        // Configure cloud sync availability before opening the stored session so
-        // launch skips journal staging when sync is off or unavailable.
+        BrowserLinkPreferenceStore.adopt(legacyLinkPreferences, into: core)
         let cloudSync =
             usesIsolatedLaunch
             ? BrowserCloudSyncController.isolated(core: core)
@@ -157,47 +398,15 @@ final class BrowserMacApplication {
         core.syncJournalChangeHandler = { [weak cloudSync] in
             Task { await cloudSync?.localChangesDidStage() }
         }
-        let browser = try BrowserStore.production(core: core, launchEnvironment: launchEnvironment)
-        // The search catalog carries the engines the Spaces chose before the
-        // device kept one, so it restores once the stored session is open.
-        BrowserSearchCatalog.restore(into: core)
-        // Cups, pints and tons read as Language & Region's measurement system says.
-        BrowserMeasurementSystem.restore(into: core)
-        BrowserAppPreferenceStore.shared.bind(
-            to: browser, legacy: LegacyAppPreferences.read(for: launchEnvironment))
-        BrowserAppPreferenceStore.shared.reconcileWebKitSpellChecking()
-        let privateBrowser = BrowserStore.privateBrowsing(core: core)
-        let passkeyAccess = BrowserPasskeyAccessController(core: core)
-        let transientBrowsing = BrowserTransientBrowsingCoordinator()
-        let privateTransientBrowsing = BrowserTransientBrowsingCoordinator()
-        let spaceAccess = BrowserSpaceAccessController()
-        spaceAccess.announce = { message in
-            BrowserNoticeCenter.shared.post(BrowserNotice(message: message, systemImage: "lock.fill"))
-        }
-        browser.attachSpaceAccess(spaceAccess)
-        privateBrowser.attachSpaceAccess(spaceAccess)
-        let spaceSettingsPresentation =
-            BrowserSpaceSettingsPresentationState()
-        // The core keeps every Space's site permission choices and decides
-        // which ones the device store keeps: never a private Space's.
-        let permissionCenter = BrowserSitePermissionCenter(core: core)
-        permissionCenter.adoptLegacyRecords(legacyDevice.sitePermissions)
-        let hostedNotificationCenter = BrowserHostedWebNotificationSystemCenter()
-        self.hostedNotificationCenter = hostedNotificationCenter
-        let sidebarDefaults: UserDefaults?
-        if usesIsolatedLaunch, let isolationID = launchEnvironment.persistentIsolationID {
-            sidebarDefaults = UserDefaults(
-                suiteName: BrowserLaunchEnvironment.isolatedDefaultsSuiteName(isolationID: isolationID))
-        } else {
-            sidebarDefaults = utilityDefaults
-        }
-        // An isolated launch keeps its engine session state behind the same
-        // boundary as Ode's browser-session and sync owners.
-        let tabStateArchive = BrowserTabStateArchive.forLaunch(launchEnvironment)
-        let mediaSessions = BrowserMediaSessionStore()
-        // History remembers what the persistent session's tabs played, which
-        // the Command Bar offers to continue; a private or Blank Window's tabs,
-        // which the persistent session's Spaces do not hold, nothing.
+        return cloudSync
+    }
+
+    private static func makePlaybackMemory(
+        browser: BrowserStore,
+        privateBrowser: BrowserStore,
+        core: OdeCore,
+        mediaSessions: BrowserMediaSessionStore
+    ) -> BrowserMediaPlaybackMemory {
         let playbackMemory = BrowserMediaPlaybackMemory(
             workspace: { [weak browser, weak privateBrowser] owner in
                 guard let browser, let space = browser.spaceModel(owner.spaceID),
@@ -206,45 +415,42 @@ final class BrowserMacApplication {
                 else { return nil }
                 return browser.family.workspaceID
             },
-            remember: { core.send($0, orLog: .history) })
+            remember: { core.send($0, orLog: .history) }
+        )
         playbackMemory.start(following: mediaSessions)
-        // A harness launch never takes the person's media keys or Now Playing.
-        let systemNowPlaying =
-            presentsInstalledApplicationUI && !BrowserMacHarness.isRunning
-            ? BrowserSystemNowPlayingCoordinator(store: mediaSessions)
-            : nil
-        systemNowPlaying?.start()
-        let softwareUpdates = launch.softwareUpdates ?? BrowserSoftwareUpdateService.forLaunch(launchEnvironment)
-        // An idle restart waits for downloads and for media that is playing.
+        return playbackMemory
+    }
+
+    private static func makeSoftwareUpdates(
+        launch: BrowserMacLaunchContext,
+        environment: BrowserLaunchEnvironment,
+        core: OdeCore,
+        mediaSessions: BrowserMediaSessionStore
+    ) -> BrowserSoftwareUpdateService {
+        let softwareUpdates = launch.softwareUpdates ?? BrowserSoftwareUpdateService.forLaunch(environment)
         softwareUpdates.idleRestart.blockers = [
             { [weak core] in core?.state.downloads.contains { $0.phase.isLive } == true },
             { [weak mediaSessions] in
                 mediaSessions?.sessions.contains { $0.playbackState == .playing || $0.isAudible } == true
             },
         ]
-        let sidebarWidgetPreferences = BrowserSidebarWidgetPreferenceStore.launch(
-            environment: launchEnvironment
-        )
-        let sidebarWidgets = BrowserSidebarWidgetRuntime(
-            registrations: [.softwareUpdate, .nowPlaying],
-            sources: [softwareUpdates.widgetSource, mediaSessions],
-            preferences: sidebarWidgetPreferences
-        )
-        if launchEnvironment.presentsShowcaseSession, let profileID = browser.shownSpace?.profileID {
-            core.addShowcaseDownloads(profileID: profileID)
-        }
-        let pages = BrowserPagePool(
+        return softwareUpdates
+    }
+
+    private static func makeStandardPagePool(
+        browser: BrowserStore,
+        usesEphemeralWebsiteDataStores: Bool,
+        services: LaunchServices
+    ) -> BrowserPagePool {
+        BrowserPagePool(
             browser: browser,
-            usesEphemeralWebsiteDataStores: usesEphemeralProfileStorage,
-            permissionCenter: permissionCenter,
-            hostedNotificationCenter: hostedNotificationCenter,
-            mediaSessionStore: mediaSessions,
-            passkeyAccess: passkeyAccess,
+            usesEphemeralWebsiteDataStores: usesEphemeralWebsiteDataStores,
+            permissionCenter: services.permissionCenter,
+            hostedNotificationCenter: services.hostedNotificationCenter,
+            mediaSessionStore: services.mediaSessions,
+            passkeyAccess: services.passkeyAccess,
             loadHTTPAuthenticationCredential: { protectionSpace, spaceID in
-                try await browser.httpAuthenticationCredential(
-                    for: protectionSpace,
-                    in: spaceID
-                )
+                try await browser.httpAuthenticationCredential(for: protectionSpace, in: spaceID)
             },
             saveHTTPAuthenticationCredential: { request, spaceID in
                 try await browser.saveHTTPAuthenticationCredential(
@@ -255,133 +461,64 @@ final class BrowserMacApplication {
                     replacing: request.replacing
                 )
             },
-            tabStateArchive: tabStateArchive,
+            tabStateArchive: services.tabStateArchive,
             openModifiedLink: { url, spaceID, selecting, opener in
                 browser.openModifiedLink(url, in: spaceID, selecting: selecting, openedFrom: opener)
             },
-            openPeek: { request in transientBrowsing.presentPeek(request) },
-            handleLinkDrag: { transientBrowsing.handleLinkDrag($0) },
+            openPeek: { [weak transient = services.transientBrowsing] request in transient?.presentPeek(request) },
+            handleLinkDrag: { [weak transient = services.transientBrowsing] in transient?.handleLinkDrag($0) },
             splitLinkHost: browser.splitLinkHost,
-            linkDestinationHost: BrowserLinkDestinationHost(browser: browser, spaceAccess: spaceAccess),
+            linkDestinationHost: BrowserLinkDestinationHost(browser: browser, spaceAccess: services.spaceAccess),
             activateHostedNotificationSource: { spaceID, tabID in
                 browser.selectSpace(spaceID)
                 browser.selectTab(tabID)
             }
         )
-        let privatePages = BrowserPagePool(
+    }
+
+    private static func makePrivatePagePool(
+        privateBrowser: BrowserStore,
+        services: LaunchServices
+    ) -> BrowserPagePool {
+        BrowserPagePool(
             browser: privateBrowser,
             browsingMode: .privateBrowsing,
-            permissionCenter: permissionCenter,
-            passkeyAccess: passkeyAccess,
+            permissionCenter: services.permissionCenter,
+            passkeyAccess: services.passkeyAccess,
             openModifiedLink: { url, spaceID, selecting, opener in
                 privateBrowser.openModifiedLink(url, in: spaceID, selecting: selecting, openedFrom: opener)
             },
-            openPeek: { request in privateTransientBrowsing.presentPeek(request) },
-            handleLinkDrag: { privateTransientBrowsing.handleLinkDrag($0) },
+            openPeek: { [weak transient = services.privateTransientBrowsing] request in
+                transient?.presentPeek(request)
+            },
+            handleLinkDrag: { [weak transient = services.privateTransientBrowsing] in
+                transient?.handleLinkDrag($0)
+            },
             splitLinkHost: privateBrowser.splitLinkHost,
-            linkDestinationHost: BrowserLinkDestinationHost(browser: privateBrowser, spaceAccess: spaceAccess)
+            linkDestinationHost: BrowserLinkDestinationHost(
+                browser: privateBrowser, spaceAccess: services.spaceAccess)
         )
-        browser.tabLinkProvider = pages
-        privateBrowser.tabLinkProvider = privatePages
-        browser.tabCopying = pages
-        privateBrowser.tabCopying = privatePages
-        let windowLayouts = BrowserWindowLayouts(defaults: sidebarDefaults)
-        // The device store keeps whether setup was completed here, carried
-        // once from what an older release kept in its defaults.
-        core.send(AdoptSetupCompletion(completed: legacyDevice.setupCompleted), orLog: .launch)
-        let onboardingProgress = BrowserOnboardingProgressStore(
-            core: core, environment: launchEnvironment.coreEnvironment,
-            forcesSetup: launchEnvironment.forcesMacOnboardingSetup)
-        let startupBehavior = launch.startupBehavior {
-            BrowserMacHarness.storedStartup(of: browser) ?? browser.startupBehavior(for: launchEnvironment)
-        }
-        // The core carries what each window showed into its own records once;
-        // launch cleanup then keeps every tab a saved window will show.
-        windowLayouts.adoptLegacyRecords(into: core)
-        browser.sweepAtLaunch()
-        self.browser = browser
-        let tabIconBackfill = BrowserTabIconBackfill.forLaunch(browser, environment: launchEnvironment)
-        tabIconBackfill?.start()
-        self.tabIconBackfill = tabIconBackfill
-        self.cloudSync = cloudSync
-        filterLists = BrowserFilterListUpdater(core: core)
-        self.onboardingProgress = onboardingProgress
-        let initialLayout = windowLayouts.layout(for: BrowserMacWindowRequest.initial.id)
-        self.chrome = BrowserChromeState(
-            sidebarIsPresented: initialLayout?.sidebarIsPresented ?? true,
-            utilityPresentation: BrowserUtilityPresentationState(
-                defaults: utilityDefaults
-            )
-        )
-        self.transientBrowsing = transientBrowsing
-        self.windowCoordinator = BrowserMacWindowCoordinator(
-            browser: browser, pages: pages, spaceAccess: spaceAccess, windowLayouts: windowLayouts,
-            utilityDefaults: utilityDefaults)
-        self.privateBrowser = privateBrowser
-        // A private window keeps nothing past its session, and its Space is
-        // new each time it opens, so its lists choice stays in memory.
-        self.privateChrome = BrowserChromeState(
-            utilityPresentation: BrowserUtilityPresentationState(defaults: nil)
-        )
-        self.privateTransientBrowsing = privateTransientBrowsing
-        self.spaceAccess = spaceAccess
-        self.spaceSettingsPresentation = spaceSettingsPresentation
-        let shortcuts = BrowserShortcutStore(core: core, legacyOverrides: legacyDevice.shortcuts)
-        if let layout = BrowserShortcutKeyboardLayout.current { shortcuts.adoptShiftedDigits(layout.shiftedDigits) }
-        self.shortcuts = shortcuts
-        self.passkeyAccess = passkeyAccess
-        self.softwareUpdates = softwareUpdates
-        self.sidebarWidgets = sidebarWidgets
-        let gettingStartedMoves = BrowserGettingStartedMoves(defaults: sidebarDefaults)
-        BrowserGettingStartedMoves.current = gettingStartedMoves
-        self.gettingStartedMoves = gettingStartedMoves
-        self.pages = pages
-        self.privatePages = privatePages
-        let pagePoolRegistry = BrowserPagePoolRegistry(primary: pages, spaceAccess: spaceAccess)
-        self.pagePoolRegistry = pagePoolRegistry
-        // What a page plays counts only while its engine sees it play media.
-        playbackMemory.enginePlays = { [weak pagePoolRegistry] owner in
-            pagePoolRegistry?.livePools.lazy.compactMap { $0.residentPage(matching: owner) }.first
-                .map { $0.enginePage.mediaActivity.contains(.playing) }
-        }
-        quitPreparation = BrowserQuitPreparation(core: core) {
-            browser.family.activeSpaceDeletions.union(privateBrowser.family.activeSpaceDeletions)
-        }
-        privateWindowCloseGate = BrowserWindowCloseGate(core: core) { [windowID = privateBrowser.windowID] in
-            PrepareToCloseWindows(requestID: UUID(), windowIDs: [windowID])
-        }
-        downloadNotices = BrowserDownloadNotices(core: core, access: spaceAccess)
-        engineMoveNotices = BrowserEngineMoveNotices(core: core)
-        let downloadDialogs = BrowserDialogPresenter()
-        downloadPrompts = BrowserDownloadPrompts(core: core) { asked, dismissal in
-            let spaceName = asked.spaceID.flatMap {
-                browser.spaceModel($0)?.settings.name ?? privateBrowser.spaceModel($0)?.settings.name
-            }
-            return await downloadDialogs.approveDownload(asked, spaceName: spaceName, dismissal: dismissal)
-        }
-        self.mediaSessions = mediaSessions
-        self.playbackMemory = playbackMemory
-        self.systemNowPlaying = systemNowPlaying
-        self.startupBehavior = startupBehavior
-        safeMode = launch.safeMode
-        pagesWaitAfterUncleanExit = launch.pagesWaitAfterUncleanExit
-        heldCopy = launch.sessionDirectory.map { directory in
-            BrowserHeldCopy(directory: directory) { core.send(KeepCurrentSession(), orLog: .launch) }
-        }
-        crashReports = launch.sessionDirectory.map { BrowserCrashReports(sessionDirectory: $0) }
-        automaticExport = BrowserAutomaticExport(
-            browser: browser, spaceAccess: spaceAccess, defaults: sidebarDefaults,
+    }
+
+    private static func makeAutomaticExport(
+        browser: BrowserStore,
+        spaceAccess: BrowserSpaceAccessController,
+        defaults: UserDefaults?,
+        usesIsolatedLaunch: Bool,
+        sessionDirectory: URL?
+    ) -> BrowserAutomaticExport {
+        let baseDirectory = sessionDirectory ?? FileManager.default.temporaryDirectory
+        return BrowserAutomaticExport(
+            browser: browser,
+            spaceAccess: spaceAccess,
+            defaults: defaults,
             defaultFolder: usesIsolatedLaunch
-                ? (launch.sessionDirectory ?? FileManager.default.temporaryDirectory)
-                    .appendingPathComponent("Ode Export", isDirectory: true)
-                : BrowserAutomaticExport.documentsFolder)
-        if !usesIsolatedLaunch { automaticExport.start() }
-        self.launchEnvironment = launchEnvironment.coreEnvironment
-        memoryPressure =
-            usesIsolatedLaunch
-            ? nil : BrowserMemoryPressureMonitor(core: core) { [pagePoolRegistry] in pagePoolRegistry.livePools }
-        browser.family.configureSpaceDataCleanup(pagePoolRegistry, from: browser)
-        memoryPressure?.start()
+                ? baseDirectory.appendingPathComponent("Ode Export", isDirectory: true)
+                : BrowserAutomaticExport.documentsFolder,
+            backupFolder: usesIsolatedLaunch
+                ? baseDirectory.appendingPathComponent("FolderSyncBackups", isDirectory: true)
+                : BrowserAutomaticExport.defaultBackupFolder
+        )
     }
 
     /// Isolates a review build's launch before anything reads the launch's

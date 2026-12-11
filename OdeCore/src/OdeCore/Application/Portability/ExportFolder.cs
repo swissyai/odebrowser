@@ -44,10 +44,28 @@ internal static partial class ExportFolder {
         }
     }
 
+    /// Dated exports in `folder` that hold a browser-data file, newest first
+    /// by name, tolerant of iCloud Drive metadata or placeholder sidecars.
+    public static IReadOnlyList<string> ListReadable(string folder) {
+        if (!Directory.Exists(folder)) return [];
+        try {
+            return [.. Directory.EnumerateDirectories(folder)
+                .Where(path => DatedName().IsMatch(Path.GetFileName(path))
+                    && File.Exists(Path.Combine(path, ExportFormat.BrowserData.FileName)))
+                .OrderByDescending(path => Path.GetFileName(path), StringComparer.Ordinal)];
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            return [];
+        }
+    }
+
+    /// Resolves either a dated export folder or a direct browser-data file path.
+    public static string ResolveBrowserDataPath(string exportPath) =>
+        Directory.Exists(exportPath) ? Path.Combine(exportPath, ExportFormat.BrowserData.FileName) : exportPath;
+
     /// What a person would miss from an export that predates a change: each
-    /// Space's name and look, its pinned and saved tabs and folders, and how
-    /// many tabs its archive holds. Open tabs and history change with every
-    /// page, so they wait for the next daily export.
+    /// Space's name and look, its pinned and saved tabs and folders, its Boosts,
+    /// and how many tabs its archive holds. Open tabs and history change with
+    /// every page, so they wait for the next daily export.
     public static string Fingerprint(IEnumerable<SpaceState> spaces) {
         ArgumentNullException.ThrowIfNull(spaces);
         var text = new StringBuilder();
@@ -61,8 +79,24 @@ internal static partial class ExportFolder {
             foreach (var tab in space.Tabs.Where(tab => tab.Placement != TabPlacement.Current))
                 text.Append("tab ").Append(tab.Id).Append(' ').Append(tab.Placement.Name).Append(' ')
                     .Append(tab.FolderId).Append(' ').Append(tab.SavedUrl ?? tab.Url).Append('\n');
+            AppendBoosts(text, space.Settings.Boosts);
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    private static void AppendBoosts(StringBuilder text, SpaceBoosts? boosts) {
+        if (boosts is not { Sites.Count: > 0 }) return;
+        foreach (var boost in boosts.Sites) {
+            text.Append("boost ").Append(boost.Site).Append(' ')
+                .Append(boost.IsEnabled ? '1' : '0').Append(boost.IsDark ? '1' : '0').Append(' ')
+                .Append(boost.TintHue.ToString("R", CultureInfo.InvariantCulture)).Append(' ')
+                .Append(boost.TintStrength.ToString("R", CultureInfo.InvariantCulture)).Append(' ')
+                .Append(boost.Brightness.ToString("R", CultureInfo.InvariantCulture)).Append(' ')
+                .Append(boost.Contrast.ToString("R", CultureInfo.InvariantCulture)).Append(' ')
+                .Append(boost.Font?.Name ?? "").Append(' ')
+                .Append(string.Join(',', boost.HiddenSelectors)).Append(' ')
+                .Append(boost.CustomCss).Append('\n');
+        }
     }
 
     #endregion

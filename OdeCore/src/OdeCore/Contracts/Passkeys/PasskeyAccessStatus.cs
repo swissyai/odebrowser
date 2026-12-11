@@ -10,10 +10,10 @@ public sealed class PasskeyAccessStatus {
     #region Variables
 
     public static readonly PasskeyAccessStatus ManagedCapabilityRequired = new(name: "managedCapabilityRequired",
-        title: "Awaiting Apple approval",
-        detail: "This build cannot request browser-wide passkey access until Apple approves Ode’s managed capability.",
+        title: "iCloud Passkeys awaiting Apple approval",
+        detail: "Local profile passkeys, security keys, and Touch ID work now. System iCloud Passkeys await Apple’s managed capability.",
         symbol: "checkmark.seal",
-        settingsDetail: "This build of Ode does not include permission to request browser passkey access.");
+        settingsDetail: "Local profile passkeys and security keys work in Chromium pages. System iCloud Passkeys await Apple’s managed capability.");
     public static readonly PasskeyAccessStatus DeviceNotConfigured = new(name: "deviceNotConfigured",
         title: "Passkeys aren’t configured", detail: "Configure passkeys in system settings, then reopen Ode.", symbol: "key.slash",
         settingsDetail: "Finish setting up passkeys in System Settings, then check again.", needsAttention: true);

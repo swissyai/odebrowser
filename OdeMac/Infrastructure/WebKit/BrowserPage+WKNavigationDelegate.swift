@@ -66,6 +66,7 @@ extension BrowserPage: WKNavigationDelegate {
         // return to history keeps the entries the person may go forward to.
         navigationHistory.documentDidCommit(in: webView.backForwardList)
         refreshNavigationState()
+        syncCredentialBridgeEnabled()
         webKitAdapter?.webKitPage.resetAutomaticDownloads()
         Task { [weak self] in
             guard let self, let passkeyAccess = self.passkeyAccess,

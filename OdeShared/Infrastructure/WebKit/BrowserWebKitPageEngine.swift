@@ -61,6 +61,10 @@ final class BrowserWebKitPageEngine: BrowserPageEngine {
 
     var currentURL: URL? { webView.url }
 
+    var requestedPopupContentSize: BrowserQuickWindowRequest.RequestedContentSize? {
+        enginePage?.requestedPopupContentSize
+    }
+
     @discardableResult
     func synchronizeHistory() -> URL? {
         history.synchronize(with: webView.backForwardList)

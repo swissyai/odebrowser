@@ -8,5 +8,6 @@ extension BrowserQuickWindowRequest {
             && targetWindowID == other.targetWindowID
             && sourcePresentation == other.sourcePresentation
             && openedPageID == other.openedPageID
+            && requestedContentSize == other.requestedContentSize
     }
 }

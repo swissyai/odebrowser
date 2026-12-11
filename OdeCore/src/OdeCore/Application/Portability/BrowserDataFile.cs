@@ -22,6 +22,7 @@ internal static class BrowserDataFile {
     /// The most Spaces a file holds.
     public const int MaximumSpaces = 64;
 
+    private static readonly string[] ScriptKeys = ["customJs", "customJS", "customJsApproved", "isCustomJsApproved", "scriptApproved"];
     private static readonly JsonDocumentOptions Document = new() { MaxDepth = 64 };
     private static readonly JsonWriterOptions Writer = new() {
         Indented = true,
@@ -36,7 +37,12 @@ internal static class BrowserDataFile {
     /// The Spaces `contents` holds, as a file keeps them. Throws `Rejected`
     /// with `ArchiveTooLarge`, `NotAnArchive`, `UnsupportedArchiveVersion` or
     /// `ArchiveInvalid`.
-    public static IReadOnlyList<BrowserDataSpace> Read(ReadOnlySpan<byte> contents) {
+    public static IReadOnlyList<BrowserDataSpace> Read(ReadOnlySpan<byte> contents) => ReadWithMetadata(contents).Spaces;
+
+    /// The export timestamp, Spaces and count of Boost entries carrying script
+    /// fields that will not be auto-trusted across devices.
+    public static (DateTimeOffset ExportedAt, IReadOnlyList<BrowserDataSpace> Spaces, int UnapprovedScriptCount) ReadWithMetadata(
+        ReadOnlySpan<byte> contents) {
         if (contents.Length > MaximumBytes) throw new Rejected(new ArchiveTooLarge());
         JsonNode? root;
         try {
@@ -47,20 +53,45 @@ internal static class BrowserDataFile {
         BrowserDataValue file;
         string format;
         int version;
+        DateTimeOffset exportedAt;
         IReadOnlyList<BrowserDataSpace> spaces;
+        int unapprovedScripts;
         try {
             file = BrowserDataValue.Of(root);
             format = file.Text("format");
             version = file.Integer("schemaVersion");
-            _ = file.Date("exportedAt");
-            spaces = [.. file.Items("spaces").Select(BrowserDataSpace.Read)];
+            exportedAt = file.Date("exportedAt");
+            var spaceItems = file.Items("spaces").ToArray();
+            unapprovedScripts = CountBoostScriptFields(spaceItems);
+            spaces = [.. spaceItems.Select(BrowserDataSpace.Read)];
         } catch (Exception error) when (error is InvalidOperationException or FormatException or BrowserRuleException) {
             throw BrowserDataValue.Invalid();
         }
         if (format != Format) throw new Rejected(new NotAnArchive());
         if (version is < 1 or > SchemaVersion) throw new Rejected(new UnsupportedArchiveVersion(version));
         if (spaces.Count is 0 or > MaximumSpaces) throw BrowserDataValue.Invalid();
-        return spaces;
+        return (exportedAt, spaces, unapprovedScripts);
+    }
+
+    private static int CountBoostScriptFields(IEnumerable<BrowserDataValue> spaces) {
+        int count = 0;
+        foreach (var space in spaces) {
+            if (space.Object["boosts"] is not JsonArray boosts) continue;
+            foreach (var entry in boosts.OfType<JsonObject>()) {
+                if (CarriesBoostScript(entry)) count++;
+            }
+        }
+        return count;
+    }
+
+    private static bool CarriesBoostScript(JsonObject entry) {
+        foreach (string key in ScriptKeys) {
+            if (!entry.TryGetPropertyValue(key, out var node) || node is null) continue;
+            if (node is JsonValue value && value.GetValueKind() == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(value.GetValue<string>())) return true;
+            if (node is JsonValue flag && flag.GetValueKind() == JsonValueKind.True) return true;
+        }
+        return false;
     }
 
     #endregion

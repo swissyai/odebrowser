@@ -27,6 +27,9 @@ protocol BrowserPageEngine: AnyObject {
     /// The engine's measure of the sound the page plays, band by band, or nil
     /// when the engine does not measure it.
     var audioSpectrum: BrowserAudioSpectrumFeed? { get }
+    /// The content size a web page asked for when opening a popup window, or
+    /// nil when none was requested.
+    var requestedPopupContentSize: BrowserQuickWindowRequest.RequestedContentSize? { get }
 }
 
 extension BrowserPageEngine {
@@ -35,6 +38,7 @@ extension BrowserPageEngine {
     func stageNavigation(_ navigation: BrowserEngineNavigation, expecting url: URL) -> Bool { false }
     var contentScripting: (any BrowserPageContentScripting)? { nil }
     var audioSpectrum: BrowserAudioSpectrumFeed? { nil }
+    var requestedPopupContentSize: BrowserQuickWindowRequest.RequestedContentSize? { nil }
 }
 
 /// A link an engine staged for a new page's first load, which keeps the

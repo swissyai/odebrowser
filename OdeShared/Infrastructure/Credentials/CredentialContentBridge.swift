@@ -44,7 +44,15 @@ enum BrowserCredentialContentBridge {
         private static let testingMethods = ""
     #endif
 
-    static let source = #"""
+    static let source = source(enabled: true)
+
+    static func source(enabled: Bool) -> String {
+        scriptTemplate
+            .replacingOccurrences(of: "__CREST_CREDENTIAL_BRIDGE_ENABLED__", with: enabled ? "true" : "false")
+            .replacingOccurrences(of: "__CREST_CREDENTIAL_TESTING_METHODS__", with: testingMethods)
+    }
+
+    private static let scriptTemplate = #"""
         (() => {
           "use strict";
           if (globalThis.__crestCredentialBridge) return;
@@ -55,6 +63,7 @@ enum BrowserCredentialContentBridge {
           const trackedRoots = new Set();
           const registeredRoots = new WeakSet();
           const activeObservers = new Map();
+          let bridgeEnabled = __CREST_CREDENTIAL_BRIDGE_ENABLED__;
           let nextID = 1;
           let pendingSubmission = false;
           let trackedField = null;
@@ -101,7 +110,7 @@ enum BrowserCredentialContentBridge {
           // update, so the change gate below is the whole of the throttling:
           // a page that scrolls without moving the field posts nothing.
           const reportFieldGeometry = () => {
-            if (!trackedField) return;
+            if (!bridgeEnabled || !trackedField) return;
             const input = trackedField.input.deref();
             if (!input || !input.isConnected || !isVisible(input)) {
               trackedField = null;
@@ -224,7 +233,7 @@ enum BrowserCredentialContentBridge {
           };
 
           const captureSubmission = (root, trusted) => {
-            if (!trusted) return;
+            if (!bridgeEnabled || !trusted) return;
             const fields = snapshot(root);
             if (!fields || !fields.password) return;
             const now = Date.now();
@@ -246,7 +255,7 @@ enum BrowserCredentialContentBridge {
           };
 
           const captureUsernameStep = (root, trusted) => {
-            if (!trusted || passwordInputsIn(root).length) return;
+            if (!bridgeEnabled || !trusted || passwordInputsIn(root).length) return;
             const usernameInput = usernameInputIn(root, null);
             const username = usernameInput?.value?.trim() || "";
             if (!username) return;
@@ -287,11 +296,14 @@ enum BrowserCredentialContentBridge {
             return false;
           };
 
-          const reportDocumentState = () => post({
-            event: "documentState",
-            trusted: false,
-            hasVisiblePasswordField: hasVisiblePasswordField()
-          });
+          const reportDocumentState = () => {
+            if (!bridgeEnabled) return;
+            post({
+              event: "documentState",
+              trusted: false,
+              hasVisiblePasswordField: hasVisiblePasswordField()
+            });
+          };
 
           const mutationOptions = {
             childList: true,
@@ -363,6 +375,7 @@ enum BrowserCredentialContentBridge {
           // The listener and the testing hook go through here together so the
           // hook cannot drift away from the path a real focus takes.
           const reportFocus = (input) => {
+            if (!bridgeEnabled) return false;
             const root = rootFor(input);
             const fields = snapshot(root, input);
             if (!fields) return false;
@@ -389,7 +402,26 @@ enum BrowserCredentialContentBridge {
           };
 
           globalThis.__crestCredentialBridge = Object.freeze({
+            isEnabled() {
+              return bridgeEnabled;
+            },
+            setEnabled(nextEnabled) {
+              const resolved = nextEnabled === true;
+              if (bridgeEnabled === resolved) return bridgeEnabled;
+              bridgeEnabled = resolved;
+              if (!bridgeEnabled) {
+                pendingSubmission = false;
+                trackedField = null;
+                trackedFieldRect = null;
+                syncFieldGeometryListeners();
+                syncMutationObservers();
+              } else if (document.readyState !== "loading") {
+                begin();
+              }
+              return bridgeEnabled;
+            },
             fill(formID, username, password) {
+              if (!bridgeEnabled) return false;
               const root = rootsByID.get(formID)?.deref();
               if (!root || !root.isConnected) {
                 rootsByID.delete(formID);
@@ -404,6 +436,7 @@ enum BrowserCredentialContentBridge {
               return true;
             },
             fillGenerated(formID, password) {
+              if (!bridgeEnabled) return false;
               const root = rootsByID.get(formID)?.deref();
               if (!root || !root.isConnected) {
                 rootsByID.delete(formID);
@@ -417,11 +450,11 @@ enum BrowserCredentialContentBridge {
               newPasswordInputs[0].focus();
               return true;
             }
-            \#(testingMethods)
+            __CREST_CREDENTIAL_TESTING_METHODS__
           });
 
           document.addEventListener("focusin", (event) => {
-            if (!event.isTrusted) return;
+            if (!bridgeEnabled || !event.isTrusted) return;
             const input = passwordInputFromEvent(event);
             if (!input) return;
             reportFocus(input);
@@ -441,11 +474,12 @@ enum BrowserCredentialContentBridge {
           }, true);
 
           document.addEventListener("submit", (event) => {
+            if (!bridgeEnabled) return;
             captureFormInteraction(event.target, event.isTrusted);
           }, true);
 
           document.addEventListener("click", (event) => {
-            if (!event.isTrusted) return;
+            if (!bridgeEnabled || !event.isTrusted) return;
             const target = elementFromEvent(event);
             if (!(target instanceof Element)) return;
             const control = target.closest("button, input[type='submit'], input[type='button']");
@@ -455,13 +489,14 @@ enum BrowserCredentialContentBridge {
           }, true);
 
           document.addEventListener("keydown", (event) => {
-            if (!event.isTrusted || event.key !== "Enter") return;
+            if (!bridgeEnabled || !event.isTrusted || event.key !== "Enter") return;
             const input = elementFromEvent(event);
             if (!(input instanceof HTMLInputElement)) return;
             captureFormInteraction(rootFor(input), true);
           }, true);
 
           const begin = () => {
+            if (!bridgeEnabled) return;
             observeRoot(document.documentElement);
             if (location.protocol === "about:" && !hasVisiblePasswordField()) return;
             reportDocumentState();

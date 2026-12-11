@@ -22,6 +22,7 @@ struct BrowserPageNavigationCommitted: BrowserPageEngineEvent {
         page.linkHover?.didCommitNavigation()
         page.mediaSessionCoordinator?.didCommitNavigation()
         page.navigationCommitted(to: url, isLoading: isLoading)
+        page.syncCredentialBridgeEnabled()
         page.committedNavigationCount += 1
         if !isLoading { page.completedNavigationCount += 1 }
         let authentication = page.httpAuthenticationSession

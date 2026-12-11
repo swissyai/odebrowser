@@ -6,12 +6,16 @@ struct BrowserQuickWindowGeometryBridge: NSViewRepresentable {
     /// Whether the window opens on the display under the pointer instead of
     /// over the page it came from.
     let opensWherePersonIs: Bool
+    var requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize? = nil
+    var isPopupWindow = false
 
     func makeNSView(context: Context) -> BrowserQuickWindowGeometryHostView {
         BrowserQuickWindowGeometryHostView(
             pagePoolRegistry: pagePoolRegistry,
             targetWindowID: targetWindowID,
-            opensWherePersonIs: opensWherePersonIs
+            opensWherePersonIs: opensWherePersonIs,
+            requestedContentSize: requestedContentSize,
+            isPopupWindow: isPopupWindow
         )
     }
 
@@ -21,7 +25,9 @@ struct BrowserQuickWindowGeometryBridge: NSViewRepresentable {
     ) {
         nsView.configure(
             pagePoolRegistry: pagePoolRegistry,
-            targetWindowID: targetWindowID
+            targetWindowID: targetWindowID,
+            requestedContentSize: requestedContentSize,
+            isPopupWindow: isPopupWindow
         )
         nsView.updateWindowGeometry()
     }

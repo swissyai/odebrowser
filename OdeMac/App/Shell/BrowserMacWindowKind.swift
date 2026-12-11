@@ -45,6 +45,7 @@ struct BrowserMacWindowKind: Hashable {
             width: BrowserQuickWindowLayout.defaultWidth, height: BrowserQuickWindowLayout.defaultHeight),
         minimumContentSize: CGSize(
             width: BrowserQuickWindowLayout.minimumWidth, height: BrowserQuickWindowLayout.minimumHeight),
+        sizingOptions: [.minSize],
         collectionBehavior: .moveToActiveSpace)
     /// Ode Setup, which fills the screen it opens on. The setup content is
     /// fully flexible above its minimum, so the window keeps the size it opens

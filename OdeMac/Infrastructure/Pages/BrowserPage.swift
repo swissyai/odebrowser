@@ -90,6 +90,8 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     }
     /// The line along the top of the page while it loads.
     private(set) var loadIndicator = BrowserLoadIndicator()
+    @ObservationIgnored private var loadEndingWaitTask: Task<Void, Never>?
+    @ObservationIgnored private var loadIndicatorSettleTask: Task<Void, Never>?
     /// Covers the page's view until its document draws; see
     /// `BrowserPage+PaintCover`.
     let paintHold = BrowserPagePaintHold()
@@ -164,7 +166,8 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     var scriptDialog: ScriptDialogAsked?
     private(set) var developerCaptureFeedback: String?
     private(set) var developerCaptureFeedbackRevision = 0
-    var isCredentialAccessEnabled: Bool { credentialSession.isEnabled }
+    var isCredentialAccessEnabled: Bool { credentialSession.isEffectiveEnabled }
+    var isCredentialBridgeActive: Bool { isCredentialAccessEnabled && engineAdapter.passwordExtension == nil }
     var credentialFillRequest: BrowserCredentialFillRequest? { credentialState.fillRequest }
     var credentialSaveCandidate: BrowserCredentialSaveCandidate? { credentialState.saveCandidate }
     /// The pool that owns this page. Weak because the pool owns the page.
@@ -320,11 +323,9 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         dialogPresenter: BrowserDialogPresenter,
         downloadCenter: BrowserDownloadCenter,
         permissionCenter: BrowserSitePermissionCenter,
-        hostedNotificationCenter:
-            (any BrowserHostedWebNotificationCentering)? = nil,
+        hostedNotificationCenter: (any BrowserHostedWebNotificationCentering)? = nil,
         passkeyAccess: BrowserPasskeyAccessController? = nil,
-        recoverNotificationSystemAuthorization:
-            (@MainActor () async -> Void)? = nil,
+        recoverNotificationSystemAuthorization: (@MainActor () async -> Void)? = nil,
         serverTrustOverrides: BrowserServerTrustOverrideStore = BrowserServerTrustOverrideStore(),
         mediaSessionStore: BrowserMediaSessionStore? = nil,
         spaceID: UUID,
@@ -332,11 +333,10 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         spaceName: String,
         allowsCredentialAccess: Bool = true,
         isCredentialAccessEnabled: Bool = true,
+        isSpaceCredentialAccessEnabled: @escaping @MainActor () -> Bool = { true },
         defaultPageZoom: CGFloat = BrowserDefaultPageZoomStore.defaultLevel,
-        loadHTTPAuthenticationCredential:
-            @escaping BrowserHTTPAuthenticationSession.LoadCredential = { _ in nil },
-        saveHTTPAuthenticationCredential:
-            @escaping BrowserHTTPAuthenticationSession.SaveCredential = { _ in },
+        loadHTTPAuthenticationCredential: @escaping BrowserHTTPAuthenticationSession.LoadCredential = { _ in nil },
+        saveHTTPAuthenticationCredential: @escaping BrowserHTTPAuthenticationSession.SaveCredential = { _ in },
         openModifiedLink: @escaping (URLRequest, UUID, Bool) -> Void = { _, _, _ in },
         openPeek: @escaping (BrowserPeekRequest) -> Void = { _ in },
         handleLinkDrag: @escaping (BrowserPeekInteractionEvent) -> Void = { _ in },
@@ -345,9 +345,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         opensExternalURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         let pageInterval = Self.lifecycleSignposter.beginInterval("Initialize Browser Page")
-        defer {
-            Self.lifecycleSignposter.endInterval("Initialize Browser Page", pageInterval)
-        }
+        defer { Self.lifecycleSignposter.endInterval("Initialize Browser Page", pageInterval) }
 
         self.dialogPresenter = dialogPresenter
         self.downloadCenter = downloadCenter
@@ -355,11 +353,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         self.permissionCenter = permissionCenter
         self.hostedNotificationCenter = hostedNotificationCenter
         self.recoverNotificationSystemAuthorization =
-            recoverNotificationSystemAuthorization
-            ?? {
-                await dialogPresenter
-                    .recoverNotificationSystemAuthorization()
-            }
+            recoverNotificationSystemAuthorization ?? { await dialogPresenter.recoverNotificationSystemAuthorization() }
         self.serverTrustOverrides = serverTrustOverrides
         self.spaceID = spaceID
         self.profileID = profileID
@@ -370,9 +364,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         self.allowsCredentialAccess = allowsCredentialAccess
         sitePermissionSession = BrowserPageSitePermissionSession(
             page: engineAdapter.enginePage, permissionCenter: permissionCenter, spaceID: spaceID)
-        let normalizedDefaultPageZoom = BrowserDefaultPageZoomStore.normalized(
-            defaultPageZoom
-        )
+        let normalizedDefaultPageZoom = BrowserDefaultPageZoomStore.normalized(defaultPageZoom)
         self.defaultPageZoom = normalizedDefaultPageZoom
         pageZoom = normalizedDefaultPageZoom
         self.openModifiedLink = openModifiedLink
@@ -380,26 +372,55 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         self.handleLinkDrag = handleLinkDrag
         self.splitLinkHost = splitLinkHost
         self.linkDestinationHost = linkDestinationHost
-        let httpAuthenticationSession = BrowserHTTPAuthenticationSession(
-            spaceID: spaceID,
-            allowsCredentialSaving: allowsCredentialAccess
-                && isCredentialAccessEnabled,
-            loadCredential: loadHTTPAuthenticationCredential,
-            saveCredential: saveHTTPAuthenticationCredential
-        )
-        self.httpAuthenticationSession = httpAuthenticationSession
-        credentialSession = BrowserCredentialSession(
-            spaceID: spaceID,
-            core: downloadCenter.core,
-            supportsAccess: allowsCredentialAccess,
-            isEnabled: isCredentialAccessEnabled,
-            httpAuthentication: httpAuthenticationSession
-        )
+        let credentials = Self.makeCredentialComponents(
+            spaceID: spaceID, core: downloadCenter.core, allowsCredentialAccess: allowsCredentialAccess,
+            isEnabled: isCredentialAccessEnabled, isAllowedBySpace: isSpaceCredentialAccessEnabled,
+            loadCredential: loadHTTPAuthenticationCredential, saveCredential: saveHTTPAuthenticationCredential)
+        httpAuthenticationSession = credentials.httpAuthentication
+        credentialSession = credentials.session
         navigationDecider = BrowserNavigationDecider()
-        // A popup whose destination belongs to another application is routed
-        // into the same consent path an ordinary external-scheme navigation
-        // takes.
-        let externalSchemeCoordinator = BrowserExternalSchemeCoordinator(
+        externalSchemeCoordinator = Self.makeExternalSchemeCoordinator(
+            spaceID: spaceID, spaceName: spaceName, permissionCenter: permissionCenter,
+            dialogPresenter: dialogPresenter, opensExternalURL: opensExternalURL)
+        super.init()
+        corePage.engineMoved = { [weak self] in self?.moveToNewEngine() }
+        installEngine()
+    }
+
+    private static func makeCredentialComponents(
+        spaceID: UUID,
+        core: OdeCore,
+        allowsCredentialAccess: Bool,
+        isEnabled: Bool,
+        isAllowedBySpace: @escaping @MainActor () -> Bool,
+        loadCredential: @escaping BrowserHTTPAuthenticationSession.LoadCredential,
+        saveCredential: @escaping BrowserHTTPAuthenticationSession.SaveCredential
+    ) -> (httpAuthentication: BrowserHTTPAuthenticationSession, session: BrowserCredentialSession) {
+        let httpAuthentication = BrowserHTTPAuthenticationSession(
+            spaceID: spaceID,
+            allowsCredentialSaving: allowsCredentialAccess && isEnabled && isAllowedBySpace(),
+            loadCredential: loadCredential,
+            saveCredential: saveCredential
+        )
+        let session = BrowserCredentialSession(
+            spaceID: spaceID,
+            core: core,
+            supportsAccess: allowsCredentialAccess,
+            isEnabled: isEnabled,
+            isAllowedBySpace: isAllowedBySpace,
+            httpAuthentication: httpAuthentication
+        )
+        return (httpAuthentication, session)
+    }
+
+    private static func makeExternalSchemeCoordinator(
+        spaceID: UUID,
+        spaceName: String,
+        permissionCenter: BrowserSitePermissionCenter,
+        dialogPresenter: BrowserDialogPresenter,
+        opensExternalURL: @escaping (URL) -> Void
+    ) -> BrowserExternalSchemeCoordinator {
+        BrowserExternalSchemeCoordinator(
             spaceID: spaceID,
             spaceName: spaceName,
             permissionCenter: permissionCenter,
@@ -412,10 +433,10 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
             },
             opensExternalURL: opensExternalURL
         )
-        self.externalSchemeCoordinator = externalSchemeCoordinator
-        super.init()
-        corePage.engineMoved = { [weak self] in self?.moveToNewEngine() }
-        installEngine()
+    }
+
+    isolated deinit {
+        cancelLoadIndicatorTasks()
     }
 
     /// Wires the engine adapter into the page: the site decisions it carries,
@@ -463,7 +484,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         if allowsCredentialAccess, let scripting = pageEngine.contentScripting {
             _ = scripting.install(
                 BrowserContentScript(
-                    source: BrowserCredentialContentBridge.source,
+                    source: BrowserCredentialContentBridge.source(enabled: isCredentialBridgeActive),
                     handlerName: BrowserCredentialContentBridge.messageHandlerName,
                     mainFrameOnly: false
                 )
@@ -660,6 +681,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     }
 
     private func tearDown() {
+        cancelLoadIndicatorTasks()
         sitePermissionRequests.endPresentation()
         translation.reset()
         fileUploadAccess.invalidate()
@@ -979,6 +1001,28 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
 
     func setCredentialAccessEnabled(_ isEnabled: Bool) {
         credentialSession.setEnabled(isEnabled)
+        syncCredentialBridgeEnabled()
+    }
+
+    func syncCredentialBridgeEnabled() {
+        let enabled = isCredentialBridgeActive
+        let script = "return globalThis.__crestCredentialBridge?.setEnabled(enabled) === true;"
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let scripting = self.pageEngine.contentScripting {
+                _ = try? await scripting.callAsyncJavaScriptInMainFrame(
+                    script,
+                    arguments: ["enabled": enabled]
+                )
+            } else if let webView = self.webKitView {
+                _ = try? await webView.callAsyncJavaScript(
+                    script,
+                    arguments: ["enabled": enabled],
+                    in: nil,
+                    contentWorld: BrowserCredentialContentBridge.contentWorld
+                )
+            }
+        }
     }
 
     func dismissCredentialSaveCandidate() {
@@ -1395,9 +1439,20 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     /// how it ended before the line closes as a stopped load.
     private static let loadEndingWait: Duration = .milliseconds(48)
 
+    private func cancelLoadIndicatorTasks() {
+        loadEndingWaitTask?.cancel()
+        loadEndingWaitTask = nil
+        loadIndicatorSettleTask?.cancel()
+        loadIndicatorSettleTask = nil
+    }
+
     private func engineLoadingChanged() {
+        loadEndingWaitTask?.cancel()
+        loadEndingWaitTask = nil
         let now = Date.timeIntervalSinceReferenceDate
         guard !isEngineLoading else {
+            loadIndicatorSettleTask?.cancel()
+            loadIndicatorSettleTask = nil
             loadIndicator.started(at: now)
             loadIndicator.progressed(estimatedProgress)
             return
@@ -1408,24 +1463,53 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         }
         // The engine stops loading a moment before it says how the load
         // ended; a load it says nothing of was stopped.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: Self.loadEndingWait)
-            guard let self, !self.isEngineLoading else { return }
+        loadEndingWaitTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: Self.loadEndingWait)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled, !self.isEngineLoading else { return }
+            self.loadEndingWaitTask = nil
             self.endLoadIndicator(self.loadEnding ?? .cancelled)
         }
     }
 
     private func endLoadIndicator(_ ending: BrowserLoadIndicator.Ending) {
+        loadEndingWaitTask?.cancel()
+        loadEndingWaitTask = nil
         loadIndicator.ended(
             ending, at: Date.timeIntervalSinceReferenceDate,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        guard let closeEnds = loadIndicator.closeEnds else { return }
-        // Once the line has gone, the indicator returns to idle and the
-        // page stops drawing frames for it.
-        let wait = max(0, closeEnds - Date.timeIntervalSinceReferenceDate)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(wait))
-            self?.loadIndicator.settle(at: Date.timeIntervalSinceReferenceDate)
+        guard let closeEnds = loadIndicator.closeEnds else {
+            loadIndicatorSettleTask?.cancel()
+            loadIndicatorSettleTask = nil
+            return
+        }
+        scheduleLoadIndicatorSettle(closeEnds: closeEnds)
+    }
+
+    private func scheduleLoadIndicatorSettle(closeEnds: TimeInterval) {
+        loadIndicatorSettleTask?.cancel()
+        loadIndicatorSettleTask = Task { @MainActor [weak self] in
+            // Continuous-clock Task.sleep can wake slightly before Date wall-clock
+            // time reaches `closeEnds` under CI load; wait any positive
+            // remainder so `settle(at:)` reaches `.idle` reliably.
+            while !Task.isCancelled {
+                guard let self, self.loadIndicator.closeEnds == closeEnds else { return }
+                let now = Date.timeIntervalSinceReferenceDate
+                if now >= closeEnds - 1e-6 {
+                    self.loadIndicator.settle(at: now)
+                    self.loadIndicatorSettleTask = nil
+                    return
+                }
+                let remaining = max(closeEnds - now, 0.001)
+                do {
+                    try await Task.sleep(for: .seconds(remaining))
+                } catch {
+                    return
+                }
+            }
         }
     }
 

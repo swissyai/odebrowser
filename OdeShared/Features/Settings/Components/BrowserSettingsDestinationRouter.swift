@@ -85,7 +85,7 @@ struct BrowserSettingsDestinationRouter: View {
                 requestRevision: requestRevision
             )
         case .sync:
-            BrowserSyncSettingsView(browser: browser, cloudSync: cloudSync)
+            BrowserSyncSettingsView(browser: browser, cloudSync: cloudSync, automaticExport: automaticExport)
         case .privacy:
             #if os(macOS)
                 // Each Space's own privacy is a page of that Space.

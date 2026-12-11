@@ -199,31 +199,29 @@ struct BrowserPasswordSettingsPane: View {
                         "space-crest-passwords-enabled"
                     )
 
-                    Group {
-                        if layout.showsCredentialPreferences {
-                            credentialPreferences(in: space)
-                        }
+                    if layout.showsCredentialPreferences {
+                        credentialPreferences(in: space)
+                            .disabled(!space.settings.credentialPreferences.isEnabled)
+                    }
 
-                        if layout.showsManageAction {
-                            Button("Manage Saved Passwords…") {
-                                manage?()
-                            }
-                        }
-
-                        if layout.showsExportAction {
-                            Button("Export Passwords…") {
-                                confirmsPlaintextExport = true
-                            }
-                            .disabled(
-                                credentials.descriptors.isEmpty
-                                    || credentials.isPreparingExport
-                            )
-                            .accessibilityIdentifier(
-                                "export-space-passwords"
-                            )
+                    if layout.showsManageAction {
+                        Button("Manage Saved Passwords…") {
+                            manage?()
                         }
                     }
-                    .disabled(!space.settings.credentialPreferences.isEnabled)
+
+                    if layout.showsExportAction {
+                        Button("Export Passwords…") {
+                            confirmsPlaintextExport = true
+                        }
+                        .disabled(
+                            credentials.descriptors.isEmpty
+                                || credentials.isPreparingExport
+                        )
+                        .accessibilityIdentifier(
+                            "export-space-passwords"
+                        )
+                    }
                 } header: {
                     Text("Ode Passwords")
                 } footer: {

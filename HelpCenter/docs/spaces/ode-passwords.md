@@ -27,7 +27,7 @@ A revealed password hides again after 30 seconds, and a copied one is cleared fr
 ## Stop Ode from offering to save passwords {#ode-passwords-off}
 
 1. Choose Ode > Settings, click the Space, then click Passwords.
-2. Turn off Use Ode Passwords. Saved passwords stay until you delete them.
+2. Turn off Use Ode Passwords. This immediately stops Ode's save and fill prompts in that Space so a password manager extension like 1Password or Bitwarden can handle sign-ins cleanly. Saved passwords stay until you delete them, and you can still unlock and export them with Touch ID or your Mac password.
 
 ## Import passwords from a file {#import-passwords}
 
@@ -55,7 +55,7 @@ Ode reads Chrome-style, Safari, Firefox and Bitwarden CSV files.
 
 ## Sign in with passkeys {#passkeys}
 
-Ode for Mac can't use the passkeys saved on your Mac yet. It's waiting for Apple's approval. Sign in with a password for now. Check the status in Settings > Privacy & Permissions > Passkeys.
+Touch ID and Ode profile passkeys (saved locally in your Mac profile or a hardware security key) work directly in Ode for Mac. Access to Apple's system **iCloud Passkeys** across apps is still waiting for Apple's managed browser approval. Check the status in **Settings > Privacy & Permissions > Passkeys**.
 
 ### Moving from another browser
 

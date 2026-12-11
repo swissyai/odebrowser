@@ -13,6 +13,7 @@ keywords: [1Password, native messaging, trusted browser, Add Browser, authorize 
 
 1. Install its extension from the Chrome Web Store in each Space you use it in.
 2. For 1Password, also allow Ode in the 1Password app when it asks.
+3. Choose **Ode > Settings**, click the Space, click **Passwords**, and turn off **Use Ode Passwords** if you want the extension to fill and save logins without Ode prompting over it. The change takes effect right away without reloading tabs.
 
 Extensions run only on pages that open in Chromium.
 

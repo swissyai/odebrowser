@@ -217,6 +217,8 @@ final class BrowserCredentialSpaceStore {
             exportDocument = BrowserCredentialCSVDocument(data: export.contents)
             exportFilename = export.fileName
             return true
+        } catch BrowserCredentialSensitiveAccessError.authenticationDenied {
+            return false
         } catch {
             errorMessage = "Ode couldn’t authenticate and export this Space’s passwords."
             return false
@@ -416,6 +418,8 @@ final class BrowserCredentialSpaceStore {
             try await browser.replaceCredentialInventory(remaining, in: spaceID)
             await load(in: spaceID, accessController: accessController)
             return true
+        } catch BrowserCredentialSensitiveAccessError.authenticationDenied {
+            return false
         } catch CredentialVaultError.atomicReplacementRestoreFailed {
             errorMessage =
                 "Ode couldn’t restore the original Keychain inventory after deletion failed. Review this Space before trying again."

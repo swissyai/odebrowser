@@ -66,6 +66,7 @@ final class OdeCore {
     /// plumbing learns this way what a change covered.
     @ObservationIgnored private var sitePermissionFollowers: [Follower<SitePermissionsChanged>] = []
     @ObservationIgnored private var notificationAccessFollowers: [Follower<Void>] = []
+    @ObservationIgnored private var credentialAccessFollowers: [Follower<Void>] = []
     /// Who hears the questions the core asks the person and those that no
     /// longer wait, once their batch is applied.
     @ObservationIgnored private var promptFollowers: [Follower<any CorePromptChange>] = []
@@ -383,12 +384,9 @@ final class OdeCore {
         var batch = CoreChangeBatch()
         for change in changes { change.apply(to: self, in: &batch) }
         state.finishBatch()
-        // Profile notifications have no live page to withdraw them when a
-        // Space locks, disappears, or changes its permission choices.
-        if batch.notificationAccessChanged {
-            notificationAccessFollowers.removeAll { $0.owner == nil }
-            for follower in notificationAccessFollowers { follower.handler(()) }
-        }
+        // Profile notifications and Space credential preferences have followers
+        // with no separate batch stream when Spaces change or lock.
+        notifyAccessFollowers(from: batch)
         if !batch.pageRecords.isEmpty { engines.recordsApplied(batch.pageRecords) }
         if !batch.permissionChanges.isEmpty { sitePermissionsChanged(batch.permissionChanges) }
         if !batch.prompts.isEmpty { promptsChanged(batch.prompts) }
@@ -511,6 +509,24 @@ final class OdeCore {
     func followAdoptedWindows(_ owner: AnyObject, _ handler: @escaping @MainActor (OfferedWindowAdopted) -> Void) {
         windowAdoptionFollowers.removeAll { $0.owner == nil }
         windowAdoptionFollowers.append(Follower(owner: owner, handler: handler))
+    }
+
+    /// Calls `handler` once a batch changes any Space's credential-access
+    /// setting, its Space list, or its workspace session.
+    func followCredentialAccess(_ owner: AnyObject, _ handler: @escaping @MainActor () -> Void) {
+        credentialAccessFollowers.removeAll { $0.owner == nil }
+        credentialAccessFollowers.append(Follower(owner: owner, handler: handler))
+    }
+
+    private func notifyAccessFollowers(from batch: CoreChangeBatch) {
+        if batch.notificationAccessChanged {
+            notificationAccessFollowers.removeAll { $0.owner == nil }
+            for follower in notificationAccessFollowers { follower.handler(()) }
+        }
+        if batch.credentialAccessChanged {
+            credentialAccessFollowers.removeAll { $0.owner == nil }
+            for follower in credentialAccessFollowers { follower.handler(()) }
+        }
     }
 
     private func windowsAdopted(_ windows: [OfferedWindowAdopted]) {

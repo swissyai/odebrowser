@@ -20,9 +20,15 @@ final class SystemBrowserDeviceAuthenticator: BrowserDeviceAuthenticating {
             return false
         }
 
-        return try await context.evaluatePolicy(
-            .deviceOwnerAuthentication,
-            localizedReason: reason
-        )
+        do {
+            return try await context.evaluatePolicy(
+                .deviceOwnerAuthentication,
+                localizedReason: reason
+            )
+        } catch let error as LAError
+            where error.code == .userCancel || error.code == .appCancel || error.code == .systemCancel
+        {
+            return false
+        }
     }
 }

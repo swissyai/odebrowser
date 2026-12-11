@@ -30,6 +30,8 @@ final class BrowserQuickWindowGeometryHostView: NSView {
     /// Whether the window opens where the person is, over the window they
     /// are in in another app, instead of over the page it came from.
     private let opensWherePersonIs: Bool
+    private var requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize?
+    private var isPopupWindow: Bool
     private weak var positionedWindow: NSWindow?
     /// The window whose resizes the view remembers.
     private weak var observedWindow: NSWindow?
@@ -42,11 +44,15 @@ final class BrowserQuickWindowGeometryHostView: NSView {
     init(
         pagePoolRegistry: BrowserPagePoolRegistry?,
         targetWindowID: UUID?,
-        opensWherePersonIs: Bool = false
+        opensWherePersonIs: Bool = false,
+        requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize? = nil,
+        isPopupWindow: Bool = false
     ) {
         self.pagePoolRegistry = pagePoolRegistry
         self.targetWindowID = targetWindowID
         self.opensWherePersonIs = opensWherePersonIs
+        self.requestedContentSize = requestedContentSize
+        self.isPopupWindow = isPopupWindow
         super.init(frame: .zero)
     }
 
@@ -69,6 +75,7 @@ final class BrowserQuickWindowGeometryHostView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let window, window === positionedWindow { observeSize(of: window) }
+        if window != nil { updateWindowGeometry() }
         scheduleGeometryUpdate()
     }
 
@@ -78,35 +85,56 @@ final class BrowserQuickWindowGeometryHostView: NSView {
 
     func configure(
         pagePoolRegistry: BrowserPagePoolRegistry?,
-        targetWindowID: UUID?
+        targetWindowID: UUID?,
+        requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize? = nil,
+        isPopupWindow: Bool = false
     ) {
         guard
             self.pagePoolRegistry !== pagePoolRegistry
                 || self.targetWindowID != targetWindowID
+                || self.requestedContentSize != requestedContentSize
+                || self.isPopupWindow != isPopupWindow
         else { return }
         self.pagePoolRegistry = pagePoolRegistry
         self.targetWindowID = targetWindowID
+        self.requestedContentSize = requestedContentSize
+        self.isPopupWindow = isPopupWindow
     }
 
     // MARK: - Actions - Placement
 
     /// Centred on the page the Quick Window came from, else that page's
     /// window — a Start Page has no page view to measure — and only then the
-    /// screen. It takes `rememberedSize` where the person has given a Quick
-    /// Window one, kept within `visibleFrame`, else a size measured against
-    /// that page, capped so a wide display does not produce a giant window.
+    /// screen. Explicit popup sizes keep their full requested dimensions within
+    /// `visibleFrame` instead of shrinking to a cramped split or smaller
+    /// remembered size.
     static func targetFrame(
         sourceWebContentFrame: CGRect?,
         sourceWindowFrame: CGRect? = nil,
         visibleFrame: CGRect,
-        rememberedSize: CGSize? = nil
+        rememberedSize: CGSize? = nil,
+        requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize? = nil,
+        isPopupWindow: Bool = false,
+        chromeFrameWidth: CGFloat? = nil
     ) -> CGRect {
         let referenceFrame = usable(sourceWebContentFrame) ?? usable(sourceWindowFrame)
+        if isPopupWindow || requestedContentSize != nil {
+            return popupTargetFrame(
+                centeredOn: referenceFrame ?? visibleFrame,
+                visibleFrame: visibleFrame,
+                rememberedSize: rememberedSize,
+                requestedContentSize: requestedContentSize,
+                chromeFrameWidth: chromeFrameWidth
+            )
+        }
         if let rememberedSize {
             return fitted(rememberedSize, centeredOn: referenceFrame ?? visibleFrame, in: visibleFrame)
         }
         if let referenceFrame {
-            return atLeastMinimumSize(BrowserTransientCardArrangement.centeredWindowContentFrame(in: referenceFrame))
+            let minimumAdjusted = atLeastMinimumSize(
+                BrowserTransientCardArrangement.centeredWindowContentFrame(in: referenceFrame)
+            )
+            return fitted(minimumAdjusted.size, centeredOn: referenceFrame, in: visibleFrame)
         }
         let proposed = BrowserTransientCardArrangement.centeredWindowContentFrame(in: visibleFrame)
         let size = CGSize(
@@ -116,6 +144,31 @@ final class BrowserQuickWindowGeometryHostView: NSView {
             x: visibleFrame.midX - size.width / 2,
             y: visibleFrame.midY - size.height / 2,
             width: size.width, height: size.height)
+    }
+
+    private static func popupTargetFrame(
+        centeredOn referenceFrame: CGRect,
+        visibleFrame: CGRect,
+        rememberedSize: CGSize?,
+        requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize?,
+        chromeFrameWidth: CGFloat?
+    ) -> CGRect {
+        let defaultSize = CGSize(
+            width: BrowserQuickWindowLayout.defaultWidth,
+            height: BrowserQuickWindowLayout.defaultHeight
+        )
+        if let requestedContentSize {
+            let size = BrowserQuickWindowLayout.frameSize(
+                forRequestedContentSize: requestedContentSize,
+                fallback: rememberedSize ?? defaultSize,
+                frameWidth: chromeFrameWidth
+            )
+            return fitted(size, centeredOn: referenceFrame, in: visibleFrame)
+        }
+        let centeredSize = BrowserTransientCardArrangement.centeredWindowContentFrame(in: referenceFrame).size
+        let base = rememberedSize ?? centeredSize
+        let size = CGSize(width: max(base.width, defaultSize.width), height: max(base.height, defaultSize.height))
+        return fitted(size, centeredOn: referenceFrame, in: visibleFrame)
     }
 
     private static func usable(_ frame: CGRect?) -> CGRect? {
@@ -185,7 +238,9 @@ final class BrowserQuickWindowGeometryHostView: NSView {
             sourceWebContentFrame: sourceWebContentFrame,
             sourceWindowFrame: sourceWindowFrame,
             visibleFrame: screen.visibleFrame,
-            rememberedSize: rememberedSize
+            rememberedSize: rememberedSize,
+            requestedContentSize: requestedContentSize,
+            isPopupWindow: isPopupWindow
         )
         let others = Self.placedWindows.allObjects.filter { $0 !== window && $0.isVisible }.map(\.frame)
         let frame = Self.cascaded(placed, clearOf: others, in: screen.visibleFrame)
@@ -335,7 +390,8 @@ final class BrowserQuickWindowGeometryHostView: NSView {
     /// when it ends, and a zoomed, full-screen or minimized window keeps the
     /// size it had before.
     @objc private func rememberSize() {
-        guard let window = positionedWindow, !window.inLiveResize,
+        guard requestedContentSize == nil,
+            let window = positionedWindow, !window.inLiveResize,
             !isChangingFullScreen, !window.styleMask.contains(.fullScreen), !window.isMiniaturized, !window.isZoomed,
             let data = try? JSONEncoder().encode(window.frame.size)
         else { return }

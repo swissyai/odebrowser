@@ -28,6 +28,8 @@ struct CoreChangeBatch {
     /// Whether the batch changed which Spaces may show notifications: a Space
     /// locked, went away, or changed its permission choices.
     var notificationAccessChanged = false
+    /// Whether the batch changed which Spaces enable credential access.
+    var credentialAccessChanged = false
     /// Spaces whose history dropped entries during this batch.
     var historyRemovalSpaces: [(workspaceID: UUID, spaceID: UUID)] = []
 }

@@ -9,6 +9,24 @@ public sealed record ExportedDocument(byte[] Contents, ExportFormat Format);
 /// for the next check.
 public sealed record WrittenExport(string? Path, string Fingerprint);
 
+/// What `InspectExportFolder` found in the automatic export folder compared
+/// against the local workspace: which dated export is newest, whether merging it
+/// would change anything locally, and deterministic counts of what would merge.
+public sealed record ExportFolderDiff(
+    string? ExportPath,
+    string? ExportName,
+    DateTimeOffset? ExportedAt,
+    string? ContentDigest,
+    bool HasChanges,
+    int SpacesAdded,
+    int FoldersAdded,
+    int TabsAdded,
+    int TabsUpdated,
+    int BoostsAdded,
+    int BoostsUpdated,
+    int ConflictsResolved,
+    int UnapprovedScriptsSkipped);
+
 /// What a browser keeps in its data folder: each profile with the files an
 /// import reads, and each store of saved passwords, in the order a person
 /// meets them there.

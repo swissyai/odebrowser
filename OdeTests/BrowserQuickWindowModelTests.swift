@@ -591,4 +591,78 @@ final class BrowserQuickWindowModelTests: XCTestCase {
             )
         }
     }
+
+    func testPopupQuickWindowTargetFrameHonorsRequestedContentSizeOverSmallSplitsAndRememberedSize() throws {
+        let requested = try XCTUnwrap(
+            BrowserQuickWindowRequest.RequestedContentSize(width: 480, height: 640)
+        )
+        let visibleFrame = CGRect(x: 0, y: 0, width: 1_600, height: 1_000)
+        let narrowSplitFrame = CGRect(x: 40, y: 120, width: 360, height: 700)
+        let smallRememberedSize = CGSize(width: 600, height: 400)
+
+        let placed = BrowserQuickWindowGeometryHostView.targetFrame(
+            sourceWebContentFrame: narrowSplitFrame,
+            visibleFrame: visibleFrame,
+            rememberedSize: smallRememberedSize,
+            requestedContentSize: requested,
+            isPopupWindow: true,
+            chromeFrameWidth: 8
+        )
+        let expected = BrowserQuickWindowLayout.frameSize(forRequestedContentSize: requested, frameWidth: 8)
+        XCTAssertEqual(placed.width, expected.width, accuracy: 0.5)
+        XCTAssertEqual(placed.height, expected.height, accuracy: 0.5)
+        XCTAssertTrue(visibleFrame.contains(placed))
+
+        let oversized = try XCTUnwrap(
+            BrowserQuickWindowRequest.RequestedContentSize(width: 3_000, height: 2_000)
+        )
+        let clamped = BrowserQuickWindowGeometryHostView.targetFrame(
+            sourceWebContentFrame: narrowSplitFrame,
+            visibleFrame: visibleFrame,
+            rememberedSize: smallRememberedSize,
+            requestedContentSize: oversized,
+            isPopupWindow: true,
+            chromeFrameWidth: 8
+        )
+        XCTAssertEqual(clamped.width, visibleFrame.width, accuracy: 0.5)
+        XCTAssertEqual(clamped.height, visibleFrame.height, accuracy: 0.5)
+
+        let unsizedPopup = BrowserQuickWindowGeometryHostView.targetFrame(
+            sourceWebContentFrame: narrowSplitFrame,
+            visibleFrame: visibleFrame,
+            rememberedSize: smallRememberedSize,
+            requestedContentSize: nil,
+            isPopupWindow: true,
+            chromeFrameWidth: 8
+        )
+        XCTAssertGreaterThanOrEqual(unsizedPopup.width, BrowserQuickWindowLayout.defaultWidth)
+        XCTAssertGreaterThanOrEqual(unsizedPopup.height, BrowserQuickWindowLayout.defaultHeight)
+    }
+
+    func testQuickWindowKindUsesMinSizeSizingAndWKWindowFeaturesReadsRequestedContentSize() throws {
+        XCTAssertEqual(BrowserMacWindowKind.quick.sizingOptions, [.minSize])
+        XCTAssertNil(WKWindowFeatures().requestedContentSize)
+
+        let sizedFeatures = StubPopupWindowFeatures(width: 520, height: 680)
+        let size = try XCTUnwrap(sizedFeatures.requestedContentSize)
+        XCTAssertEqual(size.width, 520)
+        XCTAssertEqual(size.height, 680)
+
+        let zeroFeatures = StubPopupWindowFeatures(width: 0, height: -20)
+        XCTAssertNil(zeroFeatures.requestedContentSize)
+    }
+}
+
+private final class StubPopupWindowFeatures: WKWindowFeatures {
+    private let stubWidth: NSNumber?
+    private let stubHeight: NSNumber?
+
+    init(width: Double?, height: Double?) {
+        self.stubWidth = width.map(NSNumber.init(value:))
+        self.stubHeight = height.map(NSNumber.init(value:))
+        super.init()
+    }
+
+    override var width: NSNumber? { stubWidth }
+    override var height: NSNumber? { stubHeight }
 }

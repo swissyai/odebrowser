@@ -12,6 +12,7 @@ extension BrowserQuickWindowRequest {
             targetWindowID: targetWindowID,
             sourcePresentation: sourcePresentation,
             openedPageID: openedPageID,
+            requestedContentSize: requestedContentSize,
             opensWherePersonIs: opensWherePersonIs
         )
     }

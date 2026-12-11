@@ -12,11 +12,17 @@ struct WebKitPopup {
     /// Whether the page asked for a popup window, with window features, as a
     /// sign-in window does, rather than a new tab.
     let wantsWindow: Bool
+    let requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize?
 
     // MARK: - Initializers
 
-    init(configuration: WKWebViewConfiguration, wantsWindow: Bool = false) {
+    init(
+        configuration: WKWebViewConfiguration,
+        wantsWindow: Bool = false,
+        requestedContentSize: BrowserQuickWindowRequest.RequestedContentSize? = nil
+    ) {
         self.configuration = configuration
         self.wantsWindow = wantsWindow
+        self.requestedContentSize = requestedContentSize
     }
 }

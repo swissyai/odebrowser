@@ -3,6 +3,7 @@ import SwiftUI
 struct BrowserSyncSettingsView: View {
     let browser: BrowserStore
     @Bindable var cloudSync: BrowserCloudSyncController
+    var automaticExport: BrowserAutomaticExport? = nil
 
     @State private var confirmsUsingDevice = false
     @State private var confirmsUsingICloud = false
@@ -61,34 +62,9 @@ struct BrowserSyncSettingsView: View {
                 }
             }
 
-            if let conflict = cloudSync.conflict {
-                Section {
-                    LabeledContent(
-                        "This device",
-                        value: "\(conflict.localSpaceCount) Spaces, \(conflict.localRecordCount) records"
-                    )
-                    LabeledContent(
-                        "iCloud",
-                        value: "\(conflict.cloudSpaceCount) Spaces, \(conflict.cloudRecordCount) records"
-                    )
-                    HStack(spacing: 12) {
-                        Button("Use This Device") {
-                            confirmsUsingDevice = true
-                        }
-                        .accessibilityHint("Replaces the Ode content in iCloud with this device’s content")
+            conflictSection
 
-                        Button("Use iCloud") {
-                            confirmsUsingICloud = true
-                        }
-                        .accessibilityHint("Replaces this device’s Ode content with the iCloud copy")
-                    }
-                } header: {
-                    Text("Choose which copy to keep")
-                } footer: {
-                    OdeFormFootnote("Sync is paused until you choose.")
-                        .accessibilityIdentifier("icloud-sync-conflict")
-                }
-            }
+            folderSyncSection
 
             BrowserSyncContentScopeSection()
 
@@ -143,9 +119,52 @@ struct BrowserSyncSettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private var conflictSection: some View {
+        if let conflict = cloudSync.conflict {
+            Section {
+                LabeledContent(
+                    "This device",
+                    value: "\(conflict.localSpaceCount) Spaces, \(conflict.localRecordCount) records"
+                )
+                LabeledContent(
+                    "iCloud",
+                    value: "\(conflict.cloudSpaceCount) Spaces, \(conflict.cloudRecordCount) records"
+                )
+                HStack(spacing: 12) {
+                    Button("Use This Device") {
+                        confirmsUsingDevice = true
+                    }
+                    .accessibilityHint("Replaces the Ode content in iCloud with this device’s content")
+
+                    Button("Use iCloud") {
+                        confirmsUsingICloud = true
+                    }
+                    .accessibilityHint("Replaces this device’s Ode content with the iCloud copy")
+                }
+            } header: {
+                Text("Choose which copy to keep")
+            } footer: {
+                OdeFormFootnote("Sync is paused until you choose.")
+                    .accessibilityIdentifier("icloud-sync-conflict")
+            }
+        }
+    }
+
     private var canSyncNow: Bool {
         cloudSync.accountState == .available
             && cloudSync.conflict == nil
             && cloudSync.phase != .syncing
+    }
+
+    @ViewBuilder
+    private var folderSyncSection: some View {
+        if let automaticExport, BrowserPlatformAutomaticExport.supportsFolderSync {
+            BrowserAutomaticExportSection(
+                automaticExport: automaticExport,
+                headerTitle: "Folder sync",
+                includesSearchTarget: false
+            )
+        }
     }
 }

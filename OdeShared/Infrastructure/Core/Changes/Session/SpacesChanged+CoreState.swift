@@ -12,6 +12,7 @@ extension SpacesChanged {
 
     @MainActor func apply(to core: OdeCore, in batch: inout CoreChangeBatch) {
         batch.notificationAccessChanged = true
+        batch.credentialAccessChanged = true
         apply(to: core.state)
     }
 }

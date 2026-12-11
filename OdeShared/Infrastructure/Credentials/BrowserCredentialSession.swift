@@ -13,23 +13,28 @@ final class BrowserCredentialSession {
     let state: BrowserCredentialPageState<FillTarget>
     private(set) var isEnabled: Bool
     @ObservationIgnored private let supportsAccess: Bool
+    @ObservationIgnored private let isAllowedBySpace: @MainActor () -> Bool
     @ObservationIgnored private let httpAuthentication: BrowserHTTPAuthenticationSession
+
+    var isEffectiveEnabled: Bool { supportsAccess && isEnabled && isAllowedBySpace() }
 
     init(
         spaceID: UUID,
         core: OdeCore,
         supportsAccess: Bool,
         isEnabled: Bool,
+        isAllowedBySpace: @escaping @MainActor () -> Bool = { true },
         httpAuthentication: BrowserHTTPAuthenticationSession
     ) {
         state = BrowserCredentialPageState(spaceID: spaceID, core: core)
         self.supportsAccess = supportsAccess
-        self.isEnabled = supportsAccess && isEnabled
+        self.isAllowedBySpace = isAllowedBySpace
+        self.isEnabled = supportsAccess && isEnabled && isAllowedBySpace()
         self.httpAuthentication = httpAuthentication
     }
 
     func setEnabled(_ isEnabled: Bool) {
-        let resolvedValue = supportsAccess && isEnabled
+        let resolvedValue = supportsAccess && isEnabled && isAllowedBySpace()
         guard self.isEnabled != resolvedValue else { return }
         self.isEnabled = resolvedValue
         httpAuthentication.setCredentialStorageEnabled(resolvedValue)
@@ -38,8 +43,20 @@ final class BrowserCredentialSession {
         }
     }
 
+    private func synchronizeEnabledState() -> Bool {
+        if isEffectiveEnabled {
+            return true
+        }
+        if isEnabled {
+            isEnabled = false
+        }
+        httpAuthentication.setCredentialStorageEnabled(false)
+        state.reset()
+        return false
+    }
+
     func receive(_ body: Any, from frame: BrowserContentFrame, topLevelURL: URL?) {
-        guard isEnabled,
+        guard synchronizeEnabledState(),
             let message = BrowserCredentialFormMessage(body: body),
             let frameOrigin = CredentialOrigin(
                 securityProtocol: frame.securityProtocol,
@@ -60,7 +77,7 @@ final class BrowserCredentialSession {
     }
 
     func fill(_ credential: BrowserCredential, for requestID: UUID, evaluate: Evaluate) async throws {
-        guard isEnabled else {
+        guard synchronizeEnabledState() else {
             throw BrowserCredentialFillError.staleOrMismatchedRequest
         }
         let context = try state.fillContext(for: requestID, credential: credential)
@@ -80,7 +97,7 @@ final class BrowserCredentialSession {
     }
 
     func fillGeneratedPassword(_ password: String, for requestID: UUID, evaluate: Evaluate) async throws {
-        guard isEnabled else {
+        guard synchronizeEnabledState() else {
             throw BrowserCredentialFillError.staleOrMismatchedRequest
         }
         let context = try state.generatedPasswordFillContext(for: requestID)

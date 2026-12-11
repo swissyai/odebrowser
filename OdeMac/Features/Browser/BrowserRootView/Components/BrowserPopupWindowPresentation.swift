@@ -8,8 +8,12 @@ struct BrowserPopupWindowPresentation: ViewModifier {
     @Environment(\.browserMacWindows) private var windows
 
     func body(content: Content) -> some View {
-        content.onAppear {
-            pages.popupWindowPresenter = { [windows] request in windows?.openQuickWindow(request) }
-        }
+        content
+            .onAppear {
+                pages.popupWindowPresenter = { [windows] request in windows?.openQuickWindow(request) }
+            }
+            .onChange(of: ObjectIdentifier(pages)) {
+                pages.popupWindowPresenter = { [windows] request in windows?.openQuickWindow(request) }
+            }
     }
 }

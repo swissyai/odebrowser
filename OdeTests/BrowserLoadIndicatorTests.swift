@@ -183,7 +183,10 @@ final class BrowserPageLoadLineTests: XCTestCase {
     func testThePageSettlesItsLineOnceTheCloseHasRunForEveryWayALoadEnds() async throws {
         for ending in [BrowserLoadIndicator.Ending.finished, .failed, nil] {
             let page = try makePage()
-            try await Task.sleep(for: .milliseconds(300))
+            try await waitUntil("initial Start Page load to settle", timeout: .seconds(3), interval: .milliseconds(20))
+            {
+                !page.isEngineLoading && !page.loadIndicator.isActive
+            }
             page.isEngineLoading = true
             try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.appearDelay + 0.15) * 1000)))
             XCTAssertTrue(page.loadIndicator.isActive)
@@ -191,10 +194,42 @@ final class BrowserPageLoadLineTests: XCTestCase {
             // stopped load, never.
             page.loadEnding = ending
             page.isEngineLoading = false
-            try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.closeDuration + 0.35) * 1000)))
+            try await waitUntil(
+                "\(String(describing: ending)) load line to settle", timeout: .seconds(3), interval: .milliseconds(20)
+            ) {
+                !page.loadIndicator.isActive
+            }
             XCTAssertFalse(page.loadIndicator.isActive, "\(String(describing: ending)) still drawing")
             pool = nil
         }
+    }
+
+    func testStartingANewLoadWhileClosingCancelsTheEarlierSettleAndSettlesAfterTheSecondLoad() async throws {
+        let page = try makePage()
+        try await waitUntil("initial Start Page load to settle", timeout: .seconds(3), interval: .milliseconds(20)) {
+            !page.isEngineLoading && !page.loadIndicator.isActive
+        }
+
+        page.isEngineLoading = true
+        try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.appearDelay + 0.15) * 1000)))
+        XCTAssertTrue(page.loadIndicator.isActive)
+
+        page.loadEnding = .finished
+        page.isEngineLoading = false
+        try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.closeDuration / 3) * 1000)))
+
+        page.loadEnding = nil
+        page.isEngineLoading = true
+        try await Task.sleep(for: .milliseconds(Int((BrowserLoadIndicator.closeDuration + 0.15) * 1000)))
+        XCTAssertTrue(page.loadIndicator.isActive, "A new load must cancel the earlier settle timer")
+
+        page.loadEnding = .finished
+        page.isEngineLoading = false
+        try await waitUntil("second load line to settle", timeout: .seconds(3), interval: .milliseconds(20)) {
+            !page.loadIndicator.isActive
+        }
+        XCTAssertFalse(page.loadIndicator.isActive)
+        pool = nil
     }
 
     private func makePage() throws -> BrowserPage {

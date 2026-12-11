@@ -40,4 +40,19 @@ enum BrowserQuickWindowLayout {
     static let spacePickerWidth: CGFloat = 240
     static let spacePickerRowHeight: CGFloat = 38
     static let initialAddressFocusDelay: Duration = .milliseconds(120)
+
+    /// Window frame size needed so the web content area inside Quick Window
+    /// chrome matches `requested` dimensions without clipping.
+    @MainActor
+    static func frameSize(
+        forRequestedContentSize requested: BrowserQuickWindowRequest.RequestedContentSize,
+        fallback: CGSize = CGSize(width: defaultWidth, height: defaultHeight),
+        frameWidth: CGFloat? = nil
+    ) -> CGSize {
+        let resolvedFrameWidth = frameWidth ?? BrowserChromeAppearance.device(windowCornerRadius: nil).frameWidth
+        let width = requested.width.map { $0 + resolvedFrameWidth * 2 } ?? fallback.width
+        let verticalChrome = toolbarHeight + toolbarTopPadding + resolvedFrameWidth
+        let height = requested.height.map { $0 + verticalChrome } ?? fallback.height
+        return CGSize(width: width, height: height)
+    }
 }

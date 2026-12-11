@@ -28,6 +28,7 @@ final class WebKitEnginePage: EngineHostedPage {
     let ownsUserContentController: Bool
     /// Whether the page browses in private, keeping nothing once it closes.
     let isPrivate: Bool
+    let requestedPopupContentSize: BrowserQuickWindowRequest.RequestedContentSize?
     /// The platform's page hosting this one, which shows the person the
     /// core's questions about it and gets ready for the loads the binding
     /// runs in it.
@@ -55,7 +56,8 @@ final class WebKitEnginePage: EngineHostedPage {
     init(
         id: UUID, profileID: UUID, webView: WKWebView, contentRuleLists: [WKContentRuleList],
         blocksSite: @escaping @MainActor (URL?) -> Bool = { _ in true },
-        ownsUserContentController: Bool, isPrivate: Bool = false, restoring: PageRestoreState? = nil
+        ownsUserContentController: Bool, isPrivate: Bool = false, restoring: PageRestoreState? = nil,
+        requestedPopupContentSize: BrowserQuickWindowRequest.RequestedContentSize? = nil
     ) {
         self.id = id
         self.profileID = profileID
@@ -66,6 +68,7 @@ final class WebKitEnginePage: EngineHostedPage {
         self.ownsUserContentController = ownsUserContentController
         self.isPrivate = isPrivate
         self.restoring = restoring
+        self.requestedPopupContentSize = requestedPopupContentSize
         engine.enginePage = self
     }
 

@@ -213,6 +213,18 @@ final class BrowserPagePool:
             )
         pageZoomPreferences.register(self)
         self.runtimeStore.register(self)
+        registerCoreFollowers(on: core)
+        host.showsTab = { [weak browser] spaceID, tabID in browser?.spaceModel(spaceID)?.shownTab(tabID) != nil }
+        Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.sleepCheckInterval)
+                guard let self else { return }
+                self.sleepUnshownTabs()
+            }
+        }
+    }
+
+    private func registerCoreFollowers(on core: OdeCore) {
         core.engines.observeRecords(self) { [weak self] in self?.restyleVisitedLinks(after: $0) }
         core.followHistoryRemovals(self) { [weak self] workspaceID, spaceID in
             self?.restyleVisitedLinksAfterRemoval(workspaceID: workspaceID, spaceID: spaceID)
@@ -229,14 +241,7 @@ final class BrowserPagePool:
         }
         core.followAdoptedWindows(self) { [weak self] in self?.popupWindowAdopted($0) }
         core.followClosedTransientPages(self) { [weak self] in self?.transientPageClosed($0) }
-        host.showsTab = { [weak browser] spaceID, tabID in browser?.spaceModel(spaceID)?.shownTab(tabID) != nil }
-        Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.sleepCheckInterval)
-                guard let self else { return }
-                self.sleepUnshownTabs()
-            }
-        }
+        core.followCredentialAccess(self) { [weak self] in self?.reconcileCredentialAccess() }
     }
 
     var nativeTabs: BrowserNativeTabStore { runtimeStore.nativeTabs }
@@ -316,7 +321,9 @@ final class BrowserPagePool:
         source.residencyRevision &+= 1
         runtime.presentationWindowID = nil
         runtimeStore.install(runtime, for: tab.id, from: self)
+        let resolvedSpace = browser.spaceModel(space.id) ?? space
         for page in runtime.allPages {
+            page.setCredentialAccessEnabled(resolvedSpace.settings.credentialPreferences.isEnabled)
             page.updateNavigationContext(tab: tab)
         }
         residencyRevision &+= 1
@@ -805,7 +812,9 @@ final class BrowserPagePool:
             balancedContentRuleLists: contentBlocking.balancedRuleLists ?? [], onUserActivity: onUserActivity,
             onDownloadOnlyNavigation: onDownloadOnlyNavigation
         ) { [weak self] in
-            self?.makePage(space: space, presentation: presentation, opener: opener)
+            guard let self else { return nil }
+            let currentSpace = self.browser.spaceModel(space.id) ?? space
+            return self.makePage(space: currentSpace, presentation: presentation, opener: opener)
         }
     }
 
@@ -950,7 +959,8 @@ final class BrowserPagePool:
         present(
             BrowserQuickWindowRequest(
                 url: url, spaceAssignment: BrowserSpaceRuntimeAssignment(space: space), targetWindowID: windowID,
-                openedPageID: adopted.pageID))
+                openedPageID: adopted.pageID,
+                requestedContentSize: page.pageEngine.requestedPopupContentSize))
         Task { @MainActor [weak host] in
             try? await Task.sleep(for: Self.popupWindowWait)
             guard let page = host?.takePopupWindowPage(adopted.pageID) else { return }
@@ -989,7 +999,11 @@ final class BrowserPagePool:
         let lease = BrowserTransientPageLease(
             page: page, url: url, contentBlockingPolicy: browser.core.state.contentBlockingPolicy,
             balancedContentRuleLists: contentBlocking.balancedRuleLists ?? [],
-            rebuild: { [weak self] in self?.makePage(space: space, presentation: .quickWindow) },
+            rebuild: { [weak self] in
+                guard let self else { return nil }
+                let currentSpace = self.browser.spaceModel(space.id) ?? space
+                return self.makePage(space: currentSpace, presentation: .quickWindow)
+            },
             userActivity: onUserActivity, loadsURL: false)
         host.keep(lease)
         return lease
@@ -1191,8 +1205,9 @@ final class BrowserPagePool:
         if let existingPage = tabRuntimes[tab.id]?.page {
             if host.serves(existingPage, tabID: tab.id, spaceID: space.id, profileID: space.profileID) {
                 let page = existingPage
+                let currentSpace = browser.spaceModel(space.id) ?? space
                 page.setCredentialAccessEnabled(
-                    space.settings.credentialPreferences.isEnabled
+                    currentSpace.settings.credentialPreferences.isEnabled
                 )
                 page.updateNavigationContext(tab: tab)
                 return page
@@ -1238,9 +1253,10 @@ final class BrowserPagePool:
             Self.lifecycleSignposter.endInterval("Create Browser Page", interval)
         }
 
+        let currentSpace = browser.spaceModel(space.id) ?? space
         guard
             let opened = alreadyOpened
-                ?? browser.openPage(in: space.id, for: tabID, presenting: presentation, opener: opener)
+                ?? browser.openPage(in: currentSpace.id, for: tabID, presenting: presentation, opener: opener)
         else { return nil }
         let engine = opened.built.makeDesktopAdapter()
         let routing = BrowserPageWindowRouting(pool: self)
@@ -1254,18 +1270,21 @@ final class BrowserPagePool:
             passkeyAccess: passkeyAccess,
             serverTrustOverrides: serverTrustOverrides,
             mediaSessionStore: tabID == nil ? nil : mediaSessionStore,
-            spaceID: space.id,
-            profileID: space.profileID,
-            spaceName: space.settings.name,
+            spaceID: currentSpace.id,
+            profileID: currentSpace.profileID,
+            spaceName: currentSpace.settings.name,
             allowsCredentialAccess: !browsingMode.isPrivate,
             isCredentialAccessEnabled:
-                space.settings.credentialPreferences.isEnabled,
+                currentSpace.settings.credentialPreferences.isEnabled,
+            isSpaceCredentialAccessEnabled: { [weak browser, spaceID = currentSpace.id] in
+                browser?.spaceModel(spaceID)?.settings.credentialPreferences.isEnabled ?? false
+            },
             defaultPageZoom: pageZoomPreferences.defaultZoom,
             loadHTTPAuthenticationCredential: { [weak routing] protectionSpace in
-                try await routing?.pool?.loadHTTPAuthenticationCredential(protectionSpace, space.id)
+                try await routing?.pool?.loadHTTPAuthenticationCredential(protectionSpace, currentSpace.id)
             },
             saveHTTPAuthenticationCredential: { [weak routing] request in
-                try await routing?.pool?.saveHTTPAuthenticationCredential(request, space.id)
+                try await routing?.pool?.saveHTTPAuthenticationCredential(request, currentSpace.id)
             },
             openModifiedLink: { [weak routing, pageID = opened.page.id, tabID] url, spaceID, selecting in
                 routing?.pool?.openModifiedLink(
@@ -1279,7 +1298,7 @@ final class BrowserPagePool:
         page.setPrivateBrowsing(browsingMode.isPrivate)
         page.host = self
         page.windowRouting = routing
-        connectBoosts(of: page, in: space, routing: routing)
+        connectBoosts(of: page, in: currentSpace, routing: routing)
         return page
     }
 

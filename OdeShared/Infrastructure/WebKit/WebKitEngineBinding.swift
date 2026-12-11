@@ -304,7 +304,8 @@ final class WebKitEngineBinding: EngineBinding {
             },
             ownsUserContentController: popup == nil,
             isPrivate: creation.isPrivate,
-            restoring: creation.restoreState)
+            restoring: creation.restoreState,
+            requestedPopupContentSize: popup?.requestedContentSize)
     }
 
     /// Media in the page whose web view is `webView` started or stopped, so

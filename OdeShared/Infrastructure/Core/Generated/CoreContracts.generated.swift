@@ -2925,6 +2925,22 @@ struct ExpandSavedTabs: Intent, SessionIntent, Equatable, Sendable {
     let isExpanded: Bool
 }
 
+struct ExportFolderDiff: Equatable, Sendable {
+    let exportPath: String?
+    let exportName: String?
+    let exportedAt: Date?
+    let contentDigest: String?
+    let hasChanges: Bool
+    let spacesAdded: Int
+    let foldersAdded: Int
+    let tabsAdded: Int
+    let tabsUpdated: Int
+    let boostsAdded: Int
+    let boostsUpdated: Int
+    let conflictsResolved: Int
+    let unapprovedScriptsSkipped: Int
+}
+
 struct ExportFolderUnwritable: Equatable, Sendable {
     var message: LocalizedStringResource {
         LocalizedStringResource("Ode could not write to the export folder.")
@@ -3756,6 +3772,15 @@ struct InfoBarShown: Equatable, Sendable {
     let minimizable: Bool
 }
 
+struct InspectExportFolder: Query, Equatable, Sendable {
+    typealias Answer = ExportFolderDiff
+
+    let workspaceID: UUID
+    let folder: String
+    let lastAppliedExportName: String?
+    let localBaselineAt: Date?
+}
+
 struct InspectorClosed: Equatable, Sendable {
     let pageID: UUID
 }
@@ -4357,6 +4382,13 @@ struct MediaSessionReport: Query, Equatable, Sendable {
 
 struct MergeCloudSnapshot: Intent, CloudSyncIntent, Equatable, Sendable {
     let records: [SyncRecord]
+}
+
+struct MergeExportFolder: Intent, SessionIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let exportPath: String
+    let backupFolder: String
+    let localBaselineAt: Date?
 }
 
 struct MergeSyncRecords: Intent, CloudSyncIntent, Equatable, Sendable {
@@ -18192,10 +18224,10 @@ struct PasskeyAccessStatus: Hashable, Sendable {
     static let managedCapabilityRequired = PasskeyAccessStatus(
         tag: 0,
         name: "managedCapabilityRequired",
-        title: LocalizedStringResource("Awaiting Apple approval"),
-        detail: LocalizedStringResource("This build cannot request browser-wide passkey access until Apple approves Ode’s managed capability."),
+        title: LocalizedStringResource("iCloud Passkeys awaiting Apple approval"),
+        detail: LocalizedStringResource("Local profile passkeys, security keys, and Touch ID work now. System iCloud Passkeys await Apple’s managed capability."),
         symbol: "checkmark.seal",
-        settingsDetail: LocalizedStringResource("This build of Ode does not include permission to request browser passkey access."),
+        settingsDetail: LocalizedStringResource("Local profile passkeys and security keys work in Chromium pages. System iCloud Passkeys await Apple’s managed capability."),
         isReady: false,
         needsAttention: false,
         canRequestAccess: false,

@@ -122,8 +122,119 @@ final class BrowserAutomaticExportTests: XCTestCase {
         XCTAssertEqual(try exports().count, 1)
     }
 
+    func testFolderSyncIsOptInWatchesWhenEnabledMergesWithBackupPreservesOpenTabsAndIgnoresOwnExports() async throws {
+        let syncFolder = folder.appendingPathComponent("SharedSync", isDirectory: true)
+        let backupFolder = folder.appendingPathComponent("Backups", isDirectory: true)
+
+        var remoteSeed = SessionState.Seed.preview
+        remoteSeed.spaces[0].tabs.append(
+            TabState.Seed(
+                title: "Remote Synced Bookmark",
+                url: "https://remote-synced.example/",
+                savedURL: "https://remote-synced.example/",
+                symbol: "star",
+                placement: .saved
+            )
+        )
+        let remoteBrowser = BrowserStore(seed: remoteSeed)
+        let remoteClock = Date(timeIntervalSince1970: 1_800_005_000)
+        let remoteExport = BrowserAutomaticExport(
+            browser: remoteBrowser,
+            spaceAccess: BrowserSpaceAccessController(),
+            defaults: nil,
+            defaultFolder: syncFolder,
+            now: { remoteClock }
+        )
+        await remoteExport.exportNow()
+
+        var localSeed = SessionState.Seed.preview
+        localSeed.spaces[0].tabs.append(
+            TabState.Seed(
+                title: "Local Open Tab",
+                url: "https://local-open.example/",
+                savedURL: nil,
+                symbol: "globe",
+                placement: .current
+            )
+        )
+        let localBrowser = BrowserStore(seed: localSeed)
+        var watchers: [StubExportFolderWatcher] = []
+        var notices: [BrowserNotice] = []
+        let localExport = BrowserAutomaticExport(
+            browser: localBrowser,
+            spaceAccess: BrowserSpaceAccessController(),
+            defaults: defaults,
+            defaultFolder: syncFolder,
+            backupFolder: backupFolder,
+            syncDebounce: .milliseconds(20),
+            watcherFactory: { _, onChange in
+                let watcher = StubExportFolderWatcher(onChange: onChange)
+                watchers.append(watcher)
+                return watcher
+            },
+            postNotice: { notices.append($0) },
+            now: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
+
+        XCTAssertFalse(localExport.syncsFromFolder)
+        localExport.start()
+        XCTAssertTrue(watchers.isEmpty)
+
+        localExport.setSyncsFromFolder(true)
+        XCTAssertEqual(watchers.count, 1)
+        XCTAssertEqual(watchers[0].startCount, 1)
+
+        watchers[0].fire()
+        try await waitUntil { localExport.lastSyncedAt != nil }
+
+        let mergedTabs = localBrowser.spaceModels[0].tabs.models
+        XCTAssertTrue(mergedTabs.contains { $0.url == "https://local-open.example/" && $0.placement == .current })
+        XCTAssertTrue(mergedTabs.contains { $0.savedURL == "https://remote-synced.example/" && $0.placement == .saved })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backupFolder.path).count, 1)
+        XCTAssertFalse(notices.isEmpty)
+
+        await localExport.exportNow()
+        let backupCountBeforeOwnEvent = try FileManager.default.contentsOfDirectory(atPath: backupFolder.path).count
+        await localExport.syncFromFolder(announceWhenUpToDate: false)
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: backupFolder.path).count, backupCountBeforeOwnEvent)
+        XCTAssertEqual(localExport.lastSyncedExportName, localExport.lastExportURL?.lastPathComponent)
+
+        localExport.setSyncsFromFolder(false)
+        XCTAssertEqual(watchers[0].stopCount, 1)
+
+        localExport.setSyncsFromFolder(true)
+        XCTAssertEqual(watchers.count, 2)
+        XCTAssertEqual(watchers[1].startCount, 1)
+        localExport.stop()
+        XCTAssertEqual(watchers[1].stopCount, 1)
+    }
+
     /// The dated exports in the folder.
     private func exports() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasPrefix(".") }
+    }
+}
+
+@MainActor
+private final class StubExportFolderWatcher: BrowserExportFolderWatching {
+    private let onChange: @MainActor () -> Void
+    private(set) var startCount = 0
+    private(set) var stopCount = 0
+
+    init(onChange: @escaping @MainActor () -> Void) {
+        self.onChange = onChange
+    }
+
+    func start() {
+        startCount += 1
+    }
+
+    func stop() {
+        stopCount += 1
+    }
+
+    func fire() {
+        onChange()
     }
 }

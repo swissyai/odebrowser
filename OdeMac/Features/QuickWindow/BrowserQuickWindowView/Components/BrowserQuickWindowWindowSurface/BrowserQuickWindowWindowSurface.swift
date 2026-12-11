@@ -30,7 +30,9 @@ struct BrowserQuickWindowWindowSurface: View {
             BrowserQuickWindowGeometryBridge(
                 pagePoolRegistry: pagePoolRegistry,
                 targetWindowID: model.presentedRequest.targetWindowID,
-                opensWherePersonIs: model.presentedRequest.opensWherePersonIs
+                opensWherePersonIs: model.presentedRequest.opensWherePersonIs,
+                requestedContentSize: model.presentedRequest.requestedContentSize,
+                isPopupWindow: model.presentedRequest.isPopupWindow
             )
         }
         .background {

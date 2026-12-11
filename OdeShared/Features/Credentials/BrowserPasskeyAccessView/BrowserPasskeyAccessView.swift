@@ -44,6 +44,23 @@ struct BrowserPasskeyAccessView: View {
                 .accessibilityIdentifier("request-passkey-access")
             }
 
+            if !access.status.isReady {
+                Label {
+                    Text(
+                        access.isLocalTouchIDAvailable
+                            ? "Local passkeys and Touch ID are ready"
+                            : "Local passkeys and security keys are ready"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: access.isLocalTouchIDAvailable ? "touchid" : "key.fill")
+                        .foregroundStyle(OdeColor.success)
+                }
+                .accessibilityIdentifier("local-passkey-touchid-status")
+            }
+
             Text("Passkeys can appear in every Space.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

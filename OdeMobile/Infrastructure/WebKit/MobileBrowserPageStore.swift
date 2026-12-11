@@ -135,6 +135,7 @@ final class MobileBrowserPageStore:
         host.dropPresentation = { [weak self] in self?.dropPresentation(of: $0) }
         browser.core.engines.observeRecords(self) { [weak self] in self?.restyleVisitedLinks(after: $0) }
         browser.core.followUnloadedPages(self) { [weak self] in self?.host.pageUnloaded($0) }
+        browser.core.followCredentialAccess(self) { [weak self] in self?.reconcileCredentialAccess() }
         followAdoptedPages()
         followPutAwayPages()
     }

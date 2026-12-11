@@ -174,35 +174,8 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
         webView.allowsMagnification = true
         webView.allowsLinkPreview = true
         observeWebViewState()
-        let controller = webView.configuration.userContentController
-        if allowsCredentialAccess, ownsUserContentController {
-            credentialMessageProxy = BrowserCredentialContentBridge.install(in: controller) { [weak page] message in
-                page?.receiveCredentialMessage(message)
-            }
-        }
-        // Private and isolated launches split exactly like a standard one, and
-        // the bridge reports a destination rather than storing anything, so the
-        // only gate is the shared-controller one every bridge has: a popup runs
-        // its opener's scripts against its opener's handlers.
-        if ownsUserContentController {
-            BrowserLinkHoverContentBridge.install(in: controller)
-            BrowserLinkDragContentBridge.install(in: controller)
-            linkContextMessageProxy = BrowserLinkContextContentBridge.install(in: controller) { [weak page] message in
-                page?.receiveLinkContextMessage(message)
-            }
-            blockedPopupMessageProxy = BrowserBlockedPopupContentBridge.install(in: controller) { [weak page] message in
-                page?.receiveBlockedPopupMessage(message)
-            }
-            cosmeticFilterMessageProxy = BrowserCosmeticFilterContentBridge.install(in: controller) {
-                [weak page] message in
-                page?.receiveCosmeticFilterMessage(message)
-            }
-        }
-        if ownsUserContentController {
-            typedTextMessageProxy = BrowserTypedTextContentBridge.install(in: controller) { [weak page] message in
-                page?.receiveTypedTextMessage(message)
-            }
-        }
+        installContentBridges(
+            on: webView.configuration.userContentController, page: page, allowsCredentialAccess: allowsCredentialAccess)
         let dialogPresenter = page.dialogPresenter
         geolocationCoordinator = BrowserGeolocationCoordinator(
             webView: webView,
@@ -217,21 +190,53 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
                 recoverGeolocationSystemAuthorization
                 ?? { await dialogPresenter.recoverGeolocationSystemAuthorization() }
         )
-        if ownsUserContentController {
-            geolocationMessageProxy = BrowserGeolocationContentBridge.install(in: controller) { [weak page] message in
-                page?.receiveGeolocationMessage(message)
+        // Last, so a page the core brings back restores into a page that
+        // hears its navigations.
+        webKitPage.attach(page)
+    }
+
+    private func installContentBridges(
+        on controller: WKUserContentController,
+        page: BrowserPage,
+        allowsCredentialAccess: Bool
+    ) {
+        if allowsCredentialAccess, ownsUserContentController {
+            credentialMessageProxy = BrowserCredentialContentBridge.install(
+                in: controller,
+                enabled: page.isCredentialBridgeActive
+            ) { [weak page] message in
+                page?.receiveCredentialMessage(message)
             }
         }
-        if page.hostedNotificationCenter != nil, ownsUserContentController {
+        // Private and isolated launches split exactly like a standard one, and
+        // the bridge reports a destination rather than storing anything, so the
+        // only gate is the shared-controller one every bridge has: a popup runs
+        // its opener's scripts against its opener's handlers.
+        guard ownsUserContentController else { return }
+        BrowserLinkHoverContentBridge.install(in: controller)
+        BrowserLinkDragContentBridge.install(in: controller)
+        linkContextMessageProxy = BrowserLinkContextContentBridge.install(in: controller) { [weak page] message in
+            page?.receiveLinkContextMessage(message)
+        }
+        blockedPopupMessageProxy = BrowserBlockedPopupContentBridge.install(in: controller) { [weak page] message in
+            page?.receiveBlockedPopupMessage(message)
+        }
+        cosmeticFilterMessageProxy = BrowserCosmeticFilterContentBridge.install(in: controller) { [weak page] message in
+            page?.receiveCosmeticFilterMessage(message)
+        }
+        typedTextMessageProxy = BrowserTypedTextContentBridge.install(in: controller) { [weak page] message in
+            page?.receiveTypedTextMessage(message)
+        }
+        geolocationMessageProxy = BrowserGeolocationContentBridge.install(in: controller) { [weak page] message in
+            page?.receiveGeolocationMessage(message)
+        }
+        if page.hostedNotificationCenter != nil {
             hostedNotificationMessageProxy = BrowserHostedWebNotificationContentBridge.install(
                 in: controller
             ) { [weak page] message in
                 page?.receiveHostedWebNotificationMessage(message)
             }
         }
-        // Last, so a page the core brings back restores into a page that
-        // hears its navigations.
-        webKitPage.attach(page)
     }
 
     func detach(from page: BrowserPage) {

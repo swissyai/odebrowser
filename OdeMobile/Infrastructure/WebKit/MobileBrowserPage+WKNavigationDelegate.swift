@@ -64,6 +64,7 @@ extension MobileBrowserPage: WKNavigationDelegate {
         // return to history keeps the entries the person may go forward to.
         navigationHistory.documentDidCommit(in: webView.backForwardList)
         refreshNavigationState()
+        syncCredentialBridgeEnabled()
         webKitPage.resetAutomaticDownloads()
     }
 

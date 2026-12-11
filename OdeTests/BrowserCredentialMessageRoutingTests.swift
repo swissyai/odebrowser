@@ -132,6 +132,131 @@ final class BrowserCredentialMessageRoutingTests: XCTestCase {
         XCTAssertEqual(password, "generated-secret")
     }
 
+    func testDisabledCredentialPreferencesSuppressBridgeAtPageLoadAndLiveToggleWithoutReload() async throws {
+        let offTab = TabState.Seed.startPage()
+        let offSpace = SpaceState.Seed(
+            name: "DisabledAtLoad",
+            symbol: "circle",
+            accent: .indigo,
+            folders: [],
+            tabs: [offTab],
+            credentialPreferences: CredentialPreferences(
+                isEnabled: false,
+                syncsOdePasswordsWithICloud: false,
+                alsoOffersSaveToSystemPasswords: false
+            )
+        )
+        let offPool = BrowserPagePool(browser: .hostingPages(SessionState.Seed(spaces: [offSpace])))
+        offPool.present(tab: offTab.id, in: offSpace.id)
+        let offPage = try XCTUnwrap(offPool.activePage)
+        XCTAssertFalse(offPage.isCredentialAccessEnabled)
+
+        offPage.webView.loadSimulatedRequest(
+            URLRequest(url: try XCTUnwrap(URL(string: "https://login.crest.test/disabled"))),
+            responseHTML: Self.loginDocument
+        )
+        try await waitUntil { offPage.completedNavigationCount == 1 }
+        let bridgeInitiallyEnabled =
+            try await offPage.webView.callAsyncJavaScript(
+                "return globalThis.__crestCredentialBridge?.isEnabled();",
+                arguments: [:],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            ) as? Bool
+        XCTAssertEqual(bridgeInitiallyEnabled, false)
+
+        let focusWhenOff =
+            try await offPage.webView.callAsyncJavaScript(
+                "return globalThis.__crestCredentialBridge?.focusForTesting(selector) === true;",
+                arguments: ["selector": "input[type=password]"],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            ) as? Bool
+        XCTAssertEqual(focusWhenOff, false)
+        XCTAssertNil(offPage.credentialFillRequest)
+        XCTAssertNil(offPage.credentialSaveCandidate)
+
+        let liveTab = TabState.Seed.startPage()
+        let liveSpace = SpaceState.Seed(
+            name: "LiveToggle",
+            symbol: "circle",
+            accent: .teal,
+            folders: [],
+            tabs: [liveTab],
+            credentialPreferences: CredentialPreferences(
+                isEnabled: true,
+                syncsOdePasswordsWithICloud: false,
+                alsoOffersSaveToSystemPasswords: false
+            )
+        )
+        let browser = BrowserStore.hostingPages(SessionState.Seed(spaces: [liveSpace]))
+        let livePool = BrowserPagePool(browser: browser)
+        livePool.present(tab: liveTab.id, in: liveSpace.id)
+        let livePage = try XCTUnwrap(livePool.activePage)
+
+        livePage.webView.loadSimulatedRequest(
+            URLRequest(url: try XCTUnwrap(URL(string: "https://login.crest.test/live"))),
+            responseHTML: Self.loginDocument
+        )
+        try await waitUntil { livePage.completedNavigationCount == 1 }
+        _ = try await focusPassword(in: livePage)
+        XCTAssertNotNil(livePage.credentialFillRequest)
+
+        browser.updateCredentialPreferences(
+            CredentialPreferences(
+                isEnabled: false,
+                syncsOdePasswordsWithICloud: false,
+                alsoOffersSaveToSystemPasswords: false
+            ),
+            in: liveSpace.id
+        )
+        XCTAssertFalse(livePage.isCredentialAccessEnabled)
+        XCTAssertNil(livePage.credentialFillRequest)
+
+        try await waitUntil {
+            (try? await livePage.webView.callAsyncJavaScript(
+                "return globalThis.__crestCredentialBridge?.isEnabled();",
+                arguments: [:],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            ) as? Bool) == false
+        }
+        let focusAfterToggle =
+            try await livePage.webView.callAsyncJavaScript(
+                "return globalThis.__crestCredentialBridge?.focusForTesting(selector) === true;",
+                arguments: ["selector": "input[type=password]"],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            ) as? Bool
+        XCTAssertEqual(focusAfterToggle, false)
+
+        let captureAfterToggle =
+            try await livePage.webView.callAsyncJavaScript(
+                "return globalThis.__crestCredentialBridge?.captureForTesting(selector) === true;",
+                arguments: ["selector": "#popup-login"],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            ) as? Bool
+        XCTAssertEqual(captureAfterToggle, true)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertNil(livePage.credentialFillRequest)
+        XCTAssertNil(livePage.credentialSaveCandidate)
+
+        livePage.webView.loadSimulatedRequest(
+            URLRequest(url: try XCTUnwrap(URL(string: "https://login.crest.test/after-toggle"))),
+            responseHTML: Self.loginDocument
+        )
+        try await waitUntil { livePage.completedNavigationCount == 2 }
+        try await waitUntil {
+            (try? await livePage.webView.callAsyncJavaScript(
+                "return globalThis.__crestCredentialBridge?.isEnabled();",
+                arguments: [:],
+                in: nil,
+                contentWorld: BrowserCredentialContentBridge.contentWorld
+            ) as? Bool) == false
+        }
+    }
+
     private func focusPassword(in page: BrowserPage) async throws -> BrowserCredentialFillRequest {
         let previousRequestID = page.credentialFillRequest?.id
         let focused = try await page.webView.callAsyncJavaScript(

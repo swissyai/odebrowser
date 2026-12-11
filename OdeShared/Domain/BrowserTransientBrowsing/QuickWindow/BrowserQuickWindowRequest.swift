@@ -1,6 +1,20 @@
+import CoreGraphics
 import Foundation
 
 struct BrowserQuickWindowRequest: Hashable, Identifiable, Sendable {
+    struct RequestedContentSize: Hashable, Sendable {
+        let width: CGFloat?
+        let height: CGFloat?
+
+        init?(width: CGFloat?, height: CGFloat?) {
+            let sanitizedWidth = width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            let sanitizedHeight = height.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            guard sanitizedWidth != nil || sanitizedHeight != nil else { return nil }
+            self.width = sanitizedWidth
+            self.height = sanitizedHeight
+        }
+    }
+
     private static let emptyLookupURL: URL = {
         var components = URLComponents()
         components.scheme = "crest"
@@ -17,12 +31,17 @@ struct BrowserQuickWindowRequest: Hashable, Identifiable, Sendable {
     /// page asked for, which its target window hosts until the Quick Window
     /// takes it. A window a relaunch restores has none and loads `url`.
     let openedPageID: UUID?
+    let requestedContentSize: RequestedContentSize?
     /// Whether the window opens where the person is, on the display under
     /// the pointer, rather than over the page it came from: a link or sign-in
     /// another app handed Ode.
     let opensWherePersonIs: Bool
 
     var spaceID: UUID { spaceAssignment.spaceID }
+
+    var isPopupWindow: Bool {
+        openedPageID != nil || url.scheme?.lowercased() == "chrome-extension"
+    }
 
     var assignment: BrowserSpaceRuntimeAssignment {
         spaceAssignment
@@ -35,6 +54,7 @@ struct BrowserQuickWindowRequest: Hashable, Identifiable, Sendable {
         targetWindowID: UUID? = nil,
         sourcePresentation: BrowserPeekSourcePresentation? = nil,
         openedPageID: UUID? = nil,
+        requestedContentSize: RequestedContentSize? = nil,
         opensWherePersonIs: Bool = false
     ) {
         self.id = id
@@ -43,6 +63,7 @@ struct BrowserQuickWindowRequest: Hashable, Identifiable, Sendable {
         self.targetWindowID = targetWindowID
         self.sourcePresentation = sourcePresentation
         self.openedPageID = openedPageID
+        self.requestedContentSize = requestedContentSize
         self.opensWherePersonIs = opensWherePersonIs
     }
 

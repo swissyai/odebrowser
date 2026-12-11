@@ -1,10 +1,15 @@
 import Foundation
+import LocalAuthentication
 import Security
 
 @MainActor
 enum BrowserPasskeyAccessSystem {
+    // MARK: - Static Variables
+
     nonisolated private static let managedEntitlement =
         "com.apple.developer.web-browser.public-key-credential"
+
+    // MARK: - Actions - Capability
 
     nonisolated static func hasManagedCapability() -> Bool {
         guard let task = SecTaskCreateFromSelf(nil),
@@ -17,6 +22,11 @@ enum BrowserPasskeyAccessSystem {
             return false
         }
         return value as? Bool == true
+    }
+
+    nonisolated static func canAuthenticateLocally() -> Bool {
+        var error: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
     }
 
     nonisolated static func deviceConfiguration() -> PasskeyDeviceConfiguration {

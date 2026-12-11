@@ -197,6 +197,9 @@ final class BrowserPageHost {
         for lease in transientLeases.values.compactMap(\.value) {
             lease.setCredentialAccessEnabled(enabledBySpaceID[lease.spaceID] ?? false)
         }
+        for page in popupWindowPages.values {
+            page.setCredentialAccessEnabled(enabledBySpaceID[page.spaceID] ?? false)
+        }
     }
 
     /// Gives each resident page its tab's current context in `workspace`,

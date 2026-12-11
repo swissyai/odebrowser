@@ -300,6 +300,11 @@ final class BrowserCredentialDetailModel {
     }
 
     private static func isAuthenticationCancellation(_ error: Error) -> Bool {
+        if let sensitiveError = error as? BrowserCredentialSensitiveAccessError,
+            case .authenticationDenied = sensitiveError
+        {
+            return true
+        }
         guard let error = error as? LAError else { return false }
         return switch error.code {
         case .userCancel, .appCancel, .systemCancel:
