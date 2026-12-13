@@ -43,4 +43,23 @@ struct BrowserFindPort {
 
     /// Closes the bar and clears the page's highlight.
     let dismiss: () -> Void
+
+    /// Whether the shell hosts Find and Replace inside editable fields.
+    var supportsReplace = false
+
+    var isReplacePresented: () -> Bool = { false }
+
+    var toggleReplace: () -> Void = {}
+
+    var replacement: () -> String = { "" }
+
+    var setReplacement: (String) -> Void = { _ in }
+
+    var focusTarget: () -> BrowserFindBarField = { .query }
+
+    var replaceFeedback: () -> BrowserFindReplaceOutcome? = { nil }
+
+    var replaceNext: () -> Void = {}
+
+    var replaceAll: () -> Void = {}
 }

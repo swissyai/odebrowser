@@ -456,13 +456,18 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
     }
 
     func copyPageLink() {
-        guard commandPage?.copyPageLink() == true else { return }
-        chrome.showURLCopiedFeedback()
+        guard let outcome = commandPage?.copyPageLinkWithOutcome() else { return }
+        chrome.showNotice(.linkCopied(removedTrackers: outcome.removedParameterCount))
     }
 
     func copyPageLinkAsMarkdown() {
-        guard commandPage?.copyPageLinkAsMarkdown() == true else { return }
-        chrome.showURLCopiedFeedback()
+        guard let outcome = commandPage?.copyPageLinkAsMarkdownWithOutcome() else { return }
+        chrome.showNotice(.markdownLinkCopied(removedTrackers: outcome.removedParameterCount))
+    }
+
+    func copyLinkToHighlight() {
+        guard let page = commandPage else { return }
+        Task { _ = await page.copyLinkToHighlight() }
     }
 
     /// Turns blocking off, or on again, for the site of the page the window

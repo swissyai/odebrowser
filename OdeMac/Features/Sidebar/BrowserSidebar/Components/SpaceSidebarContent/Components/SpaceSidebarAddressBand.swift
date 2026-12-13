@@ -36,6 +36,9 @@ struct SpaceSidebarAddressBand: View {
             }
         } trailingAccessory: {
             if let siteControl {
+                if let highlightPage {
+                    BrowserAddressCopyHighlightButton(page: highlightPage)
+                }
                 if let copyURLPage {
                     BrowserAddressCopyURLButton(page: copyURLPage)
                 }
@@ -96,6 +99,12 @@ struct SpaceSidebarAddressBand: View {
         guard BrowserDeviceAppearanceStore.shared.address.showsCopyURLButton,
             let page = displayedPage, page.live.documentURL != nil
         else { return nil }
+        return page
+    }
+
+    /// The page offered for Copy Link to Highlight while main-frame text is selected.
+    private var highlightPage: BrowserPage? {
+        guard let page = displayedPage, page.hasTextSelection, page.canCopyLinkToHighlight else { return nil }
         return page
     }
 

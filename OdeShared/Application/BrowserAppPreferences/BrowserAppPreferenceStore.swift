@@ -78,6 +78,19 @@ final class BrowserAppPreferenceStore {
         set { set { $0.remembersMedia = newValue } }
     }
 
+    /// Whether copying or sharing a link strips known tracking parameters.
+    var cleanCopiedLinks: Bool {
+        get { preferences.cleanCopiedLinks }
+        set {
+            guard let browser else {
+                detached.cleanCopiedLinks = newValue
+                return
+            }
+            browser.sendAppPreferences(
+                SetCleanCopiedLinks(workspaceID: browser.family.workspaceID, cleanCopiedLinks: newValue))
+        }
+    }
+
     /// Whether a tab a page opens nests under the tab of that page.
     var nestsTabsOpenedFromPages: Bool {
         get { preferences.nestsTabsOpenedFromPages }

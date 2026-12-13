@@ -299,6 +299,7 @@ final class BrowserMacMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private func textItems(in edit: NSMenu) {
         let find = submenu(String(localized: "Find"), in: edit)
         command(.findInPage, titled: String(localized: "Find…"), in: find)
+        command(.findAndReplace, titled: String(localized: "Find and Replace…"), in: find)
         command(.findNext, in: find)
         command(.findPrevious, in: find)
         // Command-E archives a tab in Ode, so the selection has no chord.

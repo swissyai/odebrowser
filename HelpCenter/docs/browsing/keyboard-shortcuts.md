@@ -68,6 +68,7 @@ Tap Control-Tab to jump to the tab you used last. Hold it to see your recent tab
 | Reload from Origin | Shift-Command-R |
 | Stop Loading | Command-. |
 | Find in Page | Command-F |
+| Find and Replace | Option-Command-F |
 | Find Next | Command-G |
 | Find Previous | Shift-Command-G |
 | Capture Page | Shift-Command-2 |
@@ -95,7 +96,7 @@ Tap Control-Tab to jump to the tab you used last. Hold it to see your recent tab
 
 ## No shortcut yet
 
-Duplicate Tab, Save or Unsave Current Tab, Move Sidebar to the Left or Right, Split With Next Tab, Remove Tab From Split, Show Archive, Show or Hide Reader, Toggle Content Blocking, Style This Site, Hide Parts of This Site, Share Page, Export as PDF, Save Web Archive and Open File have no shortcut until you give them one.
+Duplicate Tab, Save or Unsave Current Tab, Move Sidebar to the Left or Right, Split With Next Tab, Remove Tab From Split, Show Archive, Show or Hide Reader, Toggle Content Blocking, Style This Site, Hide Parts of This Site, Copy Link to Highlight, Share Page, Export as PDF, Save Web Archive and Open File have no shortcut until you give them one.
 
 ## Switching Spaces
 
@@ -110,7 +111,7 @@ Escape or Command-W closes a Peek or Quick Window. Command-O keeps its page as a
 Some websites use keys Ode also uses, such as Command-S in a chat app. In Settings > Shortcuts, each shortcut's … menu says who gets them while the page has focus:
 
 - Prefer Ode: Ode runs the command and the website never sees the keys. Opening, closing and switching tabs and windows always work this way, and switching Spaces starts this way.
-- Use Both: the website gets the first press. If it keeps the keys, the top of the window says to press them again, and a second press within about two seconds runs Ode's command. Toggle Sidebar, Open Location, Find in Page, Print, Copy Page Link and Capture Page start this way, among others.
+- Use Both: the website gets the first press. If it keeps the keys, the top of the window says to press them again, and a second press within about two seconds runs Ode's command. Toggle Sidebar, Open Location, Find in Page, Find and Replace, Print, Copy Page Link and Capture Page start this way, among others.
 - Prefer Website: the website keeps the keys, and Ode runs its command only when the website doesn't use them. Every other shortcut starts this way.
 
 If you give a command a text editing shortcut, such as Command-Z for Reopen Closed Tab, a text field you're typing in keeps Undo, and the command runs when no field can use the keys.

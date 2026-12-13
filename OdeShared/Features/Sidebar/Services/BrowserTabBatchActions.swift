@@ -66,6 +66,9 @@ struct BrowserTabBatchActions {
             }
             urls.append(url)
         }
-        BrowserPageLinkClipboard.copy(urls)
+        if let outcome = BrowserPageLinkClipboard.copyLinks(urls) {
+            BrowserNoticeCenter.shared.post(
+                .linksCopied(count: urls.count, removedTrackers: outcome.removedParameterCount))
+        }
     }
 }

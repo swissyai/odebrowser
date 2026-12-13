@@ -134,11 +134,12 @@ internal static partial class StoredSessionCodec {
             DecodePalettePreferences(value[Key.Palette]), DecodeTabPreviewPreferences(value[Key.TabPreviews]),
             TolerantFlag(value[Key.NestsTabsOpenedFromPages]) ?? defaults.NestsTabsOpenedFromPages,
             DecodeFocusPreferences(value[Key.Focus]),
-            TolerantFlag(value[Key.RemembersMedia]) ?? defaults.RemembersMedia);
+            TolerantFlag(value[Key.RemembersMedia]) ?? defaults.RemembersMedia,
+            TolerantFlag(value[Key.CleanCopiedLinks]) ?? defaults.CleanCopiedLinks);
     }
 
-    /// The app-wide preferences. The palette's, the previews', nesting and
-    /// remembering what played are
+    /// The app-wide preferences. The palette's, the previews', nesting,
+    /// remembering what played and cleaning copied links are
     /// written only once they differ from the defaults, so a release that never
     /// stored them reads its own document back unchanged.
     internal static JsonObject Encode(AppPreferences preferences) {
@@ -160,6 +161,7 @@ internal static partial class StoredSessionCodec {
         if (preferences.NestsTabsOpenedFromPages) value[Key.NestsTabsOpenedFromPages] = true;
         if (preferences.Focus is { } focus && !focus.Equals(FocusPreferences.Default)) value[Key.Focus] = Encode(focus);
         if (preferences.RemembersMedia != AppPreferences.RemembersMediaByDefault) value[Key.RemembersMedia] = preferences.RemembersMedia;
+        if (preferences.CleanCopiedLinks != AppPreferences.CleanCopiedLinksByDefault) value[Key.CleanCopiedLinks] = preferences.CleanCopiedLinks;
         return value;
     }
 

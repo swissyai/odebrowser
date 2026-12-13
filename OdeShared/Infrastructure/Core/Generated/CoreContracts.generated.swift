@@ -1162,6 +1162,7 @@ struct AppConfiguration: Equatable, Sendable {
 
 struct AppPreferences: Equatable, Sendable {
     static let remembersMediaByDefault: Bool = true
+    static let cleanCopiedLinksByDefault: Bool = true
     static let `default` = AppPreferences(
         startup: StartupBehavior.showStartPage,
         offersTranslation: true,
@@ -1206,7 +1207,8 @@ struct AppPreferences: Equatable, Sendable {
         tabPreviews: TabPreviewPreferences(showsPreviews: true, sitesWithoutPreviews: []),
         nestsTabsOpenedFromPages: false,
         focus: nil,
-        remembersMedia: true
+        remembersMedia: true,
+        cleanCopiedLinks: true
     )
 
     var startup: StartupBehavior
@@ -1225,6 +1227,7 @@ struct AppPreferences: Equatable, Sendable {
     var nestsTabsOpenedFromPages: Bool
     var focus: FocusPreferences?
     var remembersMedia: Bool
+    var cleanCopiedLinks: Bool
 }
 
 struct AppPreferencesChanged: CoreChange, Equatable, Sendable {
@@ -1715,6 +1718,17 @@ struct ClaimAgentTab: Intent, AgentIntent, Equatable, Sendable {
 struct CleanUpCurrentTabs: Intent, SessionIntent, Equatable, Sendable {
     let workspaceID: UUID
     let spaceID: UUID?
+}
+
+struct CleanWebLink: Query, Equatable, Sendable {
+    typealias Answer = CleanedLink
+
+    let url: String
+}
+
+struct CleanedLink: Equatable, Sendable {
+    let url: String
+    let removedParameterCount: Int
 }
 
 struct ClearCurrentTabs: Intent, SessionIntent, Equatable, Sendable {
@@ -6548,6 +6562,11 @@ struct SetBrowsingPreferences: Intent, SessionIntent, Equatable, Sendable {
     let currentTabCleanup: CurrentTabCleanup
     let contentBlocking: ContentBlockingPolicy
     let dataRetention: DataRetentionPreferences
+}
+
+struct SetCleanCopiedLinks: Intent, SessionIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let cleanCopiedLinks: Bool
 }
 
 struct SetCloudSyncEnabled: Intent, CloudSyncControlIntent, Equatable, Sendable {
@@ -20213,6 +20232,8 @@ struct ShortcutCommand: Hashable, Sendable {
         case showTabsOnTop
         case hideSiteParts
         case openNextExtension
+        case copyLinkToHighlight
+        case findAndReplace
     }
 
     let tag: Int
@@ -22637,6 +22658,50 @@ struct ShortcutCommand: Hashable, Sendable {
         isReservedFromPages: false,
         defaultPreference: ShortcutPreference.preferWebsite
     )
+    static let copyLinkToHighlight = ShortcutCommand(
+        tag: 87,
+        kind: .copyLinkToHighlight,
+        name: "copyLinkToHighlight",
+        section: ShortcutSection.page,
+        title: LocalizedStringResource("Copy Link to Highlight"),
+        searchTerms: LocalizedStringResource("share quote text fragment selection highlight copy link"),
+        menuTitle: nil,
+        symbol: "highlighter",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
+    static let findAndReplace = ShortcutCommand(
+        tag: 88,
+        kind: .findAndReplace,
+        name: "findAndReplace",
+        section: ShortcutSection.page,
+        title: LocalizedStringResource("Find and Replace"),
+        searchTerms: LocalizedStringResource("find replace substitute text input editor field"),
+        menuTitle: LocalizedStringResource("Find and Replace…"),
+        symbol: "arrow.2.squarepath",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "f", isSpecialKey: false, modifiers: [.command, .option]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.useBoth
+    )
 
     static let all: [ShortcutCommand] = [
         newWindow,
@@ -22725,7 +22790,9 @@ struct ShortcutCommand: Hashable, Sendable {
         showTabsOnRight,
         showTabsOnTop,
         hideSiteParts,
-        openNextExtension
+        openNextExtension,
+        copyLinkToHighlight,
+        findAndReplace
     ]
 
     static func named(_ name: String?) -> ShortcutCommand? {
@@ -22931,11 +22998,17 @@ struct ShortcutMenu: Hashable, Sendable {
                 ShortcutCommand.hideSiteParts
             ],
             [ShortcutCommand.openNextExtension],
-            [ShortcutCommand.findInPage, ShortcutCommand.findNext, ShortcutCommand.findPrevious],
+            [
+                ShortcutCommand.findInPage,
+                ShortcutCommand.findAndReplace,
+                ShortcutCommand.findNext,
+                ShortcutCommand.findPrevious
+            ],
             [ShortcutCommand.zoomIn, ShortcutCommand.zoomOut, ShortcutCommand.actualSize],
             [
                 ShortcutCommand.copyPageLink,
                 ShortcutCommand.copyPageLinkAsMarkdown,
+                ShortcutCommand.copyLinkToHighlight,
                 ShortcutCommand.sharePage,
                 ShortcutCommand.exportPDF,
                 ShortcutCommand.saveWebArchive,

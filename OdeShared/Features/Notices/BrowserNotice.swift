@@ -78,4 +78,45 @@ struct BrowserNotice: Equatable, Hashable {
     static func failure(_ reason: String) -> BrowserNotice {
         BrowserNotice(message: reason, systemImage: "exclamationmark.triangle.fill")
     }
+
+    /// Confirmation after copying one link, noting when tracking parameters
+    /// were removed.
+    static func linkCopied(removedTrackers: Int) -> BrowserNotice {
+        guard removedTrackers > 0 else { return .urlCopied }
+        return BrowserNotice(
+            message: String(localized: "Clean Link Copied"),
+            systemImage: "checkmark.circle.fill"
+        )
+    }
+
+    /// Confirmation after copying one or more tab links.
+    static func linksCopied(count: Int, removedTrackers: Int) -> BrowserNotice {
+        guard count > 1 else { return linkCopied(removedTrackers: removedTrackers) }
+        return BrowserNotice(
+            message: removedTrackers > 0
+                ? String(localized: "Clean Links Copied")
+                : String(localized: "Links Copied"),
+            systemImage: "checkmark.circle.fill"
+        )
+    }
+
+    /// Confirmation after copying a Markdown-formatted link.
+    static func markdownLinkCopied(removedTrackers: Int) -> BrowserNotice {
+        BrowserNotice(
+            message: removedTrackers > 0
+                ? String(localized: "Clean Markdown Link Copied")
+                : String(localized: "Markdown Link Copied"),
+            systemImage: "checkmark.circle.fill"
+        )
+    }
+
+    /// Confirmation after copying a Text Fragment link to highlighted text.
+    static func highlightLinkCopied(removedTrackers: Int) -> BrowserNotice {
+        BrowserNotice(
+            message: removedTrackers > 0
+                ? String(localized: "Clean Link to Highlight Copied")
+                : String(localized: "Link to Highlight Copied"),
+            systemImage: "highlighter"
+        )
+    }
 }

@@ -21,6 +21,14 @@ Shortcut: **Command-F**
 
 Chromium pages show how many matches there are. WebKit pages show only whether there's a match.
 
+### Find and replace in text fields {#find-and-replace}
+
+1. Choose Edit > Find > Find and Replace or click the chevron beside the Find field.
+2. Type the text to look for and what to replace it with.
+3. Click Replace to replace the next match inside an editable field, or All to replace every editable match on the page.
+
+Shortcut: **Option-Command-F**
+
 ### Make a page bigger or smaller {#zoom-page}
 
 1. Choose Page > Zoom In or Zoom Out.
@@ -87,12 +95,20 @@ Shortcut: **Command-R**
 
 Shortcut: **Shift-Command-C**
 
+Ode strips known tracking parameters such as `utm_source` and `fbclid` when copying or sharing links. You can turn this off in Ode > Settings > Privacy & Permissions under Clean copied links.
+
 ### Copy a page link as Markdown {#copy-link-markdown}
 
 1. Choose Page > Copy Page Link as Markdown.
 2. Paste it into notes or a document. It has the page's title and address.
 
 Shortcut: **Option-Shift-Command-C**
+
+### Copy a link to highlighted text {#copy-link-to-highlight}
+
+1. Select text on a webpage.
+2. Right-click the selection and choose Copy Link to Highlight, click the highlighter button in the address bar, or open the Command Bar (`Command-T`) and run Copy Link to Highlight.
+3. Paste the link to share a cleaned URL that scrolls directly to the quoted text.
 
 ### Share a page {#share-page}
 

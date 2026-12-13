@@ -48,6 +48,7 @@ internal static partial class StoredSessionCodec {
         public const string ChargeLayout = "chargeLayout";
         public const string ChargeWeight = "chargeWeight";
         public const string ChecksSpelling = "checksSpelling";
+        public const string CleanCopiedLinks = "cleanCopiedLinks";
         public const string CollapseModifiedAt = "collapseModifiedAt";
         public const string CollapsesNestedTabs = "collapsesNestedTabs";
         public const string Color = "color";

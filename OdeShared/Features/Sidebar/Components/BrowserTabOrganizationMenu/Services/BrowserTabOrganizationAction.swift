@@ -33,7 +33,9 @@ struct BrowserTabOrganizationAction {
 
     @discardableResult
     func copyLinkURL(for assignment: BrowserTabRuntimeAssignment) -> Bool {
-        BrowserPageLinkClipboard.copy(linkURL(for: assignment))
+        guard let outcome = BrowserPageLinkClipboard.copyLink(linkURL(for: assignment)) else { return false }
+        BrowserNoticeCenter.shared.post(.linkCopied(removedTrackers: outcome.removedParameterCount))
+        return true
     }
 
     @discardableResult

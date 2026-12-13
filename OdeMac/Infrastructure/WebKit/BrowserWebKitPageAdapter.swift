@@ -56,6 +56,7 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
     private var hostedNotificationMessageProxy: BrowserScriptMessageProxy?
     private var cosmeticFilterMessageProxy: BrowserScriptMessageProxy?
     private var paintMessageProxy: BrowserPagePaintScriptMessageProxy?
+    private var pageSelectionMessageProxy: BrowserScriptMessageProxy?
     /// Names the document the hosted notification bridge answers; a new one
     /// begins with each navigation.
     var hostedNotificationDocumentIdentifier = UUID().uuidString
@@ -227,6 +228,9 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
         typedTextMessageProxy = BrowserTypedTextContentBridge.install(in: controller) { [weak page] message in
             page?.receiveTypedTextMessage(message)
         }
+        pageSelectionMessageProxy = BrowserPageSelectionBridge.install(in: controller) { [weak page] message in
+            page?.receivePageSelectionMessage(message)
+        }
         geolocationMessageProxy = BrowserGeolocationContentBridge.install(in: controller) { [weak page] message in
             page?.receiveGeolocationMessage(message)
         }
@@ -264,6 +268,7 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
             mediaSessionMessageProxy = nil
             paintMessageProxy = nil
             cosmeticFilterMessageProxy = nil
+            pageSelectionMessageProxy = nil
             return
         }
         let controller = webView.configuration.userContentController
@@ -311,6 +316,10 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
             cosmeticFilterMessageProxy, name: BrowserCosmeticFilterContentBridge.messageHandlerName,
             world: BrowserCosmeticFilterContentBridge.contentWorld)
         cosmeticFilterMessageProxy = nil
+        remove(
+            pageSelectionMessageProxy, name: BrowserPageSelectionBridge.messageHandlerName,
+            world: BrowserPageSelectionBridge.contentWorld)
+        pageSelectionMessageProxy = nil
     }
 
     // MARK: - Actions - Page services

@@ -749,20 +749,16 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
 
     @discardableResult
     func copyPageLink() -> Bool {
-        BrowserPageLinkClipboard.copy(live.documentURL)
+        copyPageLinkWithOutcome() != nil
+    }
+
+    func copyPageLinkWithOutcome() -> BrowserLinkCopyOutcome? {
+        BrowserPageLinkClipboard.copyLink(live.documentURL)
     }
 
     @discardableResult
     func copyPageLinkAsMarkdown() -> Bool {
-        guard let url = live.documentURL else { return false }
-        let label = live.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedLabel = label.isEmpty ? (url.host() ?? url.absoluteString) : label
-        let escapedLabel =
-            resolvedLabel
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "]", with: "\\]")
-        UIPasteboard.general.string = "[\(escapedLabel)](\(url.absoluteString))"
-        return true
+        BrowserPageLinkClipboard.copyMarkdownLink(title: live.title, url: live.documentURL) != nil
     }
 
     func printPage() {

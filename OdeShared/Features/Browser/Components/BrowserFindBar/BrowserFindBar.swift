@@ -4,6 +4,7 @@ import SwiftUI
 
 enum BrowserFindBarField: Hashable {
     case query
+    case replacement
 }
 
 /// Find in page, on every shell.
@@ -31,7 +32,64 @@ struct BrowserFindBar: View {
     @FocusState private var focusedField: BrowserFindBarField?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            findRow
+
+            if port.supportsReplace, port.isReplacePresented() {
+                Divider()
+                BrowserFindReplaceRow(
+                    replacement: replacementBinding,
+                    queryIsEmpty: query.isEmpty,
+                    feedback: port.replaceFeedback(),
+                    metrics: metrics,
+                    focusedField: $focusedField,
+                    replaceNext: port.replaceNext,
+                    replaceAll: port.replaceAll
+                )
+            }
+        }
+        .modifier(BrowserPlatformFindBarStyle())
+        .shadow(
+            color: .black.opacity(
+                reduceTransparency ? 0 : BrowserFindBarMetrics.shadowOpacity
+            ),
+            radius: BrowserFindBarMetrics.shadowRadius,
+            y: BrowserFindBarMetrics.shadowOffset
+        )
+        .task(
+            id: FocusTaskID(
+                request: port.focusRequest(),
+                isPageActive: isPageActive
+            )
+        ) {
+            guard isPageActive, port.focusesQueryField() else { return }
+            // The returning NSViewRepresentable finishes its AppKit focus
+            // replay during layout. Resume afterward so the page-owned chrome,
+            // not the reattached WebKit view, remains authoritative.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            focusedField = port.focusTarget()
+        }
+        .onKeyPress(.escape) {
+            port.dismiss()
+            return .handled
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("find-bar")
+    }
+
+    private var findRow: some View {
         HStack(spacing: metrics.itemSpacing) {
+            if port.supportsReplace {
+                Button(
+                    port.isReplacePresented() ? "Hide Replace" : "Show Replace",
+                    systemImage: port.isReplacePresented() ? "chevron.down" : "chevron.right",
+                    action: port.toggleReplace
+                )
+                .help(port.isReplacePresented() ? "Hide Replace" : "Show Replace")
+                .accessibilityIdentifier("find-replace-toggle")
+            }
+
             queryField
 
             BrowserFindMatchStatus(state: port.matchState(), matches: port.matches(), metrics: metrics)
@@ -63,34 +121,6 @@ struct BrowserFindBar: View {
                 growsWithContent: metrics.growsWithContent
             )
         )
-        .modifier(BrowserPlatformFindBarStyle())
-        .shadow(
-            color: .black.opacity(
-                reduceTransparency ? 0 : BrowserFindBarMetrics.shadowOpacity
-            ),
-            radius: BrowserFindBarMetrics.shadowRadius,
-            y: BrowserFindBarMetrics.shadowOffset
-        )
-        .task(
-            id: FocusTaskID(
-                request: port.focusRequest(),
-                isPageActive: isPageActive
-            )
-        ) {
-            guard isPageActive, port.focusesQueryField() else { return }
-            // The returning NSViewRepresentable finishes its AppKit focus
-            // replay during layout. Resume afterward so the page-owned chrome,
-            // not the reattached WebKit view, remains authoritative.
-            await Task.yield()
-            guard !Task.isCancelled else { return }
-            focusedField = .query
-        }
-        .onKeyPress(.escape) {
-            port.dismiss()
-            return .handled
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("find-bar")
     }
 
     private var queryField: some View {
@@ -156,6 +186,16 @@ struct BrowserFindBar: View {
             set: { query in
                 guard query != port.query() else { return }
                 port.find(query, .forward)
+            }
+        )
+    }
+
+    private var replacementBinding: Binding<String> {
+        Binding(
+            get: { port.replacement() },
+            set: { text in
+                guard text != port.replacement() else { return }
+                port.setReplacement(text)
             }
         )
     }

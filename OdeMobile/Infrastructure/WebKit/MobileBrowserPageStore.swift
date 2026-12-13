@@ -561,8 +561,8 @@ final class MobileBrowserPageStore:
 
     @discardableResult
     func copyPageLink() -> Bool {
-        guard activePage?.copyPageLink() == true else { return false }
-        notices.show(.urlCopied)
+        guard let outcome = activePage?.copyPageLinkWithOutcome() else { return false }
+        notices.show(.linkCopied(removedTrackers: outcome.removedParameterCount))
         return true
     }
 

@@ -36,7 +36,7 @@ struct BrowserAddressCopyURLButton: View {
     /// The button, address menu and accessibility action share the page's
     /// canonical copy operation and the same nonmodal feedback.
     static func copy(_ page: BrowserPage) {
-        guard page.copyPageLink() else { return }
-        BrowserNoticeCenter.shared.post(.urlCopied)
+        guard let outcome = page.copyPageLinkWithOutcome() else { return }
+        BrowserNoticeCenter.shared.post(.linkCopied(removedTrackers: outcome.removedParameterCount))
     }
 }

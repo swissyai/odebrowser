@@ -23,7 +23,8 @@ public sealed class ShortcutCatalogTests {
         "toggleTranslationToolbar", "openFile", "findNext", "findPrevious", "boostSite", "toggleTabLayout",
         "toggleSidebarSide", "toggleIconSidebar", "toggleFocus", "capturePage",
         "mostRecentTabBackward", "clearSiteCookies", "clearSiteCache", "toggleSelectedTabSaved",
-        "showTabsOnLeft", "showTabsOnRight", "showTabsOnTop", "hideSiteParts", "openNextExtension"
+        "showTabsOnLeft", "showTabsOnRight", "showTabsOnTop", "hideSiteParts", "openNextExtension",
+        "copyLinkToHighlight", "findAndReplace"
     ];
 
     private static readonly IReadOnlyList<ShortcutCommand> Offered = ShortcutCommand.All;
@@ -167,6 +168,7 @@ public sealed class ShortcutCatalogTests {
     [InlineData("newTab", "capturePage", "2", ShortcutChord.Command | ShortcutChord.Shift)]
     [InlineData("newTab", "openNextExtension", "e", ShortcutChord.Command)]
     [InlineData("newTab", "archiveTab", "e", ShortcutChord.Command | ShortcutChord.Shift)]
+    [InlineData("newTab", "findAndReplace", "f", ShortcutChord.Command | ShortcutChord.Option)]
     public void MacDefaultsAddedLaterYieldToAPersistedCustomChord(string owner, string displaced, string key, int modifiers) {
         var overrides = ShortcutOverrides.Restore([new(owner, Key(key, modifiers)), new("showHistory", null)]);
         var bindings = overrides.Bindings(Offered, DevicePlatform.Desktop).ToDictionary(binding => binding.Command.Name);

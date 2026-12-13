@@ -17,6 +17,7 @@ struct BrowserPageContextMenuAction {
         case keep(TabPlacement)
         case space(UUID)
         case quickWindow
+        case copyLinkToHighlight
         case blockElement
     }
 
@@ -151,6 +152,17 @@ struct BrowserPageContextMenuAction {
             return page.linkDestinationHost.openLink(search.url, from: source, in: context.assignment)
         }
     }
+
+    /// Copies a Text Fragment (`#:~:text=`) link for the selected text.
+    static func copyLinkToHighlight(_ selectionText: String) -> BrowserPageContextMenuAction {
+        BrowserPageContextMenuAction(
+            kind: .copyLinkToHighlight, title: String(localized: "Copy Link to Highlight"), symbolName: "highlighter",
+            linkURL: nil, selectionText: selectionText
+        ) { page, _, _ in
+            Task { _ = await page.copyLinkToHighlight(fallbackSelection: selectionText) }
+            return true
+        }
+    }
 }
 
 /// A page that puts Ode's rows in an engine's context menu and runs the one
@@ -252,8 +264,17 @@ struct BrowserPageContextMenu {
 extension BrowserPage: BrowserPageContextMenuHost {
     func contextMenuActions(linkURL: URL?, selectionText: String?) -> [BrowserPageContextMenuAction] {
         guard let context = navigationContext else {
-            guard let linkURL, ExternalWebLink.accepts(linkURL) else { return [] }
-            return [.quickWindow(linkURL)]
+            var actions: [BrowserPageContextMenuAction] = []
+            if let linkURL, ExternalWebLink.accepts(linkURL) {
+                actions.append(.quickWindow(linkURL))
+            }
+            if let selectionText,
+                !selectionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                canCopyLinkToHighlight
+            {
+                actions.append(.copyLinkToHighlight(selectionText))
+            }
+            return actions
         }
         let source = BrowserTabRuntimeAssignment(
             tabID: context.tabID, spaceID: context.spaceID,
@@ -273,10 +294,13 @@ extension BrowserPage: BrowserPageContextMenuHost {
                 actions.append(.split(linkURL))
             }
         }
-        if let selectionText,
-            let search = linkDestinationHost.selectionSearch(for: selectionText, from: source)
-        {
-            actions.append(.search(selectionText, with: search.engineTitle))
+        if let selectionText, !selectionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let search = linkDestinationHost.selectionSearch(for: selectionText, from: source) {
+                actions.append(.search(selectionText, with: search.engineTitle))
+            }
+            if canCopyLinkToHighlight {
+                actions.append(.copyLinkToHighlight(selectionText))
+            }
         }
         if canPickElementToBlock { actions.append(.blockElement) }
         return actions

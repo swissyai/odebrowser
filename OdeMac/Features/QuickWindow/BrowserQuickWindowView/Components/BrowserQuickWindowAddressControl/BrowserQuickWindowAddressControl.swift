@@ -46,6 +46,9 @@ struct BrowserQuickWindowAddressControl: View {
             )
             .padding(.vertical, BrowserQuickWindowLayout.addressVerticalPadding)
             HStack(spacing: BrowserQuickWindowLayout.trailingControlSpacing) {
+                if let page = model.page, page.hasTextSelection, page.canCopyLinkToHighlight {
+                    BrowserAddressCopyHighlightButton(page: page)
+                }
                 BrowserQuickWindowAddressTrailingControl(
                     page: model.page,
                     addressText: $addressText,

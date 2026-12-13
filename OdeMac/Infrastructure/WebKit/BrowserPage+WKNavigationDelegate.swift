@@ -59,6 +59,7 @@ extension BrowserPage: WKNavigationDelegate {
         if let url = webView.url { webKitAdapter?.reporter?.committed(url) }
         linkHover?.didCommitNavigation()
         linkDrag?.didFinishNavigation()
+        clearTextSelection()
         mediaSessionCoordinator?.didCommitNavigation()
         pictureInPicture?.navigationDidCommit()
         committedNavigationCount += 1

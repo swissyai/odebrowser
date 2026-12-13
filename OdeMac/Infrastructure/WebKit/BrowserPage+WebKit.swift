@@ -95,6 +95,23 @@ extension BrowserPage {
         receiveTypedTextMessage(scriptMessage.body, isMainFrame: scriptMessage.frameInfo.isMainFrame)
     }
 
+    func receivePageSelectionMessage(_ scriptMessage: WKScriptMessage) {
+        guard isOwnScriptMessage(scriptMessage),
+            scriptMessage.name == BrowserPageSelectionBridge.messageHandlerName
+        else { return }
+        receivePageSelectionMessage(scriptMessage.body, isMainFrame: scriptMessage.frameInfo.isMainFrame)
+    }
+
+    func evaluateWebKitMainFrameScript(
+        _ body: String,
+        arguments: [String: Any] = [:],
+        inSelectionWorld: Bool = false
+    ) async throws -> Any? {
+        guard let webView = webKitView else { return nil }
+        let world: WKContentWorld = inSelectionWorld ? BrowserPageSelectionBridge.contentWorld : .defaultClient
+        return try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: world)
+    }
+
     /// Answers the cosmetic bridge of this page's web view, or hands a
     /// popup's message, which arrives through its opener's controller, to the
     /// popup's own page.

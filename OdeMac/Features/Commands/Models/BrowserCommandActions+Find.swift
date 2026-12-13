@@ -8,6 +8,10 @@ extension BrowserCommandActions {
         canSearchUtility || commandPageSupports(.find)
     }
 
+    var canFindAndReplace: Bool {
+        commandPageSupports(.find)
+    }
+
     /// Search is available only in this window's visible utility and an unlocked Space.
     private var canSearchUtility: Bool {
         guard chrome.utilityPresentation.surface != nil,
@@ -26,5 +30,9 @@ extension BrowserCommandActions {
         } else {
             commandPage?.presentFind()
         }
+    }
+
+    func presentFindAndReplace() {
+        commandPage?.presentFindAndReplace()
     }
 }

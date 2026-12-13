@@ -91,7 +91,9 @@ public sealed class ShortcutCommand {
         ShowTabsOnRight,
         ShowTabsOnTop,
         HideSiteParts,
-        OpenNextExtension
+        OpenNextExtension,
+        CopyLinkToHighlight,
+        FindAndReplace
     }
 
     #endregion
@@ -399,6 +401,16 @@ public sealed class ShortcutCommand {
         searchTerms: "extensions popup menu cycle pinned toolbar", requiredCapability: EngineCapability.Extensions,
         availableWhen: ShowingSpace);
 
+    public static readonly ShortcutCommand CopyLinkToHighlight = new(Kinds.CopyLinkToHighlight, name: "copyLinkToHighlight",
+        ShortcutSection.Page, title: "Copy Link to Highlight", symbol: "highlighter",
+        searchTerms: "share quote text fragment selection highlight copy link", availableWhen: ShowingWebPage);
+
+    public static readonly ShortcutCommand FindAndReplace = new(Kinds.FindAndReplace, name: "findAndReplace",
+        ShortcutSection.Page, title: "Find and Replace", symbol: "arrow.2.squarepath",
+        shortcuts: [new(DevicePlatform.Desktop, Character("f", Command | Option), YieldsToOverrides: true)],
+        searchTerms: "find replace substitute text input editor field", menuTitle: "Find and Replace…",
+        availableWhen: ShowingWebPage, whenPageUsesKeys: ShortcutPreference.UseBoth);
+
     public static IReadOnlyList<ShortcutCommand> All { get; } = [
         NewWindow, NewBlankWindow, NewTab, NewQuickWindow, NewPrivateWindow, CloseTabOrWindow, CloseWindow, OpenLocation, Back,
         Forward, ReloadPage, StopLoading, ReloadFromOrigin, ToggleSelectedTabPinned, DuplicateTab, ReopenClosedTab,
@@ -411,7 +423,7 @@ public sealed class ShortcutCommand {
         MoveSplitCardLeft, MoveSplitCardRight, ToggleDeveloperToolbar, ToggleTranslationToolbar, OpenFile, FindNext,
         FindPrevious, BoostSite, ToggleTabLayout, ToggleSidebarSide, ToggleIconSidebar, ToggleFocus, CapturePage,
         MostRecentTabBackward, ClearSiteCookies, ClearSiteCache, ToggleSelectedTabSaved,
-        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts, OpenNextExtension
+        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts, OpenNextExtension, CopyLinkToHighlight, FindAndReplace
     ];
 
     public Kinds Kind { get; }

@@ -95,6 +95,9 @@ struct BrowserMacCommand {
     static let findInPage = BrowserMacCommand(
         .findInPage, actsOnPage: true, isAvailable: { $0.canFind },
         run: { $0.presentFind() })
+    static let findAndReplace = BrowserMacCommand(
+        .findAndReplace, actsOnPage: true, isAvailable: { $0.canFindAndReplace },
+        run: { $0.presentFindAndReplace() })
     static let findNext = BrowserMacCommand(
         .findNext, actsOnPage: true, isAvailable: { $0.canFindAgain }, waitsInPaletteUntilAvailable: true,
         run: { $0.commandPage?.findAgain(.forward) })
@@ -112,6 +115,9 @@ struct BrowserMacCommand {
     static let copyPageLinkAsMarkdown = BrowserMacCommand(
         .copyPageLinkAsMarkdown, actsOnPage: true, isAvailable: { $0.hasCommandPage },
         run: { $0.copyPageLinkAsMarkdown() })
+    static let copyLinkToHighlight = BrowserMacCommand(
+        .copyLinkToHighlight, actsOnPage: true, isAvailable: { $0.commandPage?.canCopyLinkToHighlight == true },
+        run: { $0.copyLinkToHighlight() })
     static let sharePage = BrowserMacCommand(
         .sharePage, actsOnPage: true, isAvailable: { $0.hasCommandPage },
         run: { $0.commandPage?.sharePage() })
@@ -220,10 +226,11 @@ struct BrowserMacCommand {
         focusPreviousSplitCard, removeTabFromSplit, separateSplitTabs, moveSplitCardLeft, moveSplitCardRight,
         previousSpace, nextSpace,
         toggleReaderMode, toggleContentBlocking, blockElement, showBlockedElements,
-        findInPage, findNext, findPrevious, zoomIn, zoomOut,
+        findInPage, findAndReplace, findNext, findPrevious, zoomIn, zoomOut,
         actualSize,
         copyPageLink,
         copyPageLinkAsMarkdown,
+        copyLinkToHighlight,
         sharePage, exportPDF, saveWebArchive, printPage, capturePage, clearSiteCookies, clearSiteCache,
         toggleSidebar, showHistory, showArchive, showDownloads,
         showWebInspector,

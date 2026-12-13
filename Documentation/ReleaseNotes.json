@@ -1759,6 +1759,10 @@
     "drag-out-downloads-and-recent-screenshots": {
       "category": "new",
       "message": "Drag finished downloads directly onto web pages or other apps from the Downloads popover, and browse and drag recent macOS screenshots straight from the sidebar Library."
+    },
+    "clean-links-share-quote-and-find-replace": {
+      "category": "new",
+      "message": "Strip tracking parameters automatically when copying links, copy whole-word links directly to highlighted text fragments, and find and replace text in editable fields with ⌥⌘F."
     }
   }
 }

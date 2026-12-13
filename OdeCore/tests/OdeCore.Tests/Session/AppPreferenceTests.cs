@@ -182,4 +182,36 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(StartupBehavior.ShowStartPage, shows.Query(LaunchPlan(shows.Workspace, DevicePlatform.Mobile,
             LaunchEnvironment.Installed with { PresentsShowcase = true })).Startup);
     }
+
+    [Fact]
+    public void CleanCopiedLinksDefaultsToTrueAndPersistsWhenChanged() {
+        Assert.True(AppPreferences.Default.CleanCopiedLinks);
+        Assert.False(StoredSessionCodec.Encode(AppPreferences.Default).ContainsKey("cleanCopiedLinks"));
+
+        var session = SavedSession().Document["session"]!.AsObject();
+        session["appPreferences"] = new JsonObject { ["startupBehavior"] = "showStartPage" };
+        using (var legacy = new TestDevice(session.DeepClone())) {
+            Assert.True((legacy.Authority.Current.AppPreferences ?? AppPreferences.Default).CleanCopiedLinks);
+        }
+
+        var persistentSession = SavedSession().Document["session"]!;
+        byte[] saved;
+        using (var device = new TestDevice(persistentSession.DeepClone())) {
+            var authority = device.Authority;
+            device.Send(new SetCleanCopiedLinks(device.Workspace, CleanCopiedLinks: false));
+            Assert.False(authority.Current.AppPreferences!.CleanCopiedLinks);
+            saved = authority.Checkpoint().Read("core");
+            Assert.False(JsonNode.Parse(saved)!["appPreferences"]!["cleanCopiedLinks"]!.GetValue<bool>());
+
+            var borrowed = device.Borrow(persistentSession["spaces"]![0]!);
+            Assert.Equal(new PersistentWorkspaceRequired(borrowed), Assert.Throws<Rejected>(() =>
+                device.Send(new SetCleanCopiedLinks(borrowed, CleanCopiedLinks: true))).Rejection);
+        }
+
+        using var relaunched = new TestDevice(JsonNode.Parse(saved)!);
+        Assert.False(relaunched.Authority.Current.AppPreferences!.CleanCopiedLinks);
+        relaunched.Send(new SetCleanCopiedLinks(relaunched.Workspace, CleanCopiedLinks: true));
+        Assert.True(relaunched.Authority.Current.AppPreferences!.CleanCopiedLinks);
+        Assert.False(StoredSessionCodec.Encode(relaunched.Authority.Current.AppPreferences!).ContainsKey("cleanCopiedLinks"));
+    }
 }

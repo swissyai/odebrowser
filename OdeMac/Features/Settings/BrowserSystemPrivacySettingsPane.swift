@@ -13,6 +13,8 @@ struct BrowserSystemPrivacySettingsPane: View {
 
             BrowserMediaMemorySettingsSection()
 
+            BrowserCleanCopiedLinksSettingsSection()
+
             if let openSpace {
                 Section {
                     ForEach(browser.spaceModels) { space in

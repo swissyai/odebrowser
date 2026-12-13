@@ -90,7 +90,7 @@ struct BrowserSettingsDestination: Hashable, Identifiable, Sendable {
         kind: .privacy, name: "privacy", title: "Privacy & Permissions", navigationTitle: "Privacy",
         subtitle: "Site access and data",
         searchTerms:
-            "camera microphone site access history cookies data website cache clear browsing remember what was playing",
+            "camera microphone site access history cookies data website cache clear browsing remember what was playing clean copied links tracking parameters utm",
         symbol: "hand.raised", tincture: .dragonFire, tile: .green)
     static let adBlocking = BrowserSettingsDestination(
         kind: .adBlocking, name: "adBlocking", title: "Ad Blocking", subtitle: "Filter lists, your rules and sites",

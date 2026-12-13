@@ -141,12 +141,17 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     /// place of its content.
     var webContentFailureMessage: String?
     var isFindPresented: Bool { findSession.isPresented }
+    var isFindReplacePresented: Bool { findSession.isReplacePresented }
     var findQuery: String { findSession.query }
+    var findReplacement: String { findSession.replacement }
     var findMatchState: BrowserFindMatchState { findSession.matchState }
     var findMatches: BrowserFindMatches? { findSession.matches }
     var findFocusRequest: Int { findSession.focusRequest }
     var findFocusesQueryField: Bool { findSession.focusesQueryField }
+    var findFocusTarget: BrowserFindBarField { findSession.focusTarget }
+    var findReplaceFeedback: BrowserFindReplaceOutcome? { findSession.replaceFeedback }
     var canFindAgain: Bool { findSession.canFindAgain }
+    var hasTextSelection = false
     private(set) var pageZoom: CGFloat = BrowserDefaultPageZoomStore.defaultLevel
     let translation = BrowserPageTranslation()
     /// The page's Boosts, which follow it to whichever engine shows it.
@@ -235,7 +240,8 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     @ObservationIgnored let openPeek: (BrowserPeekRequest) -> Void
     @ObservationIgnored let handleLinkDrag: (BrowserPeekInteractionEvent) -> Void
     @ObservationIgnored var navigationContext: BrowserPageNavigationContext?
-    @ObservationIgnored private let findSession = BrowserFindSession()
+    @ObservationIgnored let findSession = BrowserFindSession()
+    @ObservationIgnored var lastSelectionSnapshot: BrowserTextFragmentSelection?
     var readerModeSession: BrowserReaderModeSession? { engineAdapter.readerModeSession }
     var faviconSession: BrowserFaviconSession? { engineAdapter.faviconSession }
     @ObservationIgnored var sharingPicker: NSSharingServicePicker?
@@ -512,6 +518,11 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
             ) { [weak self] message in
                 self?.cosmeticFilters?.receive(message.body, from: message.frame)
             }
+            let engine = pageEngine
+            _ = scripting.install(BrowserPageSelectionBridge.script) { [weak self, weak engine] message in
+                guard let self, let engine, self.pageEngine === engine else { return }
+                self.receivePageSelectionMessage(message.body, isMainFrame: message.frame.isMainFrame)
+            }
         }
     }
 
@@ -722,6 +733,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         let adapter = hosted.makeDesktopAdapter()
         translation.reset()
         linkContextCapture.clear()
+        clearTextSelection()
         findSession.dismiss(using: enginePage)
         tearDownEngine()
         engineAdapter = adapter
@@ -1067,28 +1079,25 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
 
     @discardableResult
     func copyPageLink() -> Bool {
-        BrowserPageLinkClipboard.copy(live.documentURL)
+        copyPageLinkWithOutcome() != nil
+    }
+
+    func copyPageLinkWithOutcome() -> BrowserLinkCopyOutcome? {
+        BrowserPageLinkClipboard.copyLink(live.documentURL)
     }
 
     func copyDeveloperPageLink() {
-        if copyPageLink() {
-            presentDeveloperCaptureFeedback("URL Copied")
-        }
+        guard let outcome = copyPageLinkWithOutcome() else { return }
+        presentDeveloperCaptureFeedback(outcome.wasCleaned ? "Clean Link Copied" : "URL Copied")
     }
 
     @discardableResult
     func copyPageLinkAsMarkdown() -> Bool {
-        guard let url = live.documentURL else { return false }
-        let label = live.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedLabel = label.isEmpty ? (url.host() ?? url.absoluteString) : label
-        let escapedLabel =
-            resolvedLabel
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "]", with: "\\]")
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString("[\(escapedLabel)](\(url.absoluteString))", forType: .string)
-        return true
+        copyPageLinkAsMarkdownWithOutcome() != nil
+    }
+
+    func copyPageLinkAsMarkdownWithOutcome() -> BrowserLinkCopyOutcome? {
+        BrowserPageLinkClipboard.copyMarkdownLink(title: live.title, url: live.documentURL)
     }
 
     /// The whole page as an image `snapshotWidth` points wide, or as wide in
@@ -1182,7 +1191,8 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
 
     func sharePage() {
         guard let url = live.documentURL else { return }
-        let picker = NSSharingServicePicker(items: [url])
+        let cleanURL = BrowserLinkSanitizer.sanitize(url).url
+        let picker = NSSharingServicePicker(items: [cleanURL])
         picker.delegate = self
         sharingPicker = picker
         Task { @MainActor [weak self] in

@@ -104,42 +104,47 @@ struct BrowserWebPageSurface: View {
                 pagePresentation: pagePresentation
             )
 
-            BrowserCredentialChrome(
-                presentation: BrowserCredentialChromePresentation.resolve(
-                    saveCandidate: page.credentialSaveCandidate,
-                    fillRequest: page.credentialFillRequest
-                ),
-                fillPort: credentialFillPort,
-                savePort: credentialSavePort,
-                browser: browser,
-                capabilities: capabilities
-            )
-
-            if page.isRegionCapturePresented {
-                BrowserRegionCaptureOverlay(page: page)
-                    .zIndex(BrowserWebPageSurfaceMetrics.regionCaptureZIndex)
-            }
-
-            if let offer = page.shareSourceOffer {
-                BrowserShareSourcePicker(
-                    offer: offer.keeping(offersPage), requestingPageID: page.corePage.id, tabPlacement: tabPlacement,
-                    requestingTabName: tabPlacement(page.corePage.id)?.name ?? page.live.title
-                ) { choice in
-                    page.answer(offer, with: choice)
-                }
-                .id(offer.id)
-                .zIndex(BrowserWebPageSurfaceMetrics.sharePickerZIndex)
-            }
-
-            if let feedback = page.developerCaptureFeedback {
-                BrowserDeveloperCaptureFeedbackView(feedback: feedback)
-                    .zIndex(BrowserWebPageSurfaceMetrics.feedbackZIndex)
-            }
+            interactiveOverlays
         }
         .animation(reduceMotion ? nil : OdeMotion.step, value: page.elementPicker.isActive)
         // The page's own prompts, bars and load line take its Space's accent,
         // or the private window's.
         .spaceColorRolesAvailable(for: browser.spaceModel(page.spaceID)?.settings.look)
+    }
+
+    @ViewBuilder
+    private var interactiveOverlays: some View {
+        BrowserCredentialChrome(
+            presentation: BrowserCredentialChromePresentation.resolve(
+                saveCandidate: page.credentialSaveCandidate,
+                fillRequest: page.credentialFillRequest
+            ),
+            fillPort: credentialFillPort,
+            savePort: credentialSavePort,
+            browser: browser,
+            capabilities: capabilities
+        )
+
+        if page.isRegionCapturePresented {
+            BrowserRegionCaptureOverlay(page: page)
+                .zIndex(BrowserWebPageSurfaceMetrics.regionCaptureZIndex)
+        }
+
+        if let offer = page.shareSourceOffer {
+            BrowserShareSourcePicker(
+                offer: offer.keeping(offersPage), requestingPageID: page.corePage.id, tabPlacement: tabPlacement,
+                requestingTabName: tabPlacement(page.corePage.id)?.name ?? page.live.title
+            ) { choice in
+                page.answer(offer, with: choice)
+            }
+            .id(offer.id)
+            .zIndex(BrowserWebPageSurfaceMetrics.sharePickerZIndex)
+        }
+
+        if let feedback = page.developerCaptureFeedback {
+            BrowserDeveloperCaptureFeedbackView(feedback: feedback)
+                .zIndex(BrowserWebPageSurfaceMetrics.feedbackZIndex)
+        }
     }
 
     /// The questions the find bar asks, bound to this surface's page.
@@ -153,7 +158,16 @@ struct BrowserWebPageSurface: View {
             matches: { page.findMatches },
             focusRequest: { page.findFocusRequest },
             focusesQueryField: { page.findFocusesQueryField },
-            dismiss: page.dismissFind
+            dismiss: page.dismissFind,
+            supportsReplace: true,
+            isReplacePresented: { page.isFindReplacePresented },
+            toggleReplace: page.toggleFindReplace,
+            replacement: { page.findReplacement },
+            setReplacement: page.setFindReplacement,
+            focusTarget: { page.findFocusTarget },
+            replaceFeedback: { page.findReplaceFeedback },
+            replaceNext: page.replaceNextInPage,
+            replaceAll: page.replaceAllInPage
         )
     }
 

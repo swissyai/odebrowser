@@ -20,6 +20,7 @@ struct BrowserPageNavigationCommitted: BrowserPageEngineEvent {
         if page.pageEngine.contentScripting != nil { page.confirmContentFullscreen() }
         page.webContentFailureMessage = nil
         page.linkHover?.didCommitNavigation()
+        page.clearTextSelection()
         page.mediaSessionCoordinator?.didCommitNavigation()
         page.navigationCommitted(to: url, isLoading: isLoading)
         page.syncCredentialBridgeEnabled()

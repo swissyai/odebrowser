@@ -100,6 +100,9 @@ struct BrowserSettingsSearchTarget: Hashable, Identifiable, Sendable {
     static let rememberMedia = Self(
         name: "remember-media", on: .privacy, title: "Remember what was playing",
         terms: "continue watching listening where you stopped media video podcast history")
+    static let cleanCopiedLinks = Self(
+        name: "clean-copied-links", on: .privacy, title: "Clean copied links",
+        terms: "super copy tracking parameters utm fbclid gclid strip link url clipboard share")
     static let importBrowser = Self(
         name: "import-browser", on: .advanced, title: "Import from Another Browser",
         terms: "import Arc Chrome Safari Firefox Brave Edge Zen Dia move switch")
@@ -132,6 +135,7 @@ struct BrowserSettingsSearchTarget: Hashable, Identifiable, Sendable {
             completeAddresses, learnChoices, clearLearnedChoices,
             tabLayout, sidebarSide, windowBorder, sleepingTabs, efficiencyMode, externalLinks,
             allowAgents, agentScripts, camera, microphone, location, notifications, passkeys, files, rememberMedia,
+            cleanCopiedLinks,
             importBrowser, automaticExport, automaticUpdates, automaticInstall, idleRestart,
             updateChannel, earlierVersion, crashReports,
         ] + paletteSources
