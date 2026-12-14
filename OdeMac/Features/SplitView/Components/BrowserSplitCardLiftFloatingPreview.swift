@@ -70,6 +70,21 @@ struct BrowserSplitCardLiftFloatingPreview: View {
         .overlay {
             shape.strokeBorder(OdeColor.subtleBorder, lineWidth: 0.5)
         }
+        .overlay {
+            if content.isDetachingToSidebar, !content.isSettling {
+                Label("Detach to Sidebar", systemImage: "rectangle.badge.minus")
+                    .font(OdeTypography.controlTitle)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, OdeSpacing.medium)
+                    .padding(.vertical, OdeSpacing.small)
+                    .background {
+                        OdeSurfaceLayer(shape: Capsule())
+                            .overlay {
+                                Capsule().strokeBorder(OdeColor.subtleBorder, lineWidth: 0.5)
+                            }
+                    }
+            }
+        }
         .shadow(
             color: .black.opacity(0.28),
             radius: 18,
@@ -97,6 +112,9 @@ struct BrowserSplitCardLiftFloatingPreview: View {
 
     private var scale: CGFloat {
         guard !content.isSettling else { return 1 }
+        if content.isDetachingToSidebar {
+            return CGFloat(0.85).unlessReducingMotion(content.reduceMotion)
+        }
         return BrowserSidebarReorderVisuals.liftScale.unlessReducingMotion(content.reduceMotion)
     }
 

@@ -60,6 +60,8 @@ internal static partial class StoredSessionCodec {
         public const string Emblem = "crest";
         public const string CurrentTabCleanupPolicy = "currentTabCleanupPolicy";
         public const string CustomCss = "customCSS";
+        public const string CustomJs = "customJS";
+        public const string CustomJsCamel = "customJs";
         public const string CustomIconSymbol = "customIconSymbol";
         public const string CustomSearchProviders = "customSearchProviders";
         public const string CustomTitle = "customTitle";

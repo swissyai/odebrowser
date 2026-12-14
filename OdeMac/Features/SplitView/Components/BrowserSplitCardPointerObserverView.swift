@@ -154,6 +154,9 @@ final class BrowserSplitCardPointerObserverView: NSView {
             }
             return nil
         case .leftMouseUp:
+            if let location = pointerLocation() {
+                lift.update(location)
+            }
             endCarry(cancelled: false)
             return nil
         case .rightMouseDown, .otherMouseDown, .leftMouseDown:

@@ -38,9 +38,50 @@ struct SpaceSidebarBrowsingContent: View {
 
     @ViewBuilder
     private func content(_ listContext: BrowserSidebarListContext) -> some View {
+        pinnedSection(listContext)
+
+        BrowserSpaceHeader(
+            space: space,
+            isPrivateBrowsing: browser.isPrivateBrowsing,
+            isSavedTabsExpanded: $isSavedTabsExpanded,
+            capabilities: capabilities,
+            actions: BrowserSpaceHeaderActions(
+                openNewTab: openNewTab,
+                createFolder: beginCreatingFolder,
+                showHistory: showHistory,
+                cleanup: { _ = tabActions.clearCurrentTabs() },
+                toggleSavedTabs: toggleSavedTabs
+            )
+        )
+
+        tabListScroll(listContext)
+            .onHover { isHoveringTabList = $0 }
+            .background {
+                BrowserSidebarSelectionReconciler(
+                    context: listContext, interaction: sidebarInteraction)
+            }
+            .background {
+                BrowserTabSelectionMonitor(
+                    browser: browser, spaceAccess: spaceAccess,
+                    assignment: BrowserSpaceRuntimeAssignment(space: space), activate: activate,
+                    openInSplit: openInSplit,
+                    ownsFocus: browser.tabMultiSelection.isEngaged && browser.tabMultiSelection.ownsKeyboardFocus)
+            }
+            // What the core refused is information, not a decision: it shows in
+            // the window's notice capsule and asks nothing of the person.
+            .onChange(of: browser.tabMultiSelection.message) { _, message in
+                guard let message else { return }
+                browser.tabMultiSelection.message = nil
+                BrowserNoticeCenter.shared.post(
+                    BrowserNotice(message: message, systemImage: "exclamationmark.triangle")
+                )
+            }
+    }
+
+    private func pinnedSection(_ listContext: BrowserSidebarListContext) -> some View {
         let hasPinnedTabs = !listContext.space.pinSource.sidebar.section(.pinned).isEmpty
         let gapScale = chromeAppearance.density.gapScale
-        BrowserPinnedTabsDropSection(context: listContext)
+        return BrowserPinnedTabsDropSection(context: listContext)
             .equatable()
             .padding(.horizontal, BrowserSidebarMetrics.layerInset)
             // The selected pin's glow slides under the address field or the
@@ -58,21 +99,9 @@ struct SpaceSidebarBrowsingContent: View {
                 sidebarBands?.record($0, for: space.id)
             }
             .onDisappear { sidebarBands?.forget(space.id) }
+    }
 
-        BrowserSpaceHeader(
-            space: space,
-            isPrivateBrowsing: browser.isPrivateBrowsing,
-            isSavedTabsExpanded: $isSavedTabsExpanded,
-            capabilities: capabilities,
-            actions: BrowserSpaceHeaderActions(
-                openNewTab: openNewTab,
-                createFolder: beginCreatingFolder,
-                showHistory: showHistory,
-                cleanup: { _ = tabActions.clearCurrentTabs() },
-                toggleSavedTabs: toggleSavedTabs
-            )
-        )
-
+    private func tabListScroll(_ listContext: BrowserSidebarListContext) -> some View {
         SpaceSidebarTabListScroll(browser: browser, space: listContext.space, window: listContext.window) {
             BrowserSidebarBackgroundInteractionView(
                 editSpace: editSpace,
@@ -101,24 +130,6 @@ struct SpaceSidebarBrowsingContent: View {
                 openNewTab: openNewTab
             )
             .equatable()
-        }
-        .onHover { isHoveringTabList = $0 }
-        .background {
-            BrowserSidebarSelectionReconciler(
-                context: listContext, interaction: sidebarInteraction)
-        }
-        .background {
-            BrowserTabSelectionMonitor(
-                browser: browser, spaceAccess: spaceAccess,
-                assignment: BrowserSpaceRuntimeAssignment(space: space), activate: activate,
-                ownsFocus: browser.tabMultiSelection.isEngaged && browser.tabMultiSelection.ownsKeyboardFocus)
-        }
-        // What the core refused is information, not a decision: it shows in
-        // the window's notice capsule and asks nothing of the person.
-        .onChange(of: browser.tabMultiSelection.message) { _, message in
-            guard let message else { return }
-            browser.tabMultiSelection.message = nil
-            BrowserNoticeCenter.shared.post(BrowserNotice(message: message, systemImage: "exclamationmark.triangle"))
         }
     }
 
@@ -155,6 +166,13 @@ struct SpaceSidebarBrowsingContent: View {
         // Select the tab before presenting its page.
         browser.selectTab(tabID)
         pages.select()
+    }
+
+    private func openInSplit(_ tabID: UUID) -> Bool {
+        guard browser.openTabInSplitWithSelectedTab(tabID, matching: BrowserSpaceRuntimeAssignment(space: space))
+        else { return false }
+        pages.select()
+        return true
     }
 
     private func restoreSavedLocation(_ tabID: UUID) {

@@ -1,18 +1,18 @@
 ---
 title: Styles
-description: Restyle a website with your own colors, font and CSS, and hide the parts you don't want.
+description: Restyle a website with your own colors, font, CSS and JavaScript, and hide the parts you don't want.
 slug: /boosts
-keywords: [Style This Site, styles, Hide, hide elements, Boosts, Zap, dark mode for websites, tint, font, custom CSS, restyle]
+keywords: [Style This Site, styles, Hide, hide elements, Boosts, Zap, dark mode for websites, tint, font, custom CSS, custom JavaScript, JS, restyle]
 ---
 
 # Styles
 
-A style changes how one website looks to you: darker, warmer, in another font, or without the parts you don't want. Ode applies it every time you visit that site in the Space where you made it.
+A style changes how one website looks or behaves for you: darker, warmer, in another font, without the parts you don't want, or with custom CSS and JavaScript. Ode applies it every time you visit that site in the Space where you made it.
 
 ## Style a website {#boost-site}
 
 1. Open the site and choose Page > Style This Site.
-2. Use the Style bar over the page: Colors, Font, Hide or CSS.
+2. Use the Style bar over the page: Colors, Font, Hide, CSS or JS.
 3. Click Done. Ode saves it and applies it every time you visit the site in this Space.
 
 Styles, which Arc called Boosts, work on Chromium and WebKit pages, one per site in each Space.
@@ -49,6 +49,18 @@ Code and icons keep the site's own font.
 
 1. Choose Page > Style This Site, then click CSS.
 2. Type your CSS and click Apply.
+
+## Add custom JavaScript safely {#boost-js}
+
+Custom JavaScript is blocked by default until you inspect the code and explicitly allow it on this Mac. Editing, importing, or syncing a style with JavaScript clears any previous approval so unfamiliar scripts never run automatically.
+
+1. Choose Page > Style This Site, then click JS.
+2. Enter your JavaScript and click Save.
+3. Click Show Code in the editor, the warning banner, or Site Controls to review the exact code and its SHA-256 fingerprint.
+4. Click Allow Script on This Mac to run it on that site in the current Space.
+5. To stop running a script, click Revoke in the JS popover or Revoke Approval in the review sheet.
+
+JavaScript approvals stay strictly on this Mac and never travel in exports or iCloud sync.
 
 ## Find and edit a style you made {#edit-boost}
 

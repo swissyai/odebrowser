@@ -8,13 +8,38 @@ struct BrowserTabSelectionMonitor: View {
     let spaceAccess: BrowserSpaceAccessController
     let assignment: BrowserSpaceRuntimeAssignment
     let activate: (UUID) -> Void
+    var openInSplit: ((UUID) -> Bool)? = nil
     var ownsFocus = false
+
+    /// Whether `modifierFlags` represents an Option-only click that opens a
+    /// sidebar tab, saved tab, or pinned tab directly in Split View.
+    static func isOptionSplitClick(_ modifierFlags: NSEvent.ModifierFlags) -> Bool {
+        modifierFlags.intersection([.command, .shift, .option, .control]) == .option
+    }
+
+    /// Runs `openInSplit` for an Option-clicked tab and surfaces a notice if
+    /// Split View is already at capacity.
+    @MainActor
+    static func performOptionSplitClick(
+        tabID: UUID,
+        browser: BrowserStore,
+        openInSplit: (UUID) -> Bool
+    ) {
+        if openInSplit(tabID) {
+            browser.tabMultiSelection.clear()
+        } else if browser.shownCards.count >= CapacityLimits.current.splitMembers {
+            let explanation = Rejection.splitLimitReached(
+                SplitLimitReached(limit: CapacityLimits.current.splitMembers)
+            ).explanation
+            BrowserNoticeCenter.shared.post(.failure(explanation))
+        }
+    }
 
     var body: some View {
         GeometryReader { proxy in
             Bridge(
                 browser: browser, sidebarInteraction: sidebarInteraction, spaceAccess: spaceAccess,
-                assignment: assignment, activate: activate, ownsFocus: ownsFocus,
+                assignment: assignment, activate: activate, openInSplit: openInSplit, ownsFocus: ownsFocus,
                 globalFrame: proxy.frame(in: .global))
         }
     }
@@ -25,6 +50,7 @@ struct BrowserTabSelectionMonitor: View {
         let spaceAccess: BrowserSpaceAccessController
         let assignment: BrowserSpaceRuntimeAssignment
         let activate: (UUID) -> Void
+        let openInSplit: ((UUID) -> Bool)?
         let ownsFocus: Bool
         let globalFrame: CGRect
 
@@ -36,6 +62,7 @@ struct BrowserTabSelectionMonitor: View {
             view.spaceAccess = spaceAccess
             view.assignment = assignment
             view.activate = activate
+            view.openInSplit = openInSplit
             view.globalFrame = globalFrame
             if ownsFocus, browser.selectedSpaceID == assignment.spaceID,
                 view.window?.attachedSheet == nil,
@@ -76,6 +103,7 @@ struct BrowserTabSelectionMonitor: View {
         weak var spaceAccess: BrowserSpaceAccessController?
         var assignment: BrowserSpaceRuntimeAssignment?
         var activate: ((UUID) -> Void)?
+        var openInSplit: ((UUID) -> Bool)?
         var globalFrame: CGRect = .zero
         private var monitor: Any?
         private(set) var windowObservers: [NSObjectProtocol] = []
@@ -184,6 +212,14 @@ struct BrowserTabSelectionMonitor: View {
             if event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
                 if !selection.contains(id) { selection.clear() }
                 return event
+            }
+            if BrowserTabSelectionMonitor.isOptionSplitClick(event.modifierFlags),
+                let tabID = id.tabID, let openInSplit
+            {
+                BrowserTabSelectionMonitor.performOptionSplitClick(
+                    tabID: tabID, browser: browser, openInSplit: openInSplit)
+                consumedDown = true
+                return nil
             }
             let command = event.modifierFlags.contains(.command)
             let shift = event.modifierFlags.contains(.shift)

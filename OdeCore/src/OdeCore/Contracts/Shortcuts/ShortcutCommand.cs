@@ -281,11 +281,21 @@ public sealed class ShortcutCommand {
     public static readonly ShortcutCommand FocusNextSplitCard = new(Kinds.FocusNextSplitCard, name: "focusNextSplitCard",
         ShortcutSection.Tabs, title: "Focus Next Split Card", symbol: "rectangle.righthalf.filled",
         shortcuts: Everywhere(Special(ShortcutSpecialKey.RightArrow, Control | Command)),
-        searchTerms: "split view cards focus cycle left right arrow", availableWhen: ShowingSplit, whenPageUsesKeys: ShortcutPreference.UseBoth);
+        searchTerms: "split view cards focus cycle left right arrow pane bracket", availableWhen: ShowingSplit,
+        also: [
+            new(DevicePlatform.Desktop, Character("]", Control | Shift), YieldsToOverrides: true),
+            new(DevicePlatform.Desktop, Character("}", Control | Shift), YieldsToOverrides: true)
+        ],
+        whenPageUsesKeys: ShortcutPreference.UseBoth);
     public static readonly ShortcutCommand FocusPreviousSplitCard = new(Kinds.FocusPreviousSplitCard,
         name: "focusPreviousSplitCard", ShortcutSection.Tabs, title: "Focus Previous Split Card",
         symbol: "rectangle.lefthalf.filled", shortcuts: Everywhere(Special(ShortcutSpecialKey.LeftArrow, Control | Command)),
-        searchTerms: "split view cards focus cycle left right arrow", availableWhen: ShowingSplit, whenPageUsesKeys: ShortcutPreference.UseBoth);
+        searchTerms: "split view cards focus cycle left right arrow pane bracket", availableWhen: ShowingSplit,
+        also: [
+            new(DevicePlatform.Desktop, Character("[", Control | Shift), YieldsToOverrides: true),
+            new(DevicePlatform.Desktop, Character("{", Control | Shift), YieldsToOverrides: true)
+        ],
+        whenPageUsesKeys: ShortcutPreference.UseBoth);
     public static readonly ShortcutCommand RemoveTabFromSplit = new(Kinds.RemoveTabFromSplit, name: "removeTabFromSplit",
         ShortcutSection.Tabs, title: "Remove Tab From Split", symbol: "minus.rectangle",
         searchTerms: "split view card remove leave unsplit", availableWhen: ShowingSplit);

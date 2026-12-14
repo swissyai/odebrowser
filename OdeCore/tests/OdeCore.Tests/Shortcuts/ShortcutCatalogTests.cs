@@ -105,6 +105,17 @@ public sealed class ShortcutCatalogTests {
         Assert.True(ShortcutCommand.NextSpace.AdditionallyAnswers(right, DevicePlatform.Desktop));
         Assert.False(ShortcutCommand.PreviousSpace.AdditionallyAnswers(left, DevicePlatform.Mobile));
         Assert.False(ShortcutCommand.NextSpace.AdditionallyAnswers(left, DevicePlatform.Desktop));
+
+        var previousBracket = new KeyCombination("[", false, ShortcutModifiers.Control | ShortcutModifiers.Shift);
+        var previousBrace = new KeyCombination("{", false, ShortcutModifiers.Control | ShortcutModifiers.Shift);
+        var nextBracket = new KeyCombination("]", false, ShortcutModifiers.Control | ShortcutModifiers.Shift);
+        var nextBrace = new KeyCombination("}", false, ShortcutModifiers.Control | ShortcutModifiers.Shift);
+        Assert.True(ShortcutCommand.FocusPreviousSplitCard.AdditionallyAnswers(previousBracket, DevicePlatform.Desktop));
+        Assert.True(ShortcutCommand.FocusPreviousSplitCard.AdditionallyAnswers(previousBrace, DevicePlatform.Desktop));
+        Assert.True(ShortcutCommand.FocusNextSplitCard.AdditionallyAnswers(nextBracket, DevicePlatform.Desktop));
+        Assert.True(ShortcutCommand.FocusNextSplitCard.AdditionallyAnswers(nextBrace, DevicePlatform.Desktop));
+        Assert.False(ShortcutCommand.FocusPreviousSplitCard.AdditionallyAnswers(previousBracket, DevicePlatform.Mobile));
+        Assert.False(ShortcutCommand.FocusNextSplitCard.AdditionallyAnswers(nextBracket, DevicePlatform.Mobile));
     }
 
     [Fact]

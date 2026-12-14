@@ -104,6 +104,9 @@ final class BrowserRootModel {
     )
     /// The window owns the lift so its preview can outlive the source surface.
     let splitCardLift = BrowserSplitCardLiftState()
+    /// Where a carried Split View card drops into the sidebar to detach as a
+    /// regular tab, in window-global coordinates.
+    @ObservationIgnored var sidebarDropFrame: CGRect?
     /// The window owns a carried extension tile for the same reason.
     let extensionTileLift = BrowserExtensionTileLiftState()
     /// This window's extension side panel, if one is open. Transient by

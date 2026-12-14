@@ -25,15 +25,20 @@ extension SiteBoost {
     init(blankFor site: String) {
         self.init(
             site: site, isEnabled: true, isDark: false, tintHue: SpaceColorPreset.azure.inputs.hue, tintStrength: 0,
-            brightness: 1, contrast: 1, font: nil, hiddenSelectors: [], customCss: "")
+            brightness: 1, contrast: 1, font: nil, hiddenSelectors: [], customCss: "", customJs: "")
     }
 
     // MARK: - Actions - Styles
 
+    /// Whether the Boost includes non-empty custom JavaScript.
+    var hasCustomScript: Bool {
+        !customJs.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// Whether the Boost changes anything on its site's pages.
     var changesPages: Bool {
         isDark || tintStrength > 0 || brightness != 1 || contrast != 1 || font != nil || !hiddenSelectors.isEmpty
-            || !customCss.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !customCss.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasCustomScript
     }
 
     /// The CSS the Boost puts on its site's pages, every declaration marked

@@ -272,19 +272,31 @@ struct BrowserSplitPageSurface: View {
                 lifted: carried,
                 layoutDirection: layoutDirection
             ),
-            surfaceOrigin: surfaceOrigin
+            surfaceOrigin: surfaceOrigin,
+            isDetachingToSidebar: BrowserSplitCardLift.detachesIntoSidebar(
+                pointer: point,
+                surfaceOrigin: surfaceOrigin,
+                sidebarFrame: model.sidebarDropFrame
+            )
         )
     }
 
-    /// The release. The domain clamps the index as well, so the row may hand over
-    /// whatever slot the gap ended on without checking the ends first.
+    /// The release. Detaches the pane when released over the sidebar; otherwise
+    /// commits whatever slot the gap ended on (the domain clamps the index).
     private func dropLift() {
-        guard let move = model.splitCardLift.drop() else { return }
-        model.browser.moveSplitMember(
-            move.tabID,
-            toMemberIndex: move.memberIndex,
-            matching: BrowserSpaceRuntimeAssignment(space: space)
-        )
+        guard let drop = model.splitCardLift.drop() else { return }
+        let assignment = BrowserSpaceRuntimeAssignment(space: space)
+        if drop.detachesToSidebar {
+            if model.browser.removeTabFromSplit(drop.tabID, matching: assignment) {
+                model.pages.select()
+            }
+        } else {
+            model.browser.moveSplitMember(
+                drop.tabID,
+                toMemberIndex: drop.memberIndex,
+                matching: assignment
+            )
+        }
     }
 
     /// Asks WebKit for the page as it is drawn right now, and hands it to the

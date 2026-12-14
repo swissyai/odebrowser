@@ -55,12 +55,22 @@ struct BrowserSplitCardLiftPreviewContent: Equatable {
     /// Where inside the card the pointer took hold. The rise is scaled about
     /// this point, so the pixel somebody grabbed stays under the cursor.
     let grabFraction: CGPoint
+    /// Whether the pointer is aimed at the sidebar to detach the card.
+    var isDetachingToSidebar = false
     /// True while the preview is fading onto the slot the card has already
     /// returned to.
     let isSettling: Bool
     /// Passed in rather than read from the environment: the preview is hosted in
     /// a window of its own, which inherits nothing from the browser's.
     let reduceMotion: Bool
+}
+
+/// What a released Split View card lift commits: either reorder within the
+/// split at `memberIndex`, or detach into the sidebar as a regular tab.
+struct BrowserSplitCardLiftDrop: Equatable, Sendable {
+    let tabID: UUID
+    let memberIndex: Int
+    let detachesToSidebar: Bool
 }
 
 /// One carry, told apart from every other carry the window has ever had.

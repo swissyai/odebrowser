@@ -49,6 +49,9 @@ struct BrowserWebContentView: View {
                 if page.boost.isEditing {
                     BrowserBoostBar(boost: page.boost)
                 }
+                if showsUnapprovedBoostScriptBanner {
+                    BrowserBoostScriptApprovalBanner(boost: page.boost)
+                }
                 if page.isDeveloperModeEnabled {
                     BrowserDeveloperToolbar(
                         page: page, browser: browser, pages: pages,
@@ -57,6 +60,14 @@ struct BrowserWebContentView: View {
                 }
             }
         )
+        .sheet(
+            isPresented: Binding(
+                get: { page.boost.isShowingScriptApproval },
+                set: { page.boost.isShowingScriptApproval = $0 }
+            )
+        ) {
+            BrowserBoostScriptApprovalSheet(boost: page.boost)
+        }
         .modifier(
             BrowserTranslationHost(
                 translation: page.translation, page: page,
@@ -70,9 +81,15 @@ struct BrowserWebContentView: View {
         }
     }
 
+    private var showsUnapprovedBoostScriptBanner: Bool {
+        isShownPage && !page.readerModeState.isActive && page.boost.showsUnapprovedScriptBanner
+    }
+
     /// Whether a bar sits above the page: the bars the toolbar host shows.
     private var showsTopBar: Bool {
-        (isShownPage && !page.readerModeState.isActive && page.translation.showsToolbar) || page.boost.isEditing
+        (isShownPage && !page.readerModeState.isActive && page.translation.showsToolbar)
+            || page.boost.isEditing
+            || showsUnapprovedBoostScriptBanner
             || page.isDeveloperModeEnabled
     }
 
@@ -121,6 +138,7 @@ struct BrowserWebContentView: View {
                 || page.credentialFillRequest != nil
                 || page.credentialSaveCandidate != nil
                 || page.isRegionCapturePresented
+                || page.boost.isShowingScriptApproval
                 || page.live.failure != nil
                 || page.webContentFailureMessage != nil
         )

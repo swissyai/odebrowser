@@ -137,11 +137,17 @@ final class BrowserSplitCardLiftState {
     /// wherever on screen the pointer happens to be, and a release far away
     /// commits that same slot. There is no "outside" and nothing to explain
     /// about where a drop stops counting.
-    func update(pointer: CGPoint, gapIndex: Int, surfaceOrigin: CGPoint) {
+    func update(
+        pointer: CGPoint,
+        gapIndex: Int,
+        surfaceOrigin: CGPoint,
+        isDetachingToSidebar: Bool = false
+    ) {
         guard var lift, !lift.isSettling else { return }
         lift.pointer = pointer
         lift.gapIndex = gapIndex
         lift.surfaceOrigin = surfaceOrigin
+        lift.isDetachingToSidebar = isDetachingToSidebar
         self.lift = lift
     }
 
@@ -161,15 +167,24 @@ final class BrowserSplitCardLiftState {
         self.lift = lift
     }
 
-    /// Puts the card down, and says which slot to commit.
+    /// Puts the card down, and says what to commit: reorder in the split, or
+    /// detach to the sidebar.
     ///
-    /// The move is the caller's to make. This only stops the carry — the row
-    /// puts the card back on show in the slot the gap was already holding, and
-    /// the preview fades off it.
-    func drop() -> (tabID: UUID, memberIndex: Int)? {
+    /// The move is the caller's to make. Reordering starts the settle animation
+    /// back into the row; detaching abandons the floating preview immediately.
+    func drop() -> BrowserSplitCardLiftDrop? {
         guard let lift, !lift.isSettling else { return nil }
-        beginSettling()
-        return (lift.tabID, lift.gapIndex)
+        let result = BrowserSplitCardLiftDrop(
+            tabID: lift.tabID,
+            memberIndex: lift.gapIndex,
+            detachesToSidebar: lift.isDetachingToSidebar
+        )
+        if lift.isDetachingToSidebar {
+            abandon()
+        } else {
+            beginSettling()
+        }
+        return result
     }
 
     /// Escape, a right-click, a window that stopped being key, or anything else
@@ -196,6 +211,7 @@ final class BrowserSplitCardLiftState {
 
     private func beginSettling() {
         guard var lift else { return }
+        lift.isDetachingToSidebar = false
         lift.isSettling = true
         self.lift = lift
         settleTask?.cancel()

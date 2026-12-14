@@ -9,6 +9,7 @@ final class BrowserWebKitBoostDocument: BrowserBoostDocument {
     // MARK: - Static Variables
 
     static let world = WKContentWorld.world(name: "com.odebrowser.ode.boosts")
+    static let customScriptWorld = WKContentWorld.world(name: "com.odebrowser.ode.boosts.custom")
 
     // MARK: - Variables
 
@@ -57,6 +58,12 @@ final class BrowserWebKitBoostDocument: BrowserBoostDocument {
 
     func run(_ body: String, arguments: [String: Any]) async {
         _ = try? await webView?.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: Self.world)
+    }
+
+    func runCustomScript(_ source: String, forSite site: String) async {
+        let body = BrowserBoostContentBridge.customScriptBody(source: source, site: site)
+        _ = try? await webView?.callAsyncJavaScript(
+            body, arguments: [:], in: nil, contentWorld: Self.customScriptWorld)
     }
 
     func close() {

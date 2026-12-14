@@ -394,15 +394,19 @@ internal static class ExportFolderMerge {
         if (incomingBoosts is not { Sites.Count: > 0 }) return localBoosts;
         var current = localBoosts;
         foreach (var incoming in incomingBoosts.Sites) {
-            var existing = current?.For(incoming.Site);
+            var sanitized = incoming.CustomJs.Length == 0 ? incoming : incoming with { CustomJs = "" };
+            var existing = current?.For(sanitized.Site);
             if (existing is null) {
                 if ((current?.Sites.Count ?? 0) >= SpaceBoosts.MaximumBoosts) continue;
-                current = (current ?? new([])).Setting(incoming);
+                current = (current ?? new([])).Setting(sanitized);
                 counts.BoostsAdded++;
-            } else if (incomingIsNewer && !existing.Equals(incoming)) {
-                current = current!.Setting(incoming);
-                counts.BoostsUpdated++;
-                counts.ConflictsResolved++;
+            } else if (incomingIsNewer) {
+                var merged = existing.CustomJs.Length == 0 ? sanitized : sanitized with { CustomJs = existing.CustomJs };
+                if (!existing.Equals(merged)) {
+                    current = current!.Setting(merged);
+                    counts.BoostsUpdated++;
+                    counts.ConflictsResolved++;
+                }
             }
         }
         return current;

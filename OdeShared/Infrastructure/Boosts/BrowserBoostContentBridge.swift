@@ -228,4 +228,31 @@ enum BrowserBoostContentBridge {
     /// Starts or stops hiding elements in the main document, outlining them
     /// in `color`, a `#rrggbb` color.
     static let zapBody = runtime + "\nreturn globalThis.__odeBoost.zap(on, color);"
+
+    /// Wraps a person-approved custom JavaScript snippet so it runs only when
+    /// the document's hostname belongs to `site`, waiting for `DOMContentLoaded`
+    /// if the document is still loading.
+    static func customScriptBody(source: String, site: String) -> String {
+        let encodedSite =
+            (try? JSONEncoder().encode(site)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
+        return """
+            (() => {
+              const siteOf = \(BrowserSite.javaScript);
+              if (siteOf(location.hostname) !== \(encodedSite)) return;
+              const run = () => {
+                try {
+                  const result = (async () => {
+            \(source)
+                  })();
+                  if (result && typeof result.catch === "function") result.catch(() => {});
+                } catch (_) {}
+              };
+              if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", run, { once: true });
+              } else {
+                run();
+              }
+            })();
+            """
+    }
 }

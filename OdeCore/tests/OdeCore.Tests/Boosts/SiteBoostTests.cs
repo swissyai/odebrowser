@@ -12,9 +12,10 @@ namespace OdeCore.Tests;
 /// them, saved with the Space and read back from a saved session, and
 /// carried through an export into the Space an import makes.
 public sealed partial class BrowserContractsTests {
-    private static SiteBoost Boost(string site, bool enabled = true, IReadOnlyList<string>? hidden = null, string css = "") =>
+    private static SiteBoost Boost(string site, bool enabled = true, IReadOnlyList<string>? hidden = null, string css = "",
+        string js = "") =>
         new(site, enabled, IsDark: false, TintHue: 235, TintStrength: 0.4, Brightness: 1, Contrast: 1.2, BoostFont.Serif,
-            hidden ?? ["#sidebar"], css);
+            hidden ?? ["#sidebar"], css, js);
 
     [Fact]
     public void ABoostNamesItsSiteByHostWithoutCaseFinalDotOrALeadingWww() {
@@ -37,7 +38,8 @@ public sealed partial class BrowserContractsTests {
             TintStrength = 4,
             Brightness = 9,
             Contrast = double.NaN,
-            CustomCss = new string('x', SiteBoost.MaximumCustomCssLength + 10)
+            CustomCss = new string('x', SiteBoost.MaximumCustomCssLength + 10),
+            CustomJs = new string('y', SiteBoost.MaximumCustomJsLength + 10)
         }).Normalized()!;
 
         Assert.Equal("example.com", kept.Site);
@@ -45,6 +47,7 @@ public sealed partial class BrowserContractsTests {
         // Each hidden element once, and none that could reach the rules after its own.
         Assert.Equal(["#a", "main > .feed:nth-of-type(2)", "md\\:flex"], kept.HiddenSelectors);
         Assert.Equal(SiteBoost.MaximumCustomCssLength, kept.CustomCss.Length);
+        Assert.Equal(SiteBoost.MaximumCustomJsLength, kept.CustomJs.Length);
         Assert.Null(Boost("not a site").Normalized());
     }
 
@@ -88,7 +91,8 @@ public sealed partial class BrowserContractsTests {
     public void BoostsAreSavedWithTheirSpaceAndReadBackFromTheSavedSession() {
         var (session, space, _) = SavedSession();
         using var device = new TestDevice(session["session"]!);
-        device.Send(new SetSiteBoost(device.Workspace, space, Boost("example.com", css: "body { max-width: 70ch; }")));
+        device.Send(new SetSiteBoost(device.Workspace, space, Boost("example.com", css: "body { max-width: 70ch; }",
+            js: "document.documentElement.dataset.boosted = '1';")));
         device.Send(new SetSiteBoost(device.Workspace, space, Boost("docs.example.org", enabled: false) with {
             IsDark = true,
             Font = null
@@ -99,6 +103,8 @@ public sealed partial class BrowserContractsTests {
 
         Assert.Equal(device.Authority.Current.Spaces.Single(kept => kept.Id == space).Settings.Boosts,
             reopened.Authority.Current.Spaces.Single(kept => kept.Id == space).Settings.Boosts);
+        Assert.Equal("document.documentElement.dataset.boosted = '1';",
+            reopened.Authority.Current.Spaces.Single(kept => kept.Id == space).Settings.Boosts!.For("example.com")!.CustomJs);
         // A saved Space without Boosts writes none.
         Assert.DoesNotContain("boosts", StoredSessionCodec.Encode(StoredSessionCodec.DecodeSession(session["session"])).ToJsonString(),
             StringComparison.Ordinal);
@@ -108,22 +114,37 @@ public sealed partial class BrowserContractsTests {
     public void ASavedBoostThisBuildCannotFullyReadKeepsWhatItCan() {
         var boosts = StoredSessionCodec.DecodeBoosts(JsonNode.Parse("""
             [{"site":"Example.com","isDark":"yes","tintHue":"red","brightness":2,"font":"comic","hiddenSelectors":["#a",4],
-              "customCSS":7,"futureMember":true},
+              "customCSS":7,"customJS":9,"futureMember":true},
              {"site":"example.com","isEnabled":false},
+             {"site":"camel.example","customJs":"console.log(1);"},
              {"isEnabled":true}, 3, {"site":"bad site"}]
             """));
 
-        var boost = Assert.Single(boosts!.Sites);
+        Assert.Equal(2, boosts!.Sites.Count);
         Assert.Equal(new SiteBoost("example.com", IsEnabled: true, IsDark: false, TintHue: 0, TintStrength: 0, SiteBoost.MaximumLevel, 1,
-            Font: null, ["#a"], ""), boost);
+            Font: null, ["#a"], "", ""), boosts.For("example.com"));
+        Assert.Equal("console.log(1);", boosts.For("camel.example")!.CustomJs);
         Assert.Null(StoredSessionCodec.DecodeBoosts(JsonValue.Create("not a list")));
+    }
+
+    [Fact]
+    public void BoostsFromOlderSessionsWithoutCustomJsDecodeCleanly() {
+        var boosts = StoredSessionCodec.DecodeBoosts(JsonNode.Parse("""
+            [{"site":"legacy.example","isEnabled":true,"isDark":false,"tintHue":0,"tintStrength":0,"brightness":1,
+              "contrast":1,"hiddenSelectors":[],"customCSS":"body{}"}]
+            """));
+
+        var legacy = Assert.Single(boosts!.Sites);
+        Assert.Equal("", legacy.CustomJs);
+        Assert.Equal("body{}", legacy.CustomCss);
     }
 
     [Fact]
     public void BoostsTravelThroughAnExportIntoTheSpaceAnImportMakes() {
         var (session, space, _) = SavedSession();
         using var device = new TestDevice(session["session"]!);
-        device.Send(new SetSiteBoost(device.Workspace, space, Boost("example.com", hidden: ["#ads", "header .promo"])));
+        device.Send(new SetSiteBoost(device.Workspace, space, Boost("example.com", hidden: ["#ads", "header .promo"],
+            js: "window.__boostMarker = true;")));
         device.Send(new SetSiteBoost(device.Workspace, space, Boost("docs.example.org", enabled: false) with { Font = null }));
 
         var exported = device.Query(new ExportWorkspace(device.Workspace, ExportFormat.BrowserData));

@@ -15,6 +15,8 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
     /// Whether the sidebar's edge is being dragged to resize it, which keeps
     /// a floating sidebar out until the drag lets go.
     let isResizing: Bool
+    /// Whether a carried Split View card is aimed at the sidebar to detach.
+    let isReceivingSplitCardDetach: Bool
     let hoverChanged: @MainActor @Sendable (Bool) -> Void
     let content: Content
 
@@ -36,6 +38,7 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
         spaces: [SpaceModel] = [],
         isRevealedByPointer: Bool = false,
         isResizing: Bool = false,
+        isReceivingSplitCardDetach: Bool = false,
         hoverChanged: @escaping @MainActor @Sendable (Bool) -> Void,
         @ViewBuilder content: () -> Content
     ) {
@@ -47,6 +50,7 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
         self.spaces = spaces
         self.isRevealedByPointer = isRevealedByPointer
         self.isResizing = isResizing
+        self.isReceivingSplitCardDetach = isReceivingSplitCardDetach
         self.hoverChanged = hoverChanged
         self.content = content()
     }
@@ -146,6 +150,20 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
                         lineWidth: BrowserRootMetrics.floatingSidebarBorderWidth
                     )
                     .allowsHitTesting(false)
+            }
+            .overlay {
+                if isReceivingSplitCardDetach, presentation.showsSidebar {
+                    RoundedRectangle(
+                        cornerRadius: usesFloatingCardAppearance
+                            ? surfaceCornerRadius : chromeAppearance.cornerScale.inset,
+                        style: .continuous
+                    )
+                    .strokeBorder(
+                        space?.settings.look.primaryColor.color ?? .accentColor,
+                        lineWidth: 2
+                    )
+                    .allowsHitTesting(false)
+                }
             }
             .shadow(
                 color: .black.opacity(

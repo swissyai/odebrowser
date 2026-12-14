@@ -148,6 +148,19 @@ struct BrowserTopTabBar: View {
     }
 
     private func select(_ tabID: UUID) {
+        if BrowserTabSelectionMonitor.isOptionSplitClick(NSApp.currentEvent?.modifierFlags ?? []),
+            let space = model.browser.shownSpace
+        {
+            BrowserTabSelectionMonitor.performOptionSplitClick(tabID: tabID, browser: model.browser) { id in
+                let assignment = BrowserSpaceRuntimeAssignment(space: space)
+                guard model.browser.openTabInSplitWithSelectedTab(id, matching: assignment) else {
+                    return false
+                }
+                model.pages.select()
+                return true
+            }
+            return
+        }
         model.browser.selectTab(tabID)
         model.pages.select()
     }

@@ -1763,6 +1763,10 @@
     "clean-links-share-quote-and-find-replace": {
       "category": "new",
       "message": "Strip tracking parameters automatically when copying links, copy whole-word links directly to highlighted text fragments, and find and replace text in editable fields with ⌥⌘F."
+    },
+    "split-view-ergonomics-and-safe-boost-scripts": {
+      "category": "new",
+      "message": "Option-click tabs or Favorites to open beside the active page in Split View, drag split panes back into the sidebar, and add per-site JavaScript in Styles behind explicit local code approval."
     }
   }
 }

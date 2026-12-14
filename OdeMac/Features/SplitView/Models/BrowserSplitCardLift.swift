@@ -46,6 +46,9 @@ struct BrowserSplitCardLift: Equatable {
     /// `nil` until it arrives, which is a frame or two after the card is already
     /// moving: the carry never waits for the image.
     var snapshot: NSImage?
+    /// True while the pointer is aimed over the sidebar to detach the pane
+    /// back into a regular tab.
+    var isDetachingToSidebar = false
     /// True from the release until the preview has finished settling, during
     /// which the card is back in the row and the preview is only fading off it.
     var isSettling = false

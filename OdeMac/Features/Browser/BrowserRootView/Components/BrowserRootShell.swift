@@ -266,6 +266,8 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
             spaces: model.browser.availableSpaces,
             isRevealedByPointer: model.isFloatingSidebarRevealedByPointer,
             isResizing: model.sidebarWidthTransaction.isResizing,
+            isReceivingSplitCardDetach: model.splitCardLift.isCarrying
+                && model.splitCardLift.lift?.isDetachingToSidebar == true,
             hoverChanged: {
                 model.sidebarSurfaceHoverChanged(
                     $0,
@@ -280,6 +282,15 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
                 tabPromotionNamespace: tabPromotionNamespace
             )
         }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            model.sidebarDropFrame = model.sidebarPresentation.showsSidebar ? frame : nil
+        }
+        .onChange(of: model.sidebarPresentation.showsSidebar) { _, shows in
+            if !shows { model.sidebarDropFrame = nil }
+        }
+        .onDisappear { model.sidebarDropFrame = nil }
         .background {
             BrowserSidebarPointerNavigation(
                 isSidebarVisible:

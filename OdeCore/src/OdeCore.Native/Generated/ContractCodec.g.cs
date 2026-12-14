@@ -14,7 +14,7 @@ namespace OdeCore.Native;
 public static class ContractCodec {
     /// <summary>SHA-256 of the canonical contract schema.</summary>
     public static ReadOnlySpan<byte> Fingerprint => [
-        0x8d, 0x87, 0x96, 0x75, 0x5e, 0x72, 0xf5, 0x4c, 0xa9, 0x1a, 0x9d, 0xf4, 0xcb, 0x45, 0xb3, 0xbc, 0xe5, 0x5d, 0x8c, 0xda, 0xa0, 0x23, 0x89, 0xa5, 0xb2, 0xbf, 0x38, 0xf0, 0x93, 0xd0, 0xda, 0x4b
+        0x73, 0x64, 0x9b, 0x6c, 0x22, 0xa1, 0x71, 0x84, 0xbc, 0xee, 0xba, 0x2c, 0xc0, 0xc8, 0x56, 0xc0, 0x88, 0xf3, 0xf0, 0x07, 0x45, 0x27, 0xbc, 0x04, 0x92, 0x3b, 0x1e, 0x7f, 0x7b, 0x40, 0x40, 0x8c
     ];
 
     /// <summary>SHA-256 of the engine contract alone, which an engine binding registers with.</summary>
@@ -20117,6 +20117,7 @@ public static class ContractCodec {
             reader.ReadDouble(),
             reader.ReadPresence() ? (BoostFont?)ReadBoostFont(reader) : null,
             reader.ReadList(() => reader.ReadString()),
+            reader.ReadString(),
             reader.ReadString());
     }
 
@@ -20141,6 +20142,7 @@ public static class ContractCodec {
             writer.WriteString(itemHiddenSelectors);
         }
         writer.WriteString(value.CustomCss);
+        writer.WriteString(value.CustomJs);
     }
 
     public static SiteContentBlocking ReadSiteContentBlocking(WireReader reader) {

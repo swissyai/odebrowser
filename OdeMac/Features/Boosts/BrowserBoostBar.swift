@@ -11,6 +11,7 @@ struct BrowserBoostBar: View {
     @State private var availableWidth: CGFloat = 0
     @State private var isShowingColors = false
     @State private var isShowingStylesheet = false
+    @State private var isShowingScript = false
 
     var body: some View {
         BrowserPageToolbarSurface(label: "Style", identifier: "page-boost-bar") {
@@ -36,6 +37,21 @@ struct BrowserBoostBar: View {
 
     private func controls(_ shown: SiteBoost) -> some View {
         HStack(spacing: OdeSpacing.extraSmall) {
+            siteHeader(shown)
+            divider
+            styleButtons(shown)
+            if !shown.hiddenSelectors.isEmpty {
+                hiddenMenu(shown)
+            }
+            Spacer(minLength: OdeSpacing.small)
+            trailingControls
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+    }
+
+    private func siteHeader(_ shown: SiteBoost) -> some View {
+        Group {
             Image(systemName: shown.isEnabled ? "paintbrush.fill" : "paintbrush")
                 .font(.system(size: BrowserBoostBarLabel.symbolSize, weight: .semibold))
                 .foregroundStyle(shown.isEnabled ? accent.text : Color.secondary)
@@ -51,7 +67,11 @@ struct BrowserBoostBar: View {
             .controlSize(.mini)
             .labelsHidden()
             .accessibilityIdentifier("boost-enabled")
-            divider
+        }
+    }
+
+    private func styleButtons(_ shown: SiteBoost) -> some View {
+        Group {
             BrowserBoostBarButton(
                 title: "Hide", systemImage: "eraser", showsTitle: showsTitles, isActive: boost.isHiding,
                 help: boost.isHiding ? "Stop hiding elements" : "Click elements on the page to hide them"
@@ -66,7 +86,7 @@ struct BrowserBoostBar: View {
             ) {
                 isShowingColors.toggle()
             }
-            .popover(isPresented: $isShowingColors, arrowEdge: .bottom) {
+            .odePopover(isPresented: $isShowingColors, arrowEdge: .bottom) {
                 BrowserBoostColorsPanel(boost: boost)
             }
             fontMenu(shown)
@@ -76,15 +96,42 @@ struct BrowserBoostBar: View {
             ) {
                 isShowingStylesheet.toggle()
             }
-            .popover(isPresented: $isShowingStylesheet, arrowEdge: .bottom) {
+            .odePopover(isPresented: $isShowingStylesheet, arrowEdge: .bottom) {
                 BrowserBoostStylesheetEditor(boost: boost)
             }
-            if !shown.hiddenSelectors.isEmpty {
-                hiddenMenu(shown)
+            scriptButton(shown)
+        }
+    }
+
+    private func scriptButton(_ shown: SiteBoost) -> some View {
+        BrowserBoostBarButton(
+            title: "JS",
+            systemImage: boost.hasPendingScriptReview
+                ? "exclamationmark.shield" : "chevron.left.forwardslash.chevron.right",
+            showsTitle: showsTitles,
+            isActive: shown.hasCustomScript,
+            help: boost.hasPendingScriptReview
+                ? "Custom JavaScript (blocked until allowed)" : "Custom JavaScript"
+        ) {
+            isShowingScript.toggle()
+        }
+        .accessibilityIdentifier("boost-js")
+        .odePopover(isPresented: $isShowingScript, arrowEdge: .bottom) {
+            BrowserBoostScriptEditor(boost: boost) {
+                isShowingScript = false
+                Task { @MainActor in
+                    await Task.yield()
+                    boost.presentScriptApproval()
+                }
             }
-            Spacer(minLength: OdeSpacing.small)
+        }
+    }
+
+    private var trailingControls: some View {
+        Group {
             Menu {
                 Button("Remove Style", systemImage: "trash", role: .destructive) { boost.removeBoost() }
+                    .odeMenuActionLabelStyle()
             } label: {
                 Image(systemName: "ellipsis")
                     .frame(width: controlHeight, height: controlHeight)
@@ -106,8 +153,6 @@ struct BrowserBoostBar: View {
             )
             .accessibilityIdentifier("boost-done")
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
     }
 
     private func fontMenu(_ shown: SiteBoost) -> some View {
@@ -125,6 +170,7 @@ struct BrowserBoostBar: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
+            .odeMenuActionLabelStyle()
         } label: {
             BrowserBoostBarLabel(
                 title: shown.font.map { Text($0.title) } ?? Text("Font"), systemImage: "textformat",
@@ -138,15 +184,18 @@ struct BrowserBoostBar: View {
 
     private func hiddenMenu(_ shown: SiteBoost) -> some View {
         Menu {
-            ForEach(shown.hiddenSelectors, id: \.self) { selector in
-                Button {
-                    boost.showHidden(selector)
-                } label: {
-                    Text(verbatim: selector)
+            Group {
+                ForEach(shown.hiddenSelectors, id: \.self) { selector in
+                    Button {
+                        boost.showHidden(selector)
+                    } label: {
+                        Label(selector, systemImage: "eye")
+                    }
                 }
+                Divider()
+                Button("Show All", systemImage: "eye") { boost.change { $0.hiddenSelectors = [] } }
             }
-            Divider()
-            Button("Show All") { boost.change { $0.hiddenSelectors = [] } }
+            .odeMenuActionLabelStyle()
         } label: {
             BrowserBoostBarLabel(
                 title: Text("\(shown.hiddenSelectors.count) Hidden"), systemImage: "eye.slash",

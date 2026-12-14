@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 
@@ -76,6 +77,103 @@ final class BrowserSplitGroupSessionTests: XCTestCase {
             [metadata],
             "Runtime repair cannot erase metadata before the remaining CloudKit tab records arrive."
         )
+    }
+
+    // MARK: - Option-Click Split & Drag-Out Detach
+
+    func testOptionClickSplitsCurrentSavedAndOwnPinnedTabsAndRejectsSelfStartPageAndFullSplit() throws {
+        let active = makeTab("Active")
+        let regular = makeTab("Regular")
+        let saved = makeTab("Saved", placement: .saved)
+        let pinned = makeTab("Pinned", placement: .pinned)
+        let startPage = TabState.Seed(
+            title: "Start Page",
+            url: nil,
+            placement: .current,
+            folderID: nil,
+            splitGroupID: nil,
+            lastActivatedAt: Date(timeIntervalSince1970: 0)
+        )
+        let space = makeSpace(tabs: [active, regular, saved, pinned, startPage])
+        let assignment = BrowserSpaceRuntimeAssignment(space: space)
+        let store = makeStore(space: space, selectedTabID: active.id)
+
+        XCTAssertFalse(store.canOpenTabInSplitWithSelectedTab(active.id, matching: assignment))
+        XCTAssertFalse(store.canOpenTabInSplitWithSelectedTab(startPage.id, matching: assignment))
+
+        XCTAssertTrue(store.canOpenTabInSplitWithSelectedTab(regular.id, matching: assignment))
+        XCTAssertTrue(store.openTabInSplitWithSelectedTab(regular.id, matching: assignment))
+        XCTAssertEqual(store.shownCards.map(\.id), [active.id, regular.id])
+
+        // Saved tab stays in saved placement while a copy joins the split (3 panes).
+        XCTAssertTrue(store.canOpenTabInSplitWithSelectedTab(saved.id, matching: assignment))
+        XCTAssertTrue(store.openTabInSplitWithSelectedTab(saved.id, matching: assignment))
+        XCTAssertEqual(store.shownSpace?.tabs.model(saved.id)?.placement, .saved)
+        XCTAssertEqual(store.shownCards.count, 3)
+
+        // Own pinned tab stays pinned while a copy fills the 4th split pane.
+        XCTAssertTrue(store.canOpenTabInSplitWithSelectedTab(pinned.id, matching: assignment))
+        XCTAssertTrue(store.openTabInSplitWithSelectedTab(pinned.id, matching: assignment))
+        XCTAssertEqual(store.shownSpace?.tabs.model(pinned.id)?.placement, .pinned)
+        XCTAssertEqual(store.shownCards.count, CapacityLimits.current.splitMembers)
+
+        // Full 4-pane split refuses another tab.
+        let fifth = makeTab("Fifth")
+        let fullSpace = makeSpace(tabs: store.shownSpace!.tabs.models.map(\.seed) + [fifth])
+        let fullAssignment = BrowserSpaceRuntimeAssignment(space: fullSpace)
+        let fullStore = makeStore(space: fullSpace, selectedTabID: active.id)
+        XCTAssertFalse(fullStore.canOpenTabInSplitWithSelectedTab(fifth.id, matching: fullAssignment))
+        XCTAssertFalse(fullStore.openTabInSplitWithSelectedTab(fifth.id, matching: fullAssignment))
+    }
+
+    func testOptionClickOpensSharedPinnedTabFromPrimarySpaceInSubSpaceSplit() throws {
+        let sharedPin = makeTab("SharedPin", placement: .pinned)
+        let primarySpace = makeSpace(name: "Primary", tabs: [makeTab("PrimaryHome"), sharedPin])
+        let store = makeStore(space: primarySpace, selectedTabID: primarySpace.tabs.first?.id)
+        try store.addSubSpace(after: primarySpace.id)
+
+        let subSpace = try XCTUnwrap(store.shownSpace)
+        XCTAssertNotEqual(subSpace.id, primarySpace.id)
+        let activeURL = try XCTUnwrap(URL(string: "https://example.com/subspace-active"))
+        let createdActive = try XCTUnwrap(
+            store.openSessionTab(.page(activeURL, title: "SubSpaceActive"), in: subSpace.id)
+        )
+        let assignment = BrowserSpaceRuntimeAssignment(space: subSpace)
+
+        XCTAssertTrue(store.canOpenTabInSplitWithSelectedTab(sharedPin.id, matching: assignment))
+        XCTAssertTrue(store.openTabInSplitWithSelectedTab(sharedPin.id, matching: assignment))
+
+        let updated = try XCTUnwrap(store.spaceModel(subSpace.id))
+        XCTAssertEqual(updated.tabs.models.filter { $0.splitGroupID != nil }.count, 2)
+        XCTAssertEqual(updated.shownTab(createdActive)?.url, activeURL.absoluteString)
+    }
+
+    func testOptionSplitClickMatcherRequiresExactOptionModifier() {
+        XCTAssertTrue(BrowserTabSelectionMonitor.isOptionSplitClick(.option))
+        XCTAssertFalse(BrowserTabSelectionMonitor.isOptionSplitClick([]))
+        XCTAssertFalse(BrowserTabSelectionMonitor.isOptionSplitClick(.shift))
+        XCTAssertFalse(BrowserTabSelectionMonitor.isOptionSplitClick([.option, .command]))
+    }
+
+    func testDetachingSplitTabLeavesRemainingPanesIntactForThreeAndDissolvesForTwo() throws {
+        let group = UUID()
+        let first = makeTab("First", group: group)
+        let second = makeTab("Second", group: group)
+        let third = makeTab("Third", group: group)
+        let space = makeSpace(tabs: [first, second, third])
+        let assignment = BrowserSpaceRuntimeAssignment(space: space)
+        let store = makeStore(space: space, selectedTabID: second.id)
+
+        XCTAssertTrue(store.removeTabFromSplit(third.id, matching: assignment))
+        var model = try XCTUnwrap(store.spaceModel(space.id))
+        XCTAssertNil(model.shownTab(third.id)?.splitGroupID)
+        XCTAssertEqual(model.tabs.models.filter { $0.splitGroupID == group }.count, 2)
+
+        XCTAssertTrue(store.removeTabFromSplit(second.id, matching: assignment))
+        model = try XCTUnwrap(store.spaceModel(space.id))
+        XCTAssertNil(model.shownTab(first.id)?.splitGroupID)
+        XCTAssertNil(model.shownTab(second.id)?.splitGroupID)
+        XCTAssertTrue(model.splitGroups.isEmpty)
     }
 
     private func makeStore(

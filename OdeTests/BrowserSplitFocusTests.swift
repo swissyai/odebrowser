@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 
@@ -114,6 +115,114 @@ final class BrowserSplitFocusTests: XCTestCase {
                 isCarryingCard: false,
                 isCommandPalettePresented: true
             )
+        )
+    }
+
+    // MARK: - Split View Focus Cycling
+
+    @MainActor
+    func testControlShiftBracketsResolveSplitFocusCommandsUntilOverridden() throws {
+        let store = BrowserShortcutStore()
+        let prevUnshifted = try bracketEvent("[")
+        let prevShifted = try bracketEvent("{")
+        let nextUnshifted = try bracketEvent("]")
+        let nextShifted = try bracketEvent("}")
+
+        XCTAssertEqual(store.command(for: prevUnshifted, isEnabled: { _ in true }), .focusPreviousSplitCard)
+        XCTAssertEqual(store.command(for: prevShifted, isEnabled: { _ in true }), .focusPreviousSplitCard)
+        XCTAssertEqual(store.command(for: nextUnshifted, isEnabled: { _ in true }), .focusNextSplitCard)
+        XCTAssertEqual(store.command(for: nextShifted, isEnabled: { _ in true }), .focusNextSplitCard)
+
+        XCTAssertNil(store.command(for: prevShifted, isEnabled: { _ in false }))
+        XCTAssertNil(store.command(for: nextShifted, isEnabled: { _ in false }))
+
+        let overrideShortcut = BrowserShortcut(key: .character("["), modifiers: [.control, .shift])
+        XCTAssertTrue(store.assign(overrideShortcut, to: .newTab) is BrowserShortcutAssigned)
+        XCTAssertEqual(store.command(for: prevUnshifted, isEnabled: { _ in true }), .newTab)
+    }
+
+    @MainActor
+    func testFocusAdjacentSplitCardCyclesAcrossTwoAndThreePanesWrappingAtBothEnds() {
+        let group = UUID()
+        let first = makeSplitTab("First", group: group)
+        let second = makeSplitTab("Second", group: group)
+        let space = SpaceState.Seed(
+            name: "Work",
+            symbol: "briefcase.fill",
+            accent: .indigo,
+            folders: [],
+            tabs: [first, second]
+        )
+        let browser = BrowserStore(
+            seed: SessionState.Seed(spaces: [space]),
+            showing: space.id,
+            tabs: [space.id: first.id]
+        )
+        let pages = BrowserPagePool(browser: browser)
+        let actions = BrowserCommandActions(browser: browser, pages: pages, chrome: BrowserChromeState(), windows: nil)
+
+        actions.focusAdjacentSplitCard(offset: 1)
+        XCTAssertEqual(browser.shownTab?.id, second.id)
+        actions.focusAdjacentSplitCard(offset: 1)
+        XCTAssertEqual(browser.shownTab?.id, first.id)
+        actions.focusAdjacentSplitCard(offset: -1)
+        XCTAssertEqual(browser.shownTab?.id, second.id)
+
+        let third = makeSplitTab("Third", group: group)
+        let threePaneSpace = SpaceState.Seed(
+            name: "Work",
+            symbol: "briefcase.fill",
+            accent: .indigo,
+            folders: [],
+            tabs: [first, second, third]
+        )
+        let threePaneBrowser = BrowserStore(
+            seed: SessionState.Seed(spaces: [threePaneSpace]),
+            showing: threePaneSpace.id,
+            tabs: [threePaneSpace.id: first.id]
+        )
+        let threePaneActions = BrowserCommandActions(
+            browser: threePaneBrowser,
+            pages: BrowserPagePool(browser: threePaneBrowser),
+            chrome: BrowserChromeState(),
+            windows: nil
+        )
+
+        threePaneActions.focusAdjacentSplitCard(offset: 1)
+        XCTAssertEqual(threePaneBrowser.shownTab?.id, second.id)
+        threePaneActions.focusAdjacentSplitCard(offset: 1)
+        XCTAssertEqual(threePaneBrowser.shownTab?.id, third.id)
+        threePaneActions.focusAdjacentSplitCard(offset: 1)
+        XCTAssertEqual(threePaneBrowser.shownTab?.id, first.id)
+        threePaneActions.focusAdjacentSplitCard(offset: -1)
+        XCTAssertEqual(threePaneBrowser.shownTab?.id, third.id)
+    }
+
+    private func bracketEvent(_ character: String) throws -> NSEvent {
+        try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [.control, .shift],
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: character,
+                charactersIgnoringModifiers: character,
+                isARepeat: false,
+                keyCode: character == "[" || character == "{" ? 33 : 30
+            )
+        )
+    }
+
+    private func makeSplitTab(_ title: String, group: UUID) -> TabState.Seed {
+        TabState.Seed(
+            title: title,
+            url: URL(string: "https://example.com/\(title.lowercased())"),
+            placement: .current,
+            folderID: nil,
+            splitGroupID: group,
+            lastActivatedAt: Date(timeIntervalSince1970: 0)
         )
     }
 }

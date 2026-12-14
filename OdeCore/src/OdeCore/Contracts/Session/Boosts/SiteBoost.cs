@@ -9,17 +9,20 @@ namespace OdeCore.Contracts;
 /// <see cref="Brightness"/> and <see cref="Contrast"/> leave the page as it is at
 /// 1. <see cref="Font"/> sets its text, but code and icons, in one font, or
 /// leaves the site's own for null. <see cref="HiddenSelectors"/> are the CSS
-/// selectors of the elements the person hid, and <see cref="CustomCss"/> is CSS
-/// the person wrote, applied after everything else.
+/// selectors of the elements the person hid, <see cref="CustomCss"/> is CSS
+/// the person wrote, applied after everything else, and <see cref="CustomJs"/>
+/// is JavaScript the person wrote, which runs only when explicitly allowed on
+/// this device.
 /// </summary>
 public sealed record SiteBoost(string Site, bool IsEnabled, bool IsDark, double TintHue, double TintStrength, double Brightness,
-    double Contrast, BoostFont? Font, IReadOnlyList<string> HiddenSelectors, string CustomCss) {
+    double Contrast, BoostFont? Font, IReadOnlyList<string> HiddenSelectors, string CustomCss, string CustomJs = "") {
     #region Static Variables
 
     public const int MaximumSiteLength = 253;
     public const int MaximumHiddenSelectors = 200;
     public const int MaximumSelectorLength = 512;
     public const int MaximumCustomCssLength = 65_536;
+    public const int MaximumCustomJsLength = 65_536;
     /// The lowest and highest brightness and contrast a Boost sets.
     public const double MinimumLevel = 0.5;
     public const double MaximumLevel = 1.5;
@@ -65,12 +68,13 @@ public sealed record SiteBoost(string Site, bool IsEnabled, bool IsDark, double 
     /// within 0 through 1, its brightness and contrast within the levels a
     /// Boost sets, its hidden elements trimmed, each once, without a selector
     /// that could reach the rules after its own, and within their limits, and
-    /// its CSS no longer than the limit.
+    /// its CSS and JS no longer than their limits.
     public SiteBoost? Normalized() {
         if (SiteOf(Site) is not { } site) return null;
         var selectors = HiddenSelectors.Select(selector => selector.Trim()).Where(IsContainedSelector)
             .Distinct(StringComparer.Ordinal).Take(MaximumHiddenSelectors).ToArray();
         string css = CustomCss.Length > MaximumCustomCssLength ? CustomCss[..MaximumCustomCssLength] : CustomCss;
+        string js = CustomJs.Length > MaximumCustomJsLength ? CustomJs[..MaximumCustomJsLength] : CustomJs;
         return this with {
             Site = site,
             TintHue = double.IsFinite(TintHue) ? (TintHue % 360 + 360) % 360 : 0,
@@ -78,7 +82,8 @@ public sealed record SiteBoost(string Site, bool IsEnabled, bool IsDark, double 
             Brightness = Level(Brightness),
             Contrast = Level(Contrast),
             HiddenSelectors = selectors,
-            CustomCss = css
+            CustomCss = css,
+            CustomJs = js
         };
     }
 
@@ -119,10 +124,10 @@ public sealed record SiteBoost(string Site, bool IsEnabled, bool IsDark, double 
         && Site == other.Site && IsEnabled == other.IsEnabled && IsDark == other.IsDark
         && TintHue.Equals(other.TintHue) && TintStrength.Equals(other.TintStrength)
         && Brightness.Equals(other.Brightness) && Contrast.Equals(other.Contrast) && Font == other.Font
-        && HiddenSelectors.SequenceEqual(other.HiddenSelectors) && CustomCss == other.CustomCss;
+        && HiddenSelectors.SequenceEqual(other.HiddenSelectors) && CustomCss == other.CustomCss && CustomJs == other.CustomJs;
 
     public override int GetHashCode() => HashCode.Combine(Site, IsEnabled, IsDark, HashCode.Combine(TintHue, TintStrength),
-        HashCode.Combine(Brightness, Contrast), Font, HiddenSelectors.Count, CustomCss);
+        HashCode.Combine(Brightness, Contrast), Font, HiddenSelectors.Count, HashCode.Combine(CustomCss, CustomJs));
 
     #endregion
 }

@@ -57,6 +57,7 @@ struct BrowserRootDragPreviewLayer: View {
                 ? BrowserChromeLayout.pageCornerRadius
                 : appearance.pageCornerRadius,
             grabFraction: lift.grabFraction,
+            isDetachingToSidebar: lift.isDetachingToSidebar,
             isSettling: lift.isSettling,
             reduceMotion: reduceMotion
         )

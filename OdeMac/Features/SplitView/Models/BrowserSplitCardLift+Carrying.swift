@@ -203,6 +203,20 @@ extension BrowserSplitCardLift {
         )
     }
 
+    /// Whether carrying a card to `pointer` (in the split surface's card-frame
+    /// space) aims at the visible sidebar (`sidebarFrame` in window-global space)
+    /// to detach it back into a regular tab.
+    static func detachesIntoSidebar(
+        pointer: CGPoint,
+        surfaceOrigin: CGPoint,
+        sidebarFrame: CGRect?
+    ) -> Bool {
+        guard let sidebarFrame, !sidebarFrame.isEmpty else { return false }
+        return sidebarFrame.contains(
+            CGPoint(x: surfaceOrigin.x + pointer.x, y: surfaceOrigin.y + pointer.y)
+        )
+    }
+
     /// A degenerate card is grabbed in the middle, which is the one answer that
     /// cannot put the preview somewhere absurd.
     private static func fraction(

@@ -22,7 +22,7 @@ import sys
 
 ROOTS = ("OdeMac", "OdeShared", "OdeMobile")
 SKIPPED_PARTS = ("/Generated/", "/Seeds/", "/Fixtures/", "Tests/")
-ACRONYMS = {"OK", "URL", "HTTP", "HTTPS", "JSON", "CSV", "PDF", "HTML", "CSS", "DOM", "SVG", "PNG", "UTF", "ID",
+ACRONYMS = {"OK", "URL", "HTTP", "HTTPS", "JSON", "CSV", "PDF", "HTML", "CSS", "JS", "DOM", "SVG", "PNG", "UTF", "ID",
             "MCP", "AI", "API", "DNS", "TLS", "SSL", "ASCII", "PIN", "SHA", "GET", "POST", "PIP", "RSS", "QR", "IP"}
 ALLOWED = {
     # Marks an update the test fixture served; never shown to people.

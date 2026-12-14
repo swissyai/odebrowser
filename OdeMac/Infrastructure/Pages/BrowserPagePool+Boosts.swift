@@ -13,7 +13,7 @@ extension BrowserPagePool {
             }
         }
         page.boost.remove = { [weak routing] site in routing?.pool?.browser.removeSiteBoost(for: site, in: spaceID) }
-        page.boost.follow(space.settings.boosts)
+        page.boost.follow(space.settings.boosts, in: spaceID)
         page.boost.followFocus(
             BrowserFocusFeeds.stylesheets(hidingFeeds: BrowserAppPreferenceStore.shared.focus.hidesFeeds))
     }
@@ -26,11 +26,11 @@ extension BrowserPagePool {
         // A private window's pages stay quiet too: Focus is the person's, not a Space's.
         let focus = BrowserFocusFeeds.stylesheets(hidingFeeds: BrowserAppPreferenceStore.shared.focus.hidesFeeds)
         for runtime in host.runtimes.values {
-            runtime.page.boost.follow(boosts[runtime.page.spaceID] ?? nil)
+            runtime.page.boost.follow(boosts[runtime.page.spaceID] ?? nil, in: runtime.page.spaceID)
             runtime.page.boost.followFocus(focus)
         }
         for lease in host.liveTransientLeases {
-            lease.page?.boost.follow(boosts[lease.spaceID] ?? nil)
+            lease.page?.boost.follow(boosts[lease.spaceID] ?? nil, in: lease.spaceID)
             lease.page?.boost.followFocus(focus)
         }
     }

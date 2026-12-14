@@ -7068,6 +7068,7 @@ struct SiteBoost: Equatable, Sendable {
     static let maximumHiddenSelectors: Int = 200
     static let maximumSelectorLength: Int = 512
     static let maximumCustomCssLength: Int = 65536
+    static let maximumCustomJsLength: Int = 65536
     static let minimumLevel: Double = 0.5
     static let maximumLevel: Double = 1.5
 
@@ -7081,6 +7082,7 @@ struct SiteBoost: Equatable, Sendable {
     var font: BoostFont?
     var hiddenSelectors: [String]
     var customCss: String
+    var customJs: String
 }
 
 struct SiteContentBlocking: Equatable, Sendable {
@@ -22028,7 +22030,7 @@ struct ShortcutCommand: Hashable, Sendable {
         name: "focusNextSplitCard",
         section: ShortcutSection.tabs,
         title: LocalizedStringResource("Focus Next Split Card"),
-        searchTerms: LocalizedStringResource("split view cards focus cycle left right arrow"),
+        searchTerms: LocalizedStringResource("split view cards focus cycle left right arrow pane bracket"),
         menuTitle: nil,
         symbol: "rectangle.righthalf.filled",
         requiredCapability: nil,
@@ -22046,7 +22048,18 @@ struct ShortcutCommand: Hashable, Sendable {
                 yieldsToOverrides: false
             )
         ],
-        additionalShortcuts: [],
+        additionalShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "]", isSpecialKey: false, modifiers: [.control, .shift]),
+                yieldsToOverrides: true
+            ),
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "}", isSpecialKey: false, modifiers: [.control, .shift]),
+                yieldsToOverrides: true
+            )
+        ],
         paletteRest: nil,
         offersInPalette: true,
         isReservedFromPages: false,
@@ -22058,7 +22071,7 @@ struct ShortcutCommand: Hashable, Sendable {
         name: "focusPreviousSplitCard",
         section: ShortcutSection.tabs,
         title: LocalizedStringResource("Focus Previous Split Card"),
-        searchTerms: LocalizedStringResource("split view cards focus cycle left right arrow"),
+        searchTerms: LocalizedStringResource("split view cards focus cycle left right arrow pane bracket"),
         menuTitle: nil,
         symbol: "rectangle.lefthalf.filled",
         requiredCapability: nil,
@@ -22076,7 +22089,18 @@ struct ShortcutCommand: Hashable, Sendable {
                 yieldsToOverrides: false
             )
         ],
-        additionalShortcuts: [],
+        additionalShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "[", isSpecialKey: false, modifiers: [.control, .shift]),
+                yieldsToOverrides: true
+            ),
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "{", isSpecialKey: false, modifiers: [.control, .shift]),
+                yieldsToOverrides: true
+            )
+        ],
         paletteRest: nil,
         offersInPalette: true,
         isReservedFromPages: false,

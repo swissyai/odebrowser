@@ -507,6 +507,44 @@ extension BrowserStore {
         )
     }
 
+    /// Whether Option-clicking `tabID` (including a group-shared pinned tab) can
+    /// open it in Split View beside the selected tab.
+    func canOpenTabInSplitWithSelectedTab(
+        _ tabID: UUID,
+        matching assignment: BrowserSpaceRuntimeAssignment
+    ) -> Bool {
+        guard let space = spaceModel(matching: assignment), assignment.spaceID == selectedSpaceID,
+            let selectedTabID = selectedTabID(in: assignment.spaceID), tabID != selectedTabID
+        else { return false }
+        if space.tabs.model(tabID) != nil {
+            return canSplitTabWithSelectedTab(tabID, matching: assignment)
+        }
+        guard let sharedURL = sharedPinURL(tabID, in: space) else { return false }
+        return canOpenLinkInSplit(joining: selectedTabID, matching: assignment) && sharedURL.scheme != nil
+    }
+
+    /// Opens `tabID` (a regular, saved, pinned, or group-shared pinned tab) in
+    /// Split View beside the currently selected tab.
+    @discardableResult
+    func openTabInSplitWithSelectedTab(
+        _ tabID: UUID,
+        matching assignment: BrowserSpaceRuntimeAssignment
+    ) -> Bool {
+        guard let space = spaceModel(matching: assignment), assignment.spaceID == selectedSpaceID,
+            let selectedTabID = selectedTabID(in: assignment.spaceID), tabID != selectedTabID
+        else { return false }
+        if space.tabs.model(tabID) != nil {
+            return splitTabWithSelectedTab(tabID, matching: assignment)
+        }
+        guard let url = sharedPinURL(tabID, in: space) else { return false }
+        return openLinkInSplit(url: url, joining: selectedTabID, matching: assignment) != nil
+    }
+
+    private func sharedPinURL(_ tabID: UUID, in space: SpaceModel) -> URL? {
+        guard let tab = space.shownTab(tabID), let address = tab.url ?? tab.savedURL else { return nil }
+        return URL(string: address)
+    }
+
     /// "Open Link in Split View": the link opens as a new tab beside the tab it
     /// came from, and the two present as one split.
     ///

@@ -34,6 +34,7 @@
             boost.font = BoostFont.all.first { $0.name == arguments["font"] as? String }
             boost.hiddenSelectors = arguments["hidden"] as? [String] ?? []
             boost.customCss = arguments["css"] as? String ?? ""
+            boost.customJs = arguments["js"] as? String ?? ""
             guard try context().browser.setSiteBoost(boost, in: page.spaceID) else {
                 throw Failure(description: "The Space did not keep the Boost")
             }
@@ -70,6 +71,8 @@
                 "available": boost.isAvailable, "site": boost.site ?? "", "editing": boost.isEditing,
                 "hiding": boost.isHiding, "documentSite": boost.documentSite ?? "",
                 "hidden": boost.shown?.hiddenSelectors ?? [], "enabled": boost.shown?.isEnabled ?? false,
+                "hasUnapprovedScript": boost.hasUnapprovedCustomScript,
+                "scriptApproved": boost.isCurrentScriptApproved,
             ]
             if let webView = page.webKitAdapter?.webView {
                 let probe = """
@@ -119,9 +122,21 @@
         /// can draw.
         func showBoostPanel(_ panel: String) throws -> [String: Any] {
             let boost = try boostedPage().boost
-            guard boost.isEditing else { throw Failure(description: "The Boost bar is not open") }
+            guard boost.isEditing || panel == "js-review" else {
+                throw Failure(description: "The Boost bar is not open")
+            }
             if panel == "css" {
                 return show(BrowserBoostStylesheetEditor(boost: boost), titled: "Boost CSS", width: 480)
+            }
+            if panel == "js" {
+                return show(
+                    BrowserBoostScriptEditor(boost: boost) { boost.presentScriptApproval() },
+                    titled: "Boost JS",
+                    width: 480
+                )
+            }
+            if panel == "js-review" {
+                return show(BrowserBoostScriptApprovalSheet(boost: boost), titled: "Boost JS Review", width: 560)
             }
             return show(BrowserBoostColorsPanel(boost: boost), titled: "Boost Colors", width: 340)
         }

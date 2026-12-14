@@ -11,7 +11,7 @@ Split View shows two to four tabs side by side in one window. The side you click
 
 ## See two tabs side by side with Split View {#split-view-create}
 
-1. Open two pages, then drag one tab from the sidebar onto the other page, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window.
+1. Open two pages, then drag one tab from the sidebar onto the other page, Option-click a sidebar tab, saved tab, or pinned tab, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window.
 2. Click a side to choose which page the keyboard and address bar use.
 
 Split With Next Tab needs another available tab in the same sidebar list.
@@ -19,6 +19,7 @@ Split With Next Tab needs another available tab in the same sidebar list.
 ## Add a third or fourth tab to Split View {#split-view-add-tab}
 
 - Drag another tab from the sidebar onto the Split View.
+- Option-click any sidebar tab, saved tab, or pinned tab.
 - Right-click the tab and choose Split with Current Tab.
 
 A Split View holds up to four tabs.
@@ -33,7 +34,7 @@ A Split View holds up to four tabs.
 - Click the side you want to use. Its border shows it has focus.
 - Use Focus Next Split Card and Focus Previous Split Card from the Tabs menu.
 
-Shortcut: **Control-Command-Right Arrow**
+Shortcuts: **Control-Shift-[** / **Control-Shift-]** or **Control-Command-Left Arrow** / **Control-Command-Right Arrow**
 
 ## Make Split View follow your pointer {#split-view-focus-follows-pointer}
 
@@ -53,8 +54,8 @@ Shortcut: **Shift-Command-Left Arrow**
 
 ## Take one tab out of a Split View {#split-view-remove-tab}
 
-1. Click the page you want to take out.
-2. Choose Tabs > Remove Tab From Split. The other tabs stay together.
+1. Hold Shift-Command and drag a pane out of the Split View over the sidebar until "Detach to Sidebar" appears, then release.
+2. Or click the page you want to take out and choose Tabs > Remove Tab From Split. The other tabs stay together.
 
 ## End a Split View {#split-view-separate}
 

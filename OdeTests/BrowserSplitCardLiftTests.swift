@@ -192,6 +192,43 @@ final class BrowserSplitCardLiftTests: XCTestCase {
         )
     }
 
+    // MARK: - Drag-Out Detach Into Sidebar
+
+    func testDetachesIntoSidebarMatchesLeftAndRightSidebarsAndIgnoresOutsideOrHidden() {
+        let surfaceOrigin = CGPoint(x: 260, y: 0)
+        let leftSidebar = CGRect(x: 0, y: 0, width: 252, height: 800)
+        let rightSidebar = CGRect(x: 1188, y: 0, width: 252, height: 800)
+
+        XCTAssertTrue(
+            BrowserSplitCardLift.detachesIntoSidebar(
+                pointer: CGPoint(x: -100, y: 240),
+                surfaceOrigin: surfaceOrigin,
+                sidebarFrame: leftSidebar
+            )
+        )
+        XCTAssertFalse(
+            BrowserSplitCardLift.detachesIntoSidebar(
+                pointer: CGPoint(x: 120, y: 240),
+                surfaceOrigin: surfaceOrigin,
+                sidebarFrame: leftSidebar
+            )
+        )
+        XCTAssertTrue(
+            BrowserSplitCardLift.detachesIntoSidebar(
+                pointer: CGPoint(x: 1000, y: 240),
+                surfaceOrigin: surfaceOrigin,
+                sidebarFrame: rightSidebar
+            )
+        )
+        XCTAssertFalse(
+            BrowserSplitCardLift.detachesIntoSidebar(
+                pointer: CGPoint(x: -100, y: 240),
+                surfaceOrigin: surfaceOrigin,
+                sidebarFrame: nil
+            )
+        )
+    }
+
     // MARK: - Fixtures
 
     private static let leading = BrowserSplitCardTestFixture.leadingTabID
@@ -595,6 +632,62 @@ final class BrowserSplitCardLiftStateTests: XCTestCase {
         XCTAssertEqual(state.lift?.gapIndex, 0)
         XCTAssertNil(state.lift?.snapshot, "The new carry has no picture yet.")
         XCTAssertEqual(state.lift?.isSettling, false)
+    }
+
+    func testReleasingWhileOverSidebarDetachesAndEndsCarryImmediately() {
+        let state = Self.carryingState()
+        state.update(
+            pointer: CGPoint(x: -120, y: 300),
+            gapIndex: 0,
+            surfaceOrigin: Self.surfaceOrigin,
+            isDetachingToSidebar: true
+        )
+
+        XCTAssertEqual(state.lift?.isDetachingToSidebar, true)
+
+        let drop = state.drop()
+
+        XCTAssertEqual(
+            drop,
+            BrowserSplitCardLiftDrop(tabID: Self.tabID, memberIndex: 0, detachesToSidebar: true)
+        )
+        XCTAssertNil(state.lift, "Detaching into the sidebar completes immediately without settling back.")
+        XCTAssertFalse(state.isCarrying)
+    }
+
+    func testDraggingBackFromSidebarClearsDetachAndCancelingOverSidebarSettlesNormally() {
+        let state = Self.carryingState()
+        state.update(
+            pointer: CGPoint(x: -120, y: 300),
+            gapIndex: 0,
+            surfaceOrigin: Self.surfaceOrigin,
+            isDetachingToSidebar: true
+        )
+        state.update(
+            pointer: CGPoint(x: 420, y: 300),
+            gapIndex: 1,
+            surfaceOrigin: Self.surfaceOrigin,
+            isDetachingToSidebar: false
+        )
+
+        let drop = state.drop()
+        XCTAssertEqual(
+            drop,
+            BrowserSplitCardLiftDrop(tabID: Self.tabID, memberIndex: 1, detachesToSidebar: false)
+        )
+        XCTAssertEqual(state.lift?.isSettling, true)
+
+        let cancelledState = Self.carryingState()
+        cancelledState.update(
+            pointer: CGPoint(x: -120, y: 300),
+            gapIndex: 0,
+            surfaceOrigin: Self.surfaceOrigin,
+            isDetachingToSidebar: true
+        )
+        cancelledState.cancel()
+
+        XCTAssertEqual(cancelledState.lift?.isDetachingToSidebar, false)
+        XCTAssertEqual(cancelledState.lift?.isSettling, true)
     }
 
     // MARK: - Fixtures

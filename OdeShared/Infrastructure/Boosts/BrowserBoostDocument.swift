@@ -13,6 +13,9 @@ protocol BrowserBoostDocument: AnyObject {
     /// Runs `body` with `arguments` bound as constants in the page's main
     /// document, in the Boost script's world.
     func run(_ body: String, arguments: [String: Any]) async
+    /// Runs an approved user-authored custom JavaScript `source` in the page's
+    /// main document when the document's host matches `site`.
+    func runCustomScript(_ source: String, forSite site: String) async
     /// Stops hearing the page's documents. The page is going away or moving
     /// to another engine.
     func close()
@@ -60,6 +63,12 @@ final class BrowserScriptedBoostDocument: BrowserBoostDocument {
     func run(_ body: String, arguments: [String: Any]) async {
         guard !isClosed else { return }
         _ = try? await scripting?.callAsyncJavaScriptInMainFrame(body, arguments: arguments)
+    }
+
+    func runCustomScript(_ source: String, forSite site: String) async {
+        guard !isClosed else { return }
+        let body = BrowserBoostContentBridge.customScriptBody(source: source, site: site)
+        _ = try? await scripting?.callAsyncJavaScriptInMainFrame(body, arguments: [:])
     }
 
     func close() {

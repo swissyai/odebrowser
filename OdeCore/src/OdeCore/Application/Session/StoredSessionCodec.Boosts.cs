@@ -22,7 +22,8 @@ internal static partial class StoredSessionCodec {
             TolerantNumber(value[Key.Brightness]) ?? 1, TolerantNumber(value[Key.Contrast]) ?? 1,
             BoostFont.Named(TolerantText(value[Key.Font])),
             [.. (value[Key.HiddenSelectors] as JsonArray ?? []).Select(TolerantText).OfType<string>()],
-            TolerantText(value[Key.CustomCss]) ?? "")
+            TolerantText(value[Key.CustomCss]) ?? "",
+            TolerantText(value[Key.CustomJs]) ?? TolerantText(value[Key.CustomJsCamel]) ?? "")
         : null;
 
     /// A Space's Boosts, each with every member but a font it has none of.
@@ -38,6 +39,7 @@ internal static partial class StoredSessionCodec {
             [Key.HiddenSelectors] = new JsonArray([.. boost.HiddenSelectors.Select(selector => (JsonNode?)selector)]),
             [Key.CustomCss] = boost.CustomCss
         };
+        if (boost.CustomJs.Length > 0) value[Key.CustomJs] = boost.CustomJs;
         Put(value, Key.Font, boost.Font?.Name);
         return value;
     });
