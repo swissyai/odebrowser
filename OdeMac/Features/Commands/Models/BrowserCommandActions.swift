@@ -728,6 +728,34 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
         pages.select()
     }
 
+    func arrangeSplit(_ arrangement: SplitArrangement, targetCount: Int? = nil) {
+        do throws(Rejection) {
+            guard try browser.arrangeShownSplit(arrangement, targetCount: targetCount) else { return }
+        } catch {
+            BrowserNoticeCenter.shared.post(.failure(error.explanation))
+            return
+        }
+        pages.select()
+    }
+
+    func cycleSplitArrangement() {
+        guard let space = browser.shownSpace,
+            let groupID = browser.shownSplitGroupID(in: space)
+        else { return }
+        let memberCount = presentedSplitMembers.count
+        let next: SplitArrangement =
+            switch browser.shownSplitArrangement {
+            case .columns: .rows
+            case .rows: memberCount >= 3 ? .grid : .columns
+            case .grid: .columns
+            }
+        browser.setSplitArrangement(
+            next,
+            groupID: groupID,
+            matching: BrowserSpaceRuntimeAssignment(space: space)
+        )
+    }
+
     // MARK: - Spaces
 
     func selectPreviousSpace() {

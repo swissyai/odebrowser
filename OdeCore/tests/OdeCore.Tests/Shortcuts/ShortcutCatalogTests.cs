@@ -24,7 +24,8 @@ public sealed class ShortcutCatalogTests {
         "toggleSidebarSide", "toggleIconSidebar", "toggleFocus", "capturePage",
         "mostRecentTabBackward", "clearSiteCookies", "clearSiteCache", "toggleSelectedTabSaved",
         "showTabsOnLeft", "showTabsOnRight", "showTabsOnTop", "hideSiteParts", "openNextExtension",
-        "copyLinkToHighlight", "findAndReplace"
+        "copyLinkToHighlight", "findAndReplace", "splitColumns2", "splitRows2", "splitColumns3", "splitGrid4",
+        "cycleSplitArrangement"
     ];
 
     private static readonly IReadOnlyList<ShortcutCommand> Offered = ShortcutCommand.All;

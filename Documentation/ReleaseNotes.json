@@ -1767,6 +1767,10 @@
     "split-view-ergonomics-and-safe-boost-scripts": {
       "category": "new",
       "message": "Option-click tabs or Favorites to open beside the active page in Split View, drag split panes back into the sidebar, and add per-site JavaScript in Styles behind explicit local code approval."
+    },
+    "multi-layout-split-view-and-edge-drag": {
+      "category": "new",
+      "message": "Arrange Split View in columns, stacked rows, or a 2×2 grid with live multi-axis resizing, top and bottom edge drag-to-split, and Control-Option layout shortcuts."
     }
   }
 }

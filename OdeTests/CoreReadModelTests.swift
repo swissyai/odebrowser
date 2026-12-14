@@ -231,7 +231,8 @@ final class CoreReadModelTests: XCTestCase {
             })
         let split = SplitGroupState(
             id: UUID(), customTitle: "Stored", titleModifiedAt: nil, customIconSymbol: nil, iconModifiedAt: nil,
-            tint: nil, tintModifiedAt: nil, displayTitle: "Stored", displayEmojiIcon: nil)
+            tint: nil, tintModifiedAt: nil, arrangement: nil, arrangementModifiedAt: nil, displayTitle: "Stored",
+            displayEmojiIcon: nil, effectiveArrangement: .columns)
         assertStoredFirst(
             "SpaceModel", reading: { detachedSpace.splitGroups },
             after: {

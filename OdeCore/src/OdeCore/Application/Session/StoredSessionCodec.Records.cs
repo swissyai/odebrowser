@@ -129,7 +129,8 @@ internal static partial class StoredSessionCodec {
         var value = Object(node);
         return new(Identity(value[Key.Id]), Text(value[Key.CustomTitle]), OptionalDate(value[Key.TitleModifiedAt]),
             Text(value[Key.CustomIconSymbol]), OptionalDate(value[Key.IconModifiedAt]),
-            value[Key.Tint] is JsonObject tint ? DecodeColor(tint) : null, OptionalDate(value[Key.TintModifiedAt]));
+            value[Key.Tint] is JsonObject tint ? DecodeColor(tint) : null, OptionalDate(value[Key.TintModifiedAt]),
+            SplitArrangements.Parse(TolerantText(value[Key.Arrangement])), OptionalDate(value[Key.ArrangementModifiedAt]));
     }
 
     internal static JsonObject Encode(SplitGroupState group) {
@@ -140,6 +141,8 @@ internal static partial class StoredSessionCodec {
         PutEdit(value, Key.IconModifiedAt, group.IconModifiedAt);
         if (group.Tint is { } tint) value[Key.Tint] = Encode(tint);
         PutEdit(value, Key.TintModifiedAt, group.TintModifiedAt);
+        if (group.Arrangement is { } arrangement) value[Key.Arrangement] = SplitArrangements.Name(arrangement);
+        PutEdit(value, Key.ArrangementModifiedAt, group.ArrangementModifiedAt);
         return value;
     }
 

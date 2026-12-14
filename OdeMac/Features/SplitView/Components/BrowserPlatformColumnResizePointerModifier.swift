@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// macOS owns a real column-resize pointer, so the divider can say what it does
-/// before anyone grabs it.
-///
-/// `pointerStyle(_:)` and `PointerStyle.columnResize` are macOS 15 and later,
-/// well under Ode's macOS 26.1 deployment target, so the affordance needs no
-/// availability fork of its own — only the platform fork this file is.
+/// macOS owns real horizontal and vertical split-resize pointers, so each
+/// divider says which axis it moves before anyone grabs it.
 struct BrowserPlatformColumnResizePointerModifier: ViewModifier {
+    var axis: Axis = .horizontal
+
     func body(content: Content) -> some View {
-        content.pointerStyle(.columnResize)
+        content.pointerStyle(axis == .horizontal ? .columnResize : .rowResize)
     }
 }

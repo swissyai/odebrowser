@@ -32,6 +32,8 @@ internal static partial class StoredSessionCodec {
         public const string Archive = "archive";
         public const string ArchivedAt = "archivedAt";
         public const string ArchivedTabs = "archivedTabs";
+        public const string Arrangement = "arrangement";
+        public const string ArrangementModifiedAt = "arrangementModifiedAt";
         public const string AutomaticallyEntersPictureInPicture = "automaticallyEntersPictureInPicture";
         public const string AutomaticallyShowsDeveloperToolbar = "automaticallyShowsDeveloperToolbar";
         public const string AutomaticallyTranslates = "automaticallyTranslates";

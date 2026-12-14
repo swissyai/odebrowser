@@ -14,7 +14,9 @@ internal sealed record SplitGroupPayload(
     string? CustomIconSymbol,
     SyncTime? IconModifiedAt,
     BrandColor? Tint,
-    SyncTime? TintModifiedAt) {
+    SyncTime? TintModifiedAt,
+    SplitArrangement? Arrangement = null,
+    SyncTime? ArrangementModifiedAt = null) {
     #region Static Variables
 
     /// The members a split's metadata carries; a record keeps what a newer
@@ -22,7 +24,7 @@ internal sealed record SplitGroupPayload(
     public static IReadOnlyList<string> Members { get; } = [
         StoredSessionCodec.Key.Id, StoredSessionCodec.Key.CustomTitle, StoredSessionCodec.Key.TitleModifiedAt,
         StoredSessionCodec.Key.CustomIconSymbol, StoredSessionCodec.Key.IconModifiedAt, StoredSessionCodec.Key.Tint,
-        StoredSessionCodec.Key.TintModifiedAt
+        StoredSessionCodec.Key.TintModifiedAt, StoredSessionCodec.Key.Arrangement, StoredSessionCodec.Key.ArrangementModifiedAt
     ];
 
     #endregion
@@ -56,7 +58,9 @@ internal sealed record SplitGroupPayload(
                 ? TabIconMode.EmojiPrefix + icon.Emoji : null,
             value.OptionalTime(StoredSessionCodec.Key.IconModifiedAt)?.ToWholeMilliseconds(),
             value.Value[StoredSessionCodec.Key.Tint] is { } tint ? SpacePayload.Color(tint) : null,
-            value.OptionalTime(StoredSessionCodec.Key.TintModifiedAt)?.ToWholeMilliseconds());
+            value.OptionalTime(StoredSessionCodec.Key.TintModifiedAt)?.ToWholeMilliseconds(),
+            StoredSessionCodec.SplitArrangements.Parse(value.OptionalText(StoredSessionCodec.Key.Arrangement)),
+            value.OptionalTime(StoredSessionCodec.Key.ArrangementModifiedAt)?.ToWholeMilliseconds());
     }
 
     public JsonObject Encode(SyncPayloadForm form) {
@@ -67,6 +71,8 @@ internal sealed record SplitGroupPayload(
         if (IconModifiedAt is { } iconed) value[StoredSessionCodec.Key.IconModifiedAt] = form.Seconds(iconed);
         if (Tint is { } tint) value[StoredSessionCodec.Key.Tint] = StoredSessionCodec.Encode(tint);
         if (TintModifiedAt is { } tinted) value[StoredSessionCodec.Key.TintModifiedAt] = form.Seconds(tinted);
+        if (Arrangement is { } arrangement) value[StoredSessionCodec.Key.Arrangement] = StoredSessionCodec.SplitArrangements.Name(arrangement);
+        if (ArrangementModifiedAt is { } arranged) value[StoredSessionCodec.Key.ArrangementModifiedAt] = form.Seconds(arranged);
         return value;
     }
 
@@ -75,13 +81,16 @@ internal sealed record SplitGroupPayload(
         var titled = Later(TitleModifiedAt, older.TitleModifiedAt) ? older : this;
         var iconed = Later(IconModifiedAt, older.IconModifiedAt) ? older : this;
         var tinted = Later(TintModifiedAt, older.TintModifiedAt) ? older : this;
+        var arranged = Later(ArrangementModifiedAt, older.ArrangementModifiedAt) ? older : this;
         return this with {
             CustomTitle = titled.CustomTitle,
             TitleModifiedAt = titled.TitleModifiedAt,
             CustomIconSymbol = iconed.CustomIconSymbol,
             IconModifiedAt = iconed.IconModifiedAt,
             Tint = tinted.Tint,
-            TintModifiedAt = tinted.TintModifiedAt
+            TintModifiedAt = tinted.TintModifiedAt,
+            Arrangement = arranged.Arrangement,
+            ArrangementModifiedAt = arranged.ArrangementModifiedAt
         };
     }
 

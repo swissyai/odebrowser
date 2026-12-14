@@ -23,7 +23,7 @@ public sealed partial class NativeSessionAuthority {
     /// A durable target's split copied into new tabs keeps its name, icon and
     /// tint.
     internal SessionEdit Joining(SessionState basis, SpaceState space, BrowserTabCollection edited, Guid windowId, Guid tabId, Guid targetId,
-        int? index, Pages? pages, DateTimeOffset now, IIdSource ids) {
+        int? index, Pages? pages, DateTimeOffset now, IIdSource ids, SplitArrangement? arrangement = null) {
         var target = edited.Tab(targetId);
         var durableGroup = target.Placement.IsDurable ? target.SplitGroupId : null;
         var joined = edited.JoinSplit(tabId, targetId, index, ids, now);
@@ -31,6 +31,8 @@ public sealed partial class NativeSessionAuthority {
         if (durableGroup is { } copied && joined.Copies.Any(pair => pair.Source == targetId)
             && edited.Tab(joined.SelectedTab).SplitGroupId is { } copy)
             edited.CopySplitMetadata(copied, copy, now);
+        if (arrangement is { } chosen && edited.Tab(joined.SelectedTab).SplitGroupId is { } groupId)
+            edited.SetSplitArrangement(groupId, chosen, now);
         edited.PruneSplitMetadata();
         var followUp = new WindowFollowUp(IssuingWindow(windowId)).ShowTab(space.Id, joined.SelectedTab).ShowSpace(space.Id);
         return new(basis.Replacing(edited.Capture(space)), SyncStaging.Edit, followUp,

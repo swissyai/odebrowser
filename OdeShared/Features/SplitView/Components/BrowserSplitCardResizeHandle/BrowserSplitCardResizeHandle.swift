@@ -22,8 +22,10 @@ import SwiftUI
 struct BrowserSplitCardResizeHandle: View {
     /// The gap this handle sits in: the one after the card at this index.
     let dividerIndex: Int
-    /// The drag's travel since it began, measured toward the trailing edge in
-    /// the reading direction.
+    /// Which direction this divider travels when dragged (`horizontal` moves
+    /// columns left/right; `vertical` moves stacked rows up/down).
+    var axis: Axis = .horizontal
+    /// The drag's travel since it began, measured toward the trailing or bottom edge.
     let resize: (CGFloat) -> Void
     let commit: () -> Void
     var accessibilityTitle: LocalizedStringKey = "Resize Split View Columns"
@@ -35,9 +37,13 @@ struct BrowserSplitCardResizeHandle: View {
 
     var body: some View {
         Color.clear
-            .frame(width: BrowserSplitLayoutMetrics.resizeHandleHitWidth)
+            .frame(
+                width: axis == .horizontal ? BrowserSplitLayoutMetrics.resizeHandleHitWidth : nil,
+                height: axis == .vertical ? BrowserSplitLayoutMetrics.resizeHandleHitWidth : nil
+            )
+            .frame(maxWidth: axis == .vertical ? .infinity : nil, maxHeight: axis == .horizontal ? .infinity : nil)
             .contentShape(.rect)
-            .modifier(BrowserPlatformColumnResizePointerModifier())
+            .modifier(BrowserPlatformColumnResizePointerModifier(axis: axis))
             .overlay {
                 Capsule()
                     .fill(
@@ -48,8 +54,12 @@ struct BrowserSplitCardResizeHandle: View {
                         )
                     )
                     .frame(
-                        width: BrowserSplitCardResizeHandleMetrics.indicatorWidth,
-                        height: BrowserSplitCardResizeHandleMetrics.indicatorHeight
+                        width: axis == .horizontal
+                            ? BrowserSplitCardResizeHandleMetrics.indicatorWidth
+                            : BrowserSplitCardResizeHandleMetrics.indicatorHeight,
+                        height: axis == .horizontal
+                            ? BrowserSplitCardResizeHandleMetrics.indicatorHeight
+                            : BrowserSplitCardResizeHandleMetrics.indicatorWidth
                     )
                     .accessibilityHidden(true)
             }
@@ -73,12 +83,12 @@ struct BrowserSplitCardResizeHandle: View {
 
     private func dragChanged(_ value: DragGesture.Value) {
         isDragging = true
-        resize(semanticTranslation(value.translation.width))
+        resize(axis == .horizontal ? semanticTranslation(value.translation.width) : value.translation.height)
     }
 
     private func dragEnded(_ value: DragGesture.Value) {
         isDragging = false
-        resize(semanticTranslation(value.translation.width))
+        resize(axis == .horizontal ? semanticTranslation(value.translation.width) : value.translation.height)
         commit()
     }
 

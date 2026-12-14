@@ -1306,6 +1306,14 @@ struct ArchivedTabState: Equatable, Sendable {
     }
 }
 
+struct ArrangeWindowSplit: Intent, SessionIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let windowID: UUID
+    let spaceID: UUID
+    let arrangement: SplitArrangement
+    let targetCount: Int?
+}
+
 struct AssessDownloadRisk: Intent, DownloadIntent, Equatable, Sendable {
     let downloadID: UUID
     let assessment: DownloadRiskAssessment
@@ -2619,6 +2627,7 @@ struct DropIntoSplit: Intent, SessionIntent, SidebarDrop, Equatable, Sendable {
     let selection: TabSelection
     let targetTabID: UUID
     let index: Int?
+    let arrangement: SplitArrangement?
 }
 
 struct DropOnSpace: Intent, SessionIntent, SidebarDrop, Equatable, Sendable {
@@ -4002,6 +4011,7 @@ struct JoinSplit: Intent, SessionIntent, Equatable, Sendable {
     let tabID: UUID
     let targetTabID: UUID
     let index: Int?
+    let arrangement: SplitArrangement?
 }
 
 struct KeepArchivedTab: Intent, SessionIntent, Equatable, Sendable {
@@ -6719,6 +6729,13 @@ struct SetSpaceSearch: Intent, SessionIntent, Equatable, Sendable {
     let suggestionsEnabled: Bool?
 }
 
+struct SetSplitArrangement: Intent, SessionIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let spaceID: UUID
+    let groupID: UUID
+    let arrangement: SplitArrangement
+}
+
 struct SetSplitIcon: Intent, SessionIntent, Equatable, Sendable {
     let workspaceID: UUID
     let spaceID: UUID
@@ -7556,8 +7573,11 @@ struct SplitGroupState: Equatable, Sendable, Identifiable {
     let iconModifiedAt: Date?
     let tint: BrandColor?
     let tintModifiedAt: Date?
+    let arrangement: SplitArrangement?
+    let arrangementModifiedAt: Date?
     let displayTitle: String?
     let displayEmojiIcon: String?
+    let effectiveArrangement: SplitArrangement
 
     var defaultTitle: LocalizedStringResource {
         LocalizedStringResource("Split View", comment: "The title of a split view no one has named.")
@@ -7573,6 +7593,8 @@ struct SplitGroupState: Equatable, Sendable, Identifiable {
         var iconModifiedAt: Date?
         var tint: BrandColor?
         var tintModifiedAt: Date?
+        var arrangement: SplitArrangement?
+        var arrangementModifiedAt: Date?
     }
 
     /// The record's fields alone, as a platform sends it back.
@@ -7584,7 +7606,9 @@ struct SplitGroupState: Equatable, Sendable, Identifiable {
             customIconSymbol: customIconSymbol,
             iconModifiedAt: iconModifiedAt,
             tint: tint,
-            tintModifiedAt: tintModifiedAt
+            tintModifiedAt: tintModifiedAt,
+            arrangement: arrangement,
+            arrangementModifiedAt: arrangementModifiedAt
         )
     }
 }
@@ -7628,6 +7652,7 @@ struct SplitTabs: Intent, SessionIntent, Equatable, Sendable {
     let selection: TabSelection
     let targetTabID: UUID?
     let index: Int?
+    let arrangement: SplitArrangement?
 }
 
 struct StageLink: Intent, PageIntent, Equatable, Sendable {
@@ -8700,6 +8725,12 @@ enum SitePermissionVerdict: Int, CaseIterable, Sendable {
 enum SpaceAccessPolicy: Int, CaseIterable, Sendable {
     case open = 0
     case deviceOwnerAuthentication = 1
+}
+
+enum SplitArrangement: Int, CaseIterable, Sendable {
+    case columns = 0
+    case rows = 1
+    case grid = 2
 }
 
 enum StorageFailure: Int, CaseIterable, Sendable {
@@ -20236,6 +20267,11 @@ struct ShortcutCommand: Hashable, Sendable {
         case openNextExtension
         case copyLinkToHighlight
         case findAndReplace
+        case splitColumns2
+        case splitRows2
+        case splitColumns3
+        case splitGrid4
+        case cycleSplitArrangement
     }
 
     let tag: Int
@@ -22726,6 +22762,131 @@ struct ShortcutCommand: Hashable, Sendable {
         isReservedFromPages: false,
         defaultPreference: ShortcutPreference.useBoth
     )
+    static let splitColumns2 = ShortcutCommand(
+        tag: 89,
+        kind: .splitColumns2,
+        name: "splitColumns2",
+        section: ShortcutSection.tabs,
+        title: LocalizedStringResource("Split Side by Side"),
+        searchTerms: LocalizedStringResource("split view columns side by side two panes horizontal"),
+        menuTitle: nil,
+        symbol: "rectangle.split.2x1",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "2", isSpecialKey: false, modifiers: [.option, .control]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
+    static let splitRows2 = ShortcutCommand(
+        tag: 90,
+        kind: .splitRows2,
+        name: "splitRows2",
+        section: ShortcutSection.tabs,
+        title: LocalizedStringResource("Split Top and Bottom"),
+        searchTerms: LocalizedStringResource("split view rows stacked top bottom vertical two panes"),
+        menuTitle: nil,
+        symbol: "rectangle.split.1x2",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "-", isSpecialKey: false, modifiers: [.option, .control]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
+    static let splitColumns3 = ShortcutCommand(
+        tag: 91,
+        kind: .splitColumns3,
+        name: "splitColumns3",
+        section: ShortcutSection.tabs,
+        title: LocalizedStringResource("Split Into 3 Panes"),
+        searchTerms: LocalizedStringResource("split view three panes columns trio"),
+        menuTitle: nil,
+        symbol: "rectangle.split.3x1",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "3", isSpecialKey: false, modifiers: [.option, .control]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
+    static let splitGrid4 = ShortcutCommand(
+        tag: 92,
+        kind: .splitGrid4,
+        name: "splitGrid4",
+        section: ShortcutSection.tabs,
+        title: LocalizedStringResource("Split Into 2×2 Grid"),
+        searchTerms: LocalizedStringResource("split view four panes grid quad 2x2"),
+        menuTitle: nil,
+        symbol: "rectangle.split.2x2",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "4", isSpecialKey: false, modifiers: [.option, .control]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
+    static let cycleSplitArrangement = ShortcutCommand(
+        tag: 93,
+        kind: .cycleSplitArrangement,
+        name: "cycleSplitArrangement",
+        section: ShortcutSection.tabs,
+        title: LocalizedStringResource("Cycle Split View Layout"),
+        searchTerms: LocalizedStringResource("split view layout orientation columns rows grid cycle rotate"),
+        menuTitle: nil,
+        symbol: "square.grid.2x2",
+        requiredCapability: nil,
+        selects: nil,
+        number: nil,
+        defaultShortcuts: [
+            ShortcutDefault(
+                platform: DevicePlatform.desktop,
+                keys: KeyCombination(key: "l", isSpecialKey: false, modifiers: [.option, .control]),
+                yieldsToOverrides: true
+            )
+        ],
+        additionalShortcuts: [],
+        paletteRest: nil,
+        offersInPalette: true,
+        isReservedFromPages: false,
+        defaultPreference: ShortcutPreference.preferWebsite
+    )
 
     static let all: [ShortcutCommand] = [
         newWindow,
@@ -22816,7 +22977,12 @@ struct ShortcutCommand: Hashable, Sendable {
         hideSiteParts,
         openNextExtension,
         copyLinkToHighlight,
-        findAndReplace
+        findAndReplace,
+        splitColumns2,
+        splitRows2,
+        splitColumns3,
+        splitGrid4,
+        cycleSplitArrangement
     ]
 
     static func named(_ name: String?) -> ShortcutCommand? {
@@ -22969,6 +23135,11 @@ struct ShortcutMenu: Hashable, Sendable {
             ],
             [
                 ShortcutCommand.splitWithNextTab,
+                ShortcutCommand.splitColumns2,
+                ShortcutCommand.splitRows2,
+                ShortcutCommand.splitColumns3,
+                ShortcutCommand.splitGrid4,
+                ShortcutCommand.cycleSplitArrangement,
                 ShortcutCommand.focusNextSplitCard,
                 ShortcutCommand.focusPreviousSplitCard,
                 ShortcutCommand.moveSplitCardLeft,

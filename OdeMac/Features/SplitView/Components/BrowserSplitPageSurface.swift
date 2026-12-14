@@ -33,6 +33,7 @@ struct BrowserSplitPageSurface: View {
     /// resolved. `BrowserRootPageSurface` owns the decision; the row only draws
     /// it.
     let placeholderIndex: Int?
+    var placeholderArrangement: SplitArrangement? = nil
     let tabPromotionNamespace: Namespace.ID
     /// The chords the window's commands show in a Start Page card's palette.
     let shortcuts: BrowserShortcutStore?
@@ -59,6 +60,14 @@ struct BrowserSplitPageSurface: View {
             BrowserSplitWidthTransaction(
                 persistedFractions:
                     BrowserSplitColumnLayout.seedFractions(persisted: persisted, memberCount: members.count)))
+    }
+
+    private var activeArrangement: SplitArrangement {
+        if let placeholderArrangement { return placeholderArrangement }
+        guard let groupID = model.browser.shownSplitGroupID(in: space),
+            let group = space.splitGroups.first(where: { $0.id == groupID })
+        else { return .columns }
+        return group.effectiveArrangement
     }
 
     var body: some View {
@@ -93,6 +102,7 @@ struct BrowserSplitPageSurface: View {
                     onFocusRequest: { if isSelectedSpace { model.focusSplitCard(member.id) } }
                 )
             },
+            arrangement: activeArrangement,
             panel: isSelectedSpace && model.extensionSidePanel.panel != nil
                 ? .init(requestedWidth: model.extensionSidePanel.width) : nil,
             onPanelResizeCommit: { model.extensionSidePanel.commitWidth($0) },
@@ -270,6 +280,7 @@ struct BrowserSplitPageSurface: View {
                 at: point,
                 cardFrames: memberCardFrames,
                 lifted: carried,
+                arrangement: activeArrangement,
                 layoutDirection: layoutDirection
             ),
             surfaceOrigin: surfaceOrigin,

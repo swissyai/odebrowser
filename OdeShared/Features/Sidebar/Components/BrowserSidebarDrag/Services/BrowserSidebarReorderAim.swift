@@ -91,12 +91,23 @@ struct BrowserSidebarReorderAim {
         // Departing Space cards may remain registered until their transition finishes.
         let cards = splitCards.filter { $0.space == assignment && !$0.frame.isEmpty }
         guard !cards.isEmpty else { return nil }
+        let frames = cards.map(\.frame)
+        let current = BrowserSplitArrangementLayout.inferredArrangement(from: frames)
+        let containerBounds = zones.first {
+            if case .splitContent(let target) = $0.target { return target == assignment }
+            return false
+        }?.frame
+        let target = BrowserSplitArrangementLayout.dropTarget(
+            at: pointer,
+            cardFrames: frames,
+            containerBounds: containerBounds,
+            currentArrangement: current
+        )
         return BrowserSidebarReorderTarget(
             kind: .splitInsert(
                 assignment: assignment,
-                index: BrowserSplitColumnLayout.insertionIndex(
-                    at: pointer,
-                    orderedCardFrames: BrowserSplitColumnLayout.orderedCardFrames(cards.map(\.frame)))
+                index: target.index,
+                arrangement: target.arrangement
             ))
     }
 }

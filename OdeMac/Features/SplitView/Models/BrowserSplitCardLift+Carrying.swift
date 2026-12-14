@@ -104,13 +104,8 @@ extension BrowserSplitCardLift {
         BrowserSplitColumnLayout.orderedCardFrames(members.compactMap { cardFrames[$0.id] })
     }
 
-    /// Whether `point` belongs to the divider between two cards rather than to
-    /// the card whose frame contains it.
-    ///
-    /// Measured from the cards themselves rather than from a handle's frame, for
-    /// the same reason a divider drag is: the handles are positioned from the
-    /// widths the row is drawing, so the cards are the only geometry that is
-    /// true before the handle has been laid out.
+    /// Whether `point` belongs to the divider between two cards (horizontal or
+    /// vertical) rather than to the card whose frame contains it.
     static func isOverDivider(
         _ point: CGPoint,
         orderedCardFrames: [CGRect],
@@ -118,50 +113,88 @@ extension BrowserSplitCardLift {
         hitWidth: CGFloat = BrowserSplitLayoutMetrics.resizeHandleHitWidth
     ) -> Bool {
         let reach = max(0, hitWidth) / 2
-        let frames = BrowserSplitColumnLayout.orderedCardFrames(
-            orderedCardFrames + (panelFrame.map { [$0] } ?? [])
-        )
-        return zip(frames, frames.dropFirst()).contains {
-            leading, trailing in
-            abs(point.x - (leading.maxX + trailing.minX) / 2) <= reach
+        let frames = orderedCardFrames.filter { !$0.isEmpty } + (panelFrame.map { [$0] } ?? [])
+        for first in frames.indices {
+            for second in frames.indices where first < second {
+                let a = frames[first]
+                let b = frames[second]
+                if spansColumnDivider(point, between: a, and: b, reach: reach)
+                    || spansRowDivider(point, between: a, and: b, reach: reach)
+                {
+                    return true
+                }
+            }
         }
+        return false
+    }
+
+    private static func spansColumnDivider(_ point: CGPoint, between a: CGRect, and b: CGRect, reach: CGFloat) -> Bool {
+        let (leading, trailing) = a.minX <= b.minX ? (a, b) : (b, a)
+        guard leading.maxX <= trailing.minX + 1,
+            max(leading.minY, trailing.minY) < min(leading.maxY, trailing.maxY)
+        else { return false }
+        let midpoint = (leading.maxX + trailing.minX) / 2
+        return abs(point.x - midpoint) <= reach
+            && point.y >= max(leading.minY, trailing.minY)
+            && point.y <= min(leading.maxY, trailing.maxY)
+    }
+
+    private static func spansRowDivider(_ point: CGPoint, between a: CGRect, and b: CGRect, reach: CGFloat) -> Bool {
+        let (top, bottom) = a.minY <= b.minY ? (a, b) : (b, a)
+        guard top.maxY <= bottom.minY + 1,
+            max(top.minX, bottom.minX) < min(top.maxX, bottom.maxX)
+        else { return false }
+        let midpoint = (top.maxY + bottom.minY) / 2
+        return abs(point.y - midpoint) <= reach
+            && point.x >= max(top.minX, bottom.minX)
+            && point.x <= min(top.maxX, bottom.maxX)
     }
 
     /// The slot the carried card would drop into, from where the pointer is and
     /// where the cards it is *not* carrying are.
-    ///
-    /// The lifted card's own column is the gap, and a gap the pointer is inside
-    /// is not a card it has passed, so the card is excluded before the same
-    /// arithmetic a drag from the sidebar uses runs over what is left. The
-    /// remaining `n - 1` neighbours answer in `0...n - 1`, which is exactly the
-    /// vocabulary `moveSplitMember(toMemberIndex:)` takes — remove the card, put
-    /// it back at this index — so the index the gap is drawn at is the index the
-    /// release commits, with no translation in between.
-    ///
-    /// The answer survives the layout it causes, the way the drop placeholder's
-    /// does: moving the gap toward the pointer moves the neighbour it passed the
-    /// other way, which is the direction that holds the new index rather than
-    /// arguing with it.
-    ///
-    /// Frames are screen geometry and member order is reading order, and the two
-    /// only agree left to right. A mirrored row draws the first member at the
-    /// trailing edge, so the count of cards the pointer has passed is counted
-    /// from the wrong end and is reflected back before it leaves.
     static func gapIndex(
         at point: CGPoint,
         cardFrames: [UUID: CGRect],
         lifted liftedTabID: UUID,
+        arrangement: SplitArrangement = .columns,
         layoutDirection: LayoutDirection
     ) -> Int {
-        let neighbours = BrowserSplitColumnLayout.orderedCardFrames(
-            cardFrames.lazy.filter { $0.key != liftedTabID }.map(\.value)
-        )
-        let passed = BrowserSplitColumnLayout.insertionIndex(
-            at: point,
-            orderedCardFrames: neighbours
-        )
-        guard layoutDirection == .rightToLeft else { return passed }
-        return neighbours.count - passed
+        let validNeighbours = cardFrames.compactMap {
+            $0.key == liftedTabID || $0.value.isEmpty ? nil : $0.value
+        }
+        switch arrangement {
+        case .rows:
+            return BrowserSplitArrangementLayout.dropTarget(
+                at: point,
+                cardFrames: validNeighbours,
+                currentArrangement: .rows
+            ).index
+        case .grid:
+            guard !validNeighbours.isEmpty else { return 0 }
+            let effectivePoint: CGPoint
+            if layoutDirection == .rightToLeft {
+                let bounds = validNeighbours.dropFirst().reduce(validNeighbours[0]) { $0.union($1) }
+                effectivePoint = CGPoint(x: bounds.minX + bounds.maxX - point.x, y: point.y)
+            } else {
+                effectivePoint = point
+            }
+            return min(
+                validNeighbours.count,
+                BrowserSplitArrangementLayout.dropTarget(
+                    at: effectivePoint,
+                    cardFrames: validNeighbours,
+                    currentArrangement: .grid
+                ).index
+            )
+        case .columns:
+            let neighbours = BrowserSplitColumnLayout.orderedCardFrames(validNeighbours)
+            let passed = BrowserSplitColumnLayout.insertionIndex(
+                at: point,
+                orderedCardFrames: neighbours
+            )
+            guard layoutDirection == .rightToLeft else { return passed }
+            return neighbours.count - passed
+        }
     }
 
     /// The row as it is drawn while one card is being carried: the lifted member

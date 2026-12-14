@@ -331,7 +331,7 @@ extension BrowserStore {
         return sendCopying(
             JoinSplit(
                 workspaceID: family.workspaceID, windowID: windowID, spaceID: space.id,
-                tabID: item.tabID, targetTabID: targetTabID, index: memberIndex),
+                tabID: item.tabID, targetTabID: targetTabID, index: memberIndex, arrangement: nil),
             in: space.id) != nil
     }
 
@@ -447,6 +447,46 @@ extension BrowserStore {
             from: self)
     }
 
+    /// The arrangement of the shown split group, or `.columns` when unsplit or default.
+    var shownSplitArrangement: SplitArrangement {
+        guard let space = shownSpace,
+            let groupID = shownSplitGroupID(in: space),
+            let group = space.splitGroups.first(where: { $0.id == groupID })
+        else { return .columns }
+        return group.effectiveArrangement
+    }
+
+    @discardableResult
+    func setSplitArrangement(
+        _ arrangement: SplitArrangement,
+        groupID: UUID,
+        matching assignment: BrowserSpaceRuntimeAssignment
+    ) -> Bool {
+        guard spaceModel(matching: assignment) != nil else { return false }
+        return family.send(
+            SetSplitArrangement(
+                workspaceID: family.workspaceID, spaceID: assignment.spaceID, groupID: groupID,
+                arrangement: arrangement),
+            from: self)
+    }
+
+    @discardableResult
+    func arrangeShownSplit(_ arrangement: SplitArrangement, targetCount: Int? = nil) throws(Rejection) -> Bool {
+        guard let space = shownSpace else { return false }
+        let sources = BrowserTabCopySources(space)
+        let changes = try family.commit(
+            ArrangeWindowSplit(
+                workspaceID: family.workspaceID, windowID: windowID, spaceID: space.id,
+                arrangement: arrangement, targetCount: targetCount),
+            from: self)
+        let copies: [TabCopied] = changes.compactMap {
+            guard case .tabCopied(let copied) = $0, copied.workspaceID == family.workspaceID else { return nil }
+            return copied
+        }
+        prepareAcceptedCopies(copies, from: sources)
+        return true
+    }
+
     /// Whether the core would join `tabID` to the split of `targetTabID`: no
     /// Start Page on either side, not already one group, and room for another
     /// card. Asked without committing, so menus reflect the core's own rule.
@@ -454,7 +494,7 @@ extension BrowserStore {
         family.canSend(
             JoinSplit(
                 workspaceID: family.workspaceID, windowID: windowID, spaceID: spaceID,
-                tabID: tabID, targetTabID: targetTabID, index: nil),
+                tabID: tabID, targetTabID: targetTabID, index: nil, arrangement: nil),
             from: self)
     }
 

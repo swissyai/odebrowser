@@ -90,7 +90,7 @@ final class BrowserSidebarReorderRegistryScopeTests: XCTestCase {
 
         XCTAssertEqual(
             state.resolvedTarget?.kind,
-            .splitInsert(assignment: fixture.ownSpace, index: 1),
+            .splitInsert(assignment: fixture.ownSpace, index: 1, arrangement: .columns),
             "Two cards on show leave two slots free, whatever the Space this "
                 + "window has just left still has registered."
         )

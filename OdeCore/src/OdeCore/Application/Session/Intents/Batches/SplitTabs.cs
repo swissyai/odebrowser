@@ -9,13 +9,17 @@ namespace OdeCore.Contracts;
 /// published as `TabCopied`. The window shows the last tab that joined.
 /// Refused with `SplitNeedsTwoTabs` or `SplitLimitReached` when the split would
 /// hold fewer than two tabs or more than it can.
-public sealed record SplitTabs(Guid WorkspaceId, Guid WindowId, Guid SpaceId, TabSelection Selection, Guid? TargetTabId, int? Index)
+public sealed record SplitTabs(Guid WorkspaceId, Guid WindowId, Guid SpaceId, TabSelection Selection, Guid? TargetTabId, int? Index,
+    SplitArrangement? Arrangement = null)
     : SessionIntent(WorkspaceId) {
     #region Actions - Session
 
     internal override SessionEdit? Edit(NativeSessionAuthority workspace, SessionTurn turn) {
         var batch = workspace.Selecting(turn.Basis, WindowId, SpaceId, Selection);
         var (shown, copies) = batch.Edited.SplitSelected(batch.Selected, TargetTabId, Index, batch.Shown, turn.Ids, turn.Now);
+        if (Arrangement is { } arrangement && shown is { } shownId
+            && batch.Edited.Tab(shownId).SplitGroupId is { } groupId)
+            batch.Edited.SetSplitArrangement(groupId, arrangement, turn.Now);
         batch.FollowUp.ShowTab(batch.Space.Id, shown);
         return batch.Result(turn.Basis, SyncStaging.Batch, workspace.StartingCopies(batch, copies, WindowId, turn.Pages));
     }

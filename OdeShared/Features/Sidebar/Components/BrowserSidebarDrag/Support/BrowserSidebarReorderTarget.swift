@@ -36,8 +36,13 @@ struct BrowserSidebarReorderTarget: Equatable, Sendable {
         /// Join the cards the content area is presenting, as the card at
         /// `index` among them. The index counts presented cards only — the drop
         /// placeholder is not one of them — so it stays put as the row of cards
-        /// shifts to make room.
-        case splitInsert(assignment: BrowserSpaceRuntimeAssignment, index: Int)
+        /// shifts to make room. `arrangement` chooses rows when dropped along a
+        /// top/bottom edge, or nil/columns otherwise.
+        case splitInsert(
+            assignment: BrowserSpaceRuntimeAssignment,
+            index: Int,
+            arrangement: SplitArrangement?
+        )
 
         // MARK: - Actions - Verdicts
 
@@ -100,14 +105,14 @@ struct BrowserSidebarReorderTarget: Equatable, Sendable {
                     destination: destinationSpace,
                     leavesSpace: true
                 )
-            case .splitInsert(let assignment, let index):
+            case .splitInsert(let assignment, let index, let arrangement):
                 // The cards on show are the shown tab's split, so the shown tab is
                 // the one the lift joins, and a window showing one tab makes a split.
                 guard assignment.spaceID == spaceID, let shown = browser.selectedTabID(in: spaceID) else { return nil }
                 return BrowserSidebarDrop(
                     intent: DropIntoSplit(
                         workspaceID: workspaceID, windowID: windowID, spaceID: spaceID, selection: selection,
-                        targetTabID: shown, index: index)
+                        targetTabID: shown, index: index, arrangement: arrangement)
                 )
             case .createCurrentFolder(let tabID):
                 // While tabs nest, a lift dropped on an open tab nests under

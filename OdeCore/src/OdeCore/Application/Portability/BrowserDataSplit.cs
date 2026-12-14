@@ -6,12 +6,14 @@ namespace OdeCore.Application;
 
 /// What a person chose for a split, as an Ode browser-data file keeps it.
 internal sealed record BrowserDataSplit(Guid Id, string? CustomTitle, DateTimeOffset? TitleModifiedAt, string? CustomIconSymbol,
-    DateTimeOffset? IconModifiedAt, BrandColor? Tint, DateTimeOffset? TintModifiedAt) {
+    DateTimeOffset? IconModifiedAt, BrandColor? Tint, DateTimeOffset? TintModifiedAt, SplitArrangement? Arrangement = null,
+    DateTimeOffset? ArrangementModifiedAt = null) {
     #region Actions - Reading
 
     public static BrowserDataSplit Read(BrowserDataValue value) => new(value.Identity("id"), value.OptionalText("customTitle"),
         value.OptionalDate("titleModifiedAt"), value.OptionalText("customIconSymbol"), value.OptionalDate("iconModifiedAt"),
-        value.OptionalColor("tint"), value.OptionalDate("tintModifiedAt"));
+        value.OptionalColor("tint"), value.OptionalDate("tintModifiedAt"),
+        StoredSessionCodec.SplitArrangements.Parse(value.OptionalText("arrangement")), value.OptionalDate("arrangementModifiedAt"));
 
     /// The split a Space keeps, with its new identity: a blank title is none,
     /// the icon is spelled as an emoji icon, and each edit time is whole
@@ -26,7 +28,7 @@ internal sealed record BrowserDataSplit(Guid Id, string? CustomTitle, DateTimeOf
         }
         string? title = string.IsNullOrWhiteSpace(CustomTitle) ? null : CustomTitle.Trim();
         return new(id, title, WholeMilliseconds(TitleModifiedAt), icon, WholeMilliseconds(IconModifiedAt), Tint,
-            WholeMilliseconds(TintModifiedAt));
+            WholeMilliseconds(TintModifiedAt), Arrangement, WholeMilliseconds(ArrangementModifiedAt));
     }
 
     private static DateTimeOffset? WholeMilliseconds(DateTimeOffset? date) =>
@@ -40,7 +42,7 @@ internal sealed record BrowserDataSplit(Guid Id, string? CustomTitle, DateTimeOf
     public static BrowserDataSplit From(SplitGroupState split) {
         ArgumentNullException.ThrowIfNull(split);
         return new(split.Id, split.CustomTitle, split.TitleModifiedAt, split.CustomIconSymbol, split.IconModifiedAt, split.Tint,
-            split.TintModifiedAt);
+            split.TintModifiedAt, split.Arrangement, split.ArrangementModifiedAt);
     }
 
     public JsonObject Write() {
@@ -51,6 +53,8 @@ internal sealed record BrowserDataSplit(Guid Id, string? CustomTitle, DateTimeOf
         if (IconModifiedAt is { } icon) value["iconModifiedAt"] = ImportDate.UnixMilliseconds(icon);
         if (Tint is { } tint) value["tint"] = BrowserDataFile.Color(tint);
         if (TintModifiedAt is { } tinted) value["tintModifiedAt"] = ImportDate.UnixMilliseconds(tinted);
+        if (Arrangement is { } arrangement) value["arrangement"] = StoredSessionCodec.SplitArrangements.Name(arrangement);
+        if (ArrangementModifiedAt is { } arranged) value["arrangementModifiedAt"] = ImportDate.UnixMilliseconds(arranged);
         return value;
     }
 

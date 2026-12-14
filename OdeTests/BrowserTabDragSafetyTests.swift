@@ -843,7 +843,7 @@ final class BrowserTabDragSafetyTests: XCTestCase {
         XCTAssertTrue(
             commit.apply(
                 BrowserSidebarReorderTarget(
-                    kind: .splitInsert(assignment: context.assignment, index: 1)
+                    kind: .splitInsert(assignment: context.assignment, index: 1, arrangement: .columns)
                 ),
                 for: .tab(outsiderItem)
             )
@@ -891,7 +891,7 @@ final class BrowserTabDragSafetyTests: XCTestCase {
         XCTAssertTrue(
             commit.apply(
                 BrowserSidebarReorderTarget(
-                    kind: .splitInsert(assignment: assignment, index: 0)
+                    kind: .splitInsert(assignment: assignment, index: 0, arrangement: .columns)
                 ),
                 for: .tab(
                     BrowserTabDragItem(
@@ -924,7 +924,7 @@ final class BrowserTabDragSafetyTests: XCTestCase {
         )
         let original = context.browser.sessionSeed
         let target = BrowserSidebarReorderTarget(
-            kind: .splitInsert(assignment: context.assignment, index: 0)
+            kind: .splitInsert(assignment: context.assignment, index: 0, arrangement: .columns)
         )
 
         XCTAssertFalse(
@@ -950,7 +950,8 @@ final class BrowserTabDragSafetyTests: XCTestCase {
                             spaceID: Self.spaceID(74),
                             profileID: UUID.fixed(75, namespace: idNamespace)
                         ),
-                        index: 0
+                        index: 0,
+                        arrangement: .columns
                     )
                 ),
                 for: .tab(

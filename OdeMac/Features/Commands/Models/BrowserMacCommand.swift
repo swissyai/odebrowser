@@ -58,6 +58,11 @@ struct BrowserMacCommand {
     static let mostRecentTabBackward = BrowserMacCommand(
         .mostRecentTabBackward, recentTabDirection: .backward, run: { $0.selectLeastRecentTab() })
     static let splitWithNextTab = BrowserMacCommand(.splitWithNextTab) { $0.splitWithNextTab() }
+    static let splitColumns2 = BrowserMacCommand(.splitColumns2) { $0.arrangeSplit(.columns, targetCount: 2) }
+    static let splitRows2 = BrowserMacCommand(.splitRows2) { $0.arrangeSplit(.rows, targetCount: 2) }
+    static let splitColumns3 = BrowserMacCommand(.splitColumns3) { $0.arrangeSplit(.columns, targetCount: 3) }
+    static let splitGrid4 = BrowserMacCommand(.splitGrid4) { $0.arrangeSplit(.grid, targetCount: 4) }
+    static let cycleSplitArrangement = BrowserMacCommand(.cycleSplitArrangement) { $0.cycleSplitArrangement() }
     static let focusNextSplitCard = BrowserMacCommand(.focusNextSplitCard) { $0.focusAdjacentSplitCard(offset: 1) }
     static let focusPreviousSplitCard = BrowserMacCommand(.focusPreviousSplitCard) {
         $0.focusAdjacentSplitCard(offset: -1)
@@ -222,7 +227,8 @@ struct BrowserMacCommand {
         duplicateTab,
         reopenClosedTab,
         clearUnpinnedTabs, archiveTab, previousTab, nextTab, mostRecentTab, mostRecentTabBackward,
-        splitWithNextTab, focusNextSplitCard,
+        splitWithNextTab, splitColumns2, splitRows2, splitColumns3, splitGrid4, cycleSplitArrangement,
+        focusNextSplitCard,
         focusPreviousSplitCard, removeTabFromSplit, separateSplitTabs, moveSplitCardLeft, moveSplitCardRight,
         previousSpace, nextSpace,
         toggleReaderMode, toggleContentBlocking, blockElement, showBlockedElements,

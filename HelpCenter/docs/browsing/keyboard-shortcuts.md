@@ -52,6 +52,11 @@ Tap Control-Tab to jump to the tab you used last. Hold it to see your recent tab
 
 | Action | Shortcut |
 | --- | --- |
+| Split Side by Side | Control-Option-2 |
+| Split Top and Bottom | Control-Option-- |
+| Split Into 3 Panes | Control-Option-3 |
+| Split Into 2×2 Grid | Control-Option-4 |
+| Cycle Split View Layout | Control-Option-L |
 | Focus Previous Split Card | Control-Command-Left Arrow |
 | Focus Next Split Card | Control-Command-Right Arrow |
 | Move Split Card Left | Shift-Command-Left Arrow |

@@ -27,14 +27,22 @@ struct BrowserSplitWidthTransaction: Equatable {
 
     /// Applies total drag travel to the baseline captured on the first update.
     mutating func resize(dividerIndex: Int, delta: CGFloat, containerWidth: CGFloat) {
+        resize { baseline in
+            BrowserSplitColumnLayout.fractionsAfterResize(
+                fractions: baseline,
+                dividerIndex: dividerIndex,
+                delta: delta,
+                containerWidth: containerWidth
+            )
+        }
+    }
+
+    /// Applies a custom layout transform (columns, rows, or 2x2 grid) against the
+    /// baseline captured when the drag began.
+    mutating func resize(using transform: ([Double]) -> [Double]) {
         let baseline = dragBaseline ?? fractions
         dragBaseline = baseline
-        fractions = BrowserSplitColumnLayout.fractionsAfterResize(
-            fractions: baseline,
-            dividerIndex: dividerIndex,
-            delta: delta,
-            containerWidth: containerWidth
-        )
+        fractions = transform(baseline)
     }
 
     /// Returns changed fractions once per completed interaction.

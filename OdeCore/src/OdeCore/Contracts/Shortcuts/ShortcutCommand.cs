@@ -93,7 +93,12 @@ public sealed class ShortcutCommand {
         HideSiteParts,
         OpenNextExtension,
         CopyLinkToHighlight,
-        FindAndReplace
+        FindAndReplace,
+        SplitColumns2,
+        SplitRows2,
+        SplitColumns3,
+        SplitGrid4,
+        CycleSplitArrangement
     }
 
     #endregion
@@ -421,6 +426,27 @@ public sealed class ShortcutCommand {
         searchTerms: "find replace substitute text input editor field", menuTitle: "Find and Replace…",
         availableWhen: ShowingWebPage, whenPageUsesKeys: ShortcutPreference.UseBoth);
 
+    public static readonly ShortcutCommand SplitColumns2 = new(Kinds.SplitColumns2, name: "splitColumns2",
+        ShortcutSection.Tabs, title: "Split Side by Side", symbol: "rectangle.split.2x1",
+        shortcuts: [new(DevicePlatform.Desktop, Character("2", Control | Option), YieldsToOverrides: true)],
+        searchTerms: "split view columns side by side two panes horizontal", availableWhen: ShowingWebPage);
+    public static readonly ShortcutCommand SplitRows2 = new(Kinds.SplitRows2, name: "splitRows2",
+        ShortcutSection.Tabs, title: "Split Top and Bottom", symbol: "rectangle.split.1x2",
+        shortcuts: [new(DevicePlatform.Desktop, Character("-", Control | Option), YieldsToOverrides: true)],
+        searchTerms: "split view rows stacked top bottom vertical two panes", availableWhen: ShowingWebPage);
+    public static readonly ShortcutCommand SplitColumns3 = new(Kinds.SplitColumns3, name: "splitColumns3",
+        ShortcutSection.Tabs, title: "Split Into 3 Panes", symbol: "rectangle.split.3x1",
+        shortcuts: [new(DevicePlatform.Desktop, Character("3", Control | Option), YieldsToOverrides: true)],
+        searchTerms: "split view three panes columns trio", availableWhen: ShowingWebPage);
+    public static readonly ShortcutCommand SplitGrid4 = new(Kinds.SplitGrid4, name: "splitGrid4",
+        ShortcutSection.Tabs, title: "Split Into 2×2 Grid", symbol: "rectangle.split.2x2",
+        shortcuts: [new(DevicePlatform.Desktop, Character("4", Control | Option), YieldsToOverrides: true)],
+        searchTerms: "split view four panes grid quad 2x2", availableWhen: ShowingWebPage);
+    public static readonly ShortcutCommand CycleSplitArrangement = new(Kinds.CycleSplitArrangement,
+        name: "cycleSplitArrangement", ShortcutSection.Tabs, title: "Cycle Split View Layout", symbol: "square.grid.2x2",
+        shortcuts: [new(DevicePlatform.Desktop, Character("l", Control | Option), YieldsToOverrides: true)],
+        searchTerms: "split view layout orientation columns rows grid cycle rotate", availableWhen: ShowingSplit);
+
     public static IReadOnlyList<ShortcutCommand> All { get; } = [
         NewWindow, NewBlankWindow, NewTab, NewQuickWindow, NewPrivateWindow, CloseTabOrWindow, CloseWindow, OpenLocation, Back,
         Forward, ReloadPage, StopLoading, ReloadFromOrigin, ToggleSelectedTabPinned, DuplicateTab, ReopenClosedTab,
@@ -433,7 +459,8 @@ public sealed class ShortcutCommand {
         MoveSplitCardLeft, MoveSplitCardRight, ToggleDeveloperToolbar, ToggleTranslationToolbar, OpenFile, FindNext,
         FindPrevious, BoostSite, ToggleTabLayout, ToggleSidebarSide, ToggleIconSidebar, ToggleFocus, CapturePage,
         MostRecentTabBackward, ClearSiteCookies, ClearSiteCache, ToggleSelectedTabSaved,
-        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts, OpenNextExtension, CopyLinkToHighlight, FindAndReplace
+        ShowTabsOnLeft, ShowTabsOnRight, ShowTabsOnTop, HideSiteParts, OpenNextExtension, CopyLinkToHighlight, FindAndReplace,
+        SplitColumns2, SplitRows2, SplitColumns3, SplitGrid4, CycleSplitArrangement
     ];
 
     public Kinds Kind { get; }

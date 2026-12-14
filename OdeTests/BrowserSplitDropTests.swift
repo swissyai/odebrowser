@@ -219,10 +219,12 @@ final class BrowserSplitDropTests: XCTestCase {
             XCTAssertEqual(
                 state.resolvedTarget?.section, current, "A small buffer keeps a near-edge drag in the sidebar.")
             state.update(pointer: CGPoint(x: sidebarWidth + 25, y: 300))
-            XCTAssertEqual(state.resolvedTarget?.kind, .splitInsert(assignment: Self.assignment, index: 0))
+            XCTAssertEqual(
+                state.resolvedTarget?.kind, .splitInsert(assignment: Self.assignment, index: 0, arrangement: .columns))
             XCTAssertTrue(state.hasEnteredSplitContent)
             state.update(pointer: CGPoint(x: sidebarWidth + 850, y: 300))
-            XCTAssertEqual(state.resolvedTarget?.kind, .splitInsert(assignment: Self.assignment, index: 1))
+            XCTAssertEqual(
+                state.resolvedTarget?.kind, .splitInsert(assignment: Self.assignment, index: 1, arrangement: .columns))
             state.cancel()
         }
     }
@@ -303,7 +305,7 @@ final class BrowserSplitDropTests: XCTestCase {
 
         XCTAssertEqual(
             state.resolvedTarget?.kind,
-            .splitInsert(assignment: Self.assignment, index: 1),
+            .splitInsert(assignment: Self.assignment, index: 1, arrangement: .columns),
             "The other Space's two cards would have filled the group outright."
         )
         state.cancel()

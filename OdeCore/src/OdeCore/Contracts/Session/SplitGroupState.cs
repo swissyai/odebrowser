@@ -15,7 +15,9 @@ public sealed record SplitGroupState(
     string? CustomIconSymbol = null,
     DateTimeOffset? IconModifiedAt = null,
     BrandColor? Tint = null,
-    DateTimeOffset? TintModifiedAt = null) {
+    DateTimeOffset? TintModifiedAt = null,
+    SplitArrangement? Arrangement = null,
+    DateTimeOffset? ArrangementModifiedAt = null) {
     #region Static Variables
 
     /// The fewest tabs of one split a sidebar or a window shows as a split. A shorter
@@ -42,6 +44,10 @@ public sealed record SplitGroupState(
     [Resolved]
     public string? DisplayEmojiIcon => EmojiIcon.Parse(CustomIconSymbol)?.Emoji;
 
+    /// <summary>The split's pane layout, defaulting to side-by-side columns.</summary>
+    [Resolved]
+    public SplitArrangement EffectiveArrangement => Arrangement ?? SplitArrangement.Columns;
+
     #endregion
 
     #region Actions - Repair
@@ -55,7 +61,8 @@ public sealed record SplitGroupState(
                 CustomTitle = string.IsNullOrWhiteSpace(group.CustomTitle) ? null : group.CustomTitle.Trim(),
                 TitleModifiedAt = Normalized(group.TitleModifiedAt),
                 IconModifiedAt = Normalized(group.IconModifiedAt),
-                TintModifiedAt = Normalized(group.TintModifiedAt)
+                TintModifiedAt = Normalized(group.TintModifiedAt),
+                ArrangementModifiedAt = Normalized(group.ArrangementModifiedAt)
             };
             int index = groups.FindIndex(candidate => candidate.Id == group.Id);
             if (index < 0) { groups.Add(normalized); continue; }
@@ -66,6 +73,8 @@ public sealed record SplitGroupState(
                 normalized = normalized with { CustomIconSymbol = previous.CustomIconSymbol, IconModifiedAt = previous.IconModifiedAt };
             if (PreviousWins(previous.TintModifiedAt, normalized.TintModifiedAt))
                 normalized = normalized with { Tint = previous.Tint, TintModifiedAt = previous.TintModifiedAt };
+            if (PreviousWins(previous.ArrangementModifiedAt, normalized.ArrangementModifiedAt))
+                normalized = normalized with { Arrangement = previous.Arrangement, ArrangementModifiedAt = previous.ArrangementModifiedAt };
             groups[index] = normalized;
         }
         return [.. groups];

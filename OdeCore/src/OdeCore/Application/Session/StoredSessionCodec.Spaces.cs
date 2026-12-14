@@ -11,6 +11,9 @@ internal static partial class StoredSessionCodec {
     internal static readonly StoredSpellings<SpaceAccessPolicy> SpaceAccessPolicies = new([
         (SpaceAccessPolicy.Open, "open"), (SpaceAccessPolicy.DeviceOwnerAuthentication, "deviceOwnerAuthentication")
     ]);
+    internal static readonly StoredSpellings<SplitArrangement> SplitArrangements = new([
+        (SplitArrangement.Columns, "columns"), (SplitArrangement.Rows, "rows"), (SplitArrangement.Grid, "grid")
+    ]);
 
     /// What a Space stored without a name or symbol shows.
     private const string FallbackSpaceName = "Space";

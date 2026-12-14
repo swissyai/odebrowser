@@ -7,10 +7,11 @@ extension SplitGroupState.Seed {
     /// title, icon or tint of its own unless given one.
     init(
         id: UUID = UUID(), customTitle: String? = nil, titleModifiedAt: Date? = nil, customIconSymbol: String? = nil,
-        iconModifiedAt: Date? = nil, tint: BrandColor? = nil
+        iconModifiedAt: Date? = nil, tint: BrandColor? = nil, arrangement: SplitArrangement? = nil
     ) {
         self.init(
             id: id, customTitle: customTitle, titleModifiedAt: titleModifiedAt, customIconSymbol: customIconSymbol,
-            iconModifiedAt: iconModifiedAt, tint: tint, tintModifiedAt: nil)
+            iconModifiedAt: iconModifiedAt, tint: tint, tintModifiedAt: nil, arrangement: arrangement,
+            arrangementModifiedAt: nil)
     }
 }

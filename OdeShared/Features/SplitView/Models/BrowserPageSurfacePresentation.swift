@@ -19,9 +19,14 @@ enum BrowserPageSurfacePresentation {
     /// of it the pointer is on is which side the new card lands.
     case single(space: SpaceModel, cardTabID: UUID?)
 
-    /// A row of cards. `placeholderIndex` is the slot a drag in flight would
-    /// drop into, or `nil` when no drop is resolved against this row.
-    case columns(space: SpaceModel, members: [TabStateModel], placeholderIndex: Int?)
+    /// A collection of cards. `placeholderIndex` is the slot a drag in flight would
+    /// drop into, or `nil` when no drop is resolved against this split.
+    case columns(
+        space: SpaceModel,
+        members: [TabStateModel],
+        placeholderIndex: Int?,
+        placeholderArrangement: SplitArrangement?
+    )
 
     // MARK: - Static Variables
 
@@ -66,9 +71,11 @@ enum BrowserPageSurfacePresentation {
             self = .single(space: space, cardTabID: cards.first?.id)
             return
         }
+        let placeholder = Self.placeholderTarget(resolvedTarget: resolvedTarget, spaceID: space.id)
         self = .columns(
             space: space, members: cards,
-            placeholderIndex: Self.placeholderIndex(resolvedTarget: resolvedTarget, spaceID: space.id))
+            placeholderIndex: placeholder?.index,
+            placeholderArrangement: placeholder?.arrangement)
     }
 
     // MARK: - Variables
@@ -79,7 +86,7 @@ enum BrowserPageSurfacePresentation {
         switch self {
         case .unavailable: nil
         case .single(let space, _): space
-        case .columns(let space, _, _): space
+        case .columns(let space, _, _, _): space
         }
     }
 
@@ -125,10 +132,14 @@ enum BrowserPageSurfacePresentation {
         committedNavigationCount > 0
     }
 
-    /// The slot a drag in flight would drop a card into, for this Space.
-    private static func placeholderIndex(resolvedTarget: BrowserSidebarReorderTarget?, spaceID: UUID) -> Int? {
-        guard case .splitInsert(let assignment, let index) = resolvedTarget?.kind, assignment.spaceID == spaceID
+    /// The slot and arrangement a drag in flight would drop a card into, for this Space.
+    private static func placeholderTarget(
+        resolvedTarget: BrowserSidebarReorderTarget?,
+        spaceID: UUID
+    ) -> (index: Int, arrangement: SplitArrangement?)? {
+        guard case .splitInsert(let assignment, let index, let arrangement) = resolvedTarget?.kind,
+            assignment.spaceID == spaceID
         else { return nil }
-        return index
+        return (index, arrangement)
     }
 }
