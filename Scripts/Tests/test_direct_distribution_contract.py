@@ -67,12 +67,17 @@ class DirectDistributionContractTests(unittest.TestCase):
             '--signing-identity "$identity_hash"',
             "--without-cloudkit",
             'codesign --verify --deep --strict "$app"',
+            'python3 -I Scripts/verify-release-package.py "$app"',
             "xcrun notarytool submit",
             "xcrun stapler staple",
             'spctl --assess --type execute "$app"',
         ):
             with self.subTest(required=required):
                 self.assertIn(required, script)
+        self.assertLess(
+            script.index('python3 -I Scripts/verify-release-package.py "$app"'),
+            script.index("xcrun notarytool submit"),
+        )
         self.assertNotIn("CODE_SIGN_STYLE=Automatic", script)
 
     def test_helpers_take_the_package_identity_so_local_network_access_is_never_shared(self) -> None:

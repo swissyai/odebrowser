@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "upstream": {
     "releases": "https://chromiumdash.appspot.com/fetch_releases",
-    "channel": "Stable",
+    "channel": "Extended",
     "platform": "Mac"
   },
   "integrationBranch": "main",

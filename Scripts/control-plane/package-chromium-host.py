@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import plistlib
 import shutil
+import stat
 import subprocess
 import tempfile
 from datetime import datetime, timezone
@@ -40,7 +41,10 @@ MACHO_MAGICS = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b
 # The engine is built as Chromium and finds its helpers by these built names
 # (chrome/BUILD.gn, chrome/common/chrome_constants.cc).
 ENGINE_HELPER_NAME = "Chromium Helper"
-ENGINE_ALERTS_HELPER = "Chromium Helper (Alerts).app"
+ENGINE_ALERTS_HELPERS = frozenset({
+    "Chromium Helper (Alerts).app",
+    "Chromium Helper (Aperitif Alerts).app",
+})
 # How the engine's localized InfoPlist.strings spell its product name.
 ENGINE_PRODUCT_NAMES = ("Chromium", "क्रोमियम")
 KEPT_LOCALES = frozenset({"en", "en_GB", "ar"})
@@ -75,14 +79,14 @@ def engine_helpers(frameworks):
 
 
 def remove_engine_alerts_helper(frameworks):
-    """Chromium posts alert-style notifications from a helper app with its own
-    bundle identifier, which Notification Center lists as "Chromium". A host
-    package replaces the engine's macOS notification bridge before the bridge
-    creates that helper's launcher, and nothing else launches it, so the
-    package leaves it out rather than ship an app that could register under
-    another name."""
+    """Chromium posts alert-style notifications from standard and Aperitif
+    helper apps with their own bundle identifier, which Notification Center
+    lists as "Chromium". A host package replaces the engine's macOS
+    notification bridge before the bridge creates either helper's launcher, so
+    the package leaves both out rather than ship an app that could register
+    under another name."""
     for helper in engine_helpers(frameworks):
-        if helper.name == ENGINE_ALERTS_HELPER:
+        if helper.name in ENGINE_ALERTS_HELPERS:
             shutil.rmtree(helper)
 
 
@@ -230,7 +234,7 @@ def argument_problem(args, repo):
 
 def output_problem(output, repo):
     """Why `output` is no place for a new package, or None."""
-    if not output.is_absolute() or output.exists() or output.suffix != ".app":
+    if not output.is_absolute() or output.exists() or output.is_symlink() or output.suffix != ".app":
         return "The output must be a new absolute .app path"
     if output.resolve().is_relative_to(Path("/Applications")) or output.resolve().is_relative_to(repo):
         return "Keep experimental browser products outside /Applications and the repository"
@@ -239,6 +243,10 @@ def output_problem(output, repo):
 
 def option_problem(args):
     """Which options contradict the kind of package asked for, or None."""
+    if args.distribution and not re.fullmatch(r"[0-9a-f]{64}", args.engine_selection or ""):
+        return "Distribution requires a verified engine selection"
+    if not args.distribution and args.engine_selection is not None:
+        return "An engine selection is only for distribution"
     if args.baseline and (args.ui or args.core):
         return "A baseline package must not include host libraries"
     if args.automatic_updates and not args.product:
@@ -387,6 +395,7 @@ def argument_parser():
     parser.add_argument("--ui", type=Path, help="Built CrestChromiumUI.framework or CrestChromiumUIProduct.framework")
     parser.add_argument("--core", type=Path, help="Published OdeCore.Native.dylib")
     parser.add_argument("--output", required=True, type=Path, help="New absolute .app path outside /Applications")
+    parser.add_argument("--engine-selection", help="Initial Chromium cache selection token required for distribution")
     parser.add_argument("--distribution", action="store_true",
                         help="Sign for notarization: hardened runtime, secure timestamps and the engine's helper entitlements")
     parser.add_argument("--automatic-updates", action="store_true",
@@ -531,6 +540,7 @@ def copy_host(package):
     """Copy the native UI framework, the core and what the UI build supplies
     beside them into the package; returns the app icon."""
     ui, frameworks, resources = package.ui, package.frameworks, package.resources
+    check_ui_markers(package)
     copied_ui = frameworks / ui.name
     subprocess.run(["ditto", str(ui), str(copied_ui)], check=True)
     shutil.copy2(package.args.core.resolve(), frameworks / "OdeCore.Native.dylib")
@@ -538,7 +548,7 @@ def copy_host(package):
     # Ode's existing views resolve assets and catalogs through Bundle.main.
     # Preserve those resources when its window composition is framework-hosted.
     for resource in (ui / "Resources").iterdir():
-        if resource.name != "Info.plist":
+        if resource.name != "Info.plist" and resource.name.casefold() not in RESERVED:
             subprocess.run(["ditto", str(resource), str(resources / resource.name)], check=True)
     prune_ui_framework(copied_ui)
     prune_locales(package)
@@ -581,18 +591,145 @@ def copy_agent_helper(package):
     shutil.copy2(agent_helper, helpers / agent_helper.name)
 
 
-def write_markers(package):
-    resources = package.resources
+ISOLATED = "Crest-Isolated-Experiment"
+NATIVE = "Crest-Native-Host"
+OWNED = "Crest-App-Owned-Host"
+LAUNCH_MARKERS = {
+    ISOLATED: b"Explicit experimental profile required.\n",
+    NATIVE: b"Native Ode host composition.\n",
+    OWNED: b"Ode starts engines on demand.\n",
+}
+RESERVED = {name.casefold() for name in LAUNCH_MARKERS}
+
+
+def marker_names(directory):
+    return {name for name in os.listdir(directory) if name.casefold() in RESERVED}
+
+
+def check_ui_markers(package):
+    resources = package.ui / "Resources"
+    expected = {NATIVE} if package.args.product else set()
+    if marker_names(resources) != expected:
+        raise Refusal("Unexpected UI launch markers")
+    if expected and not stat.S_ISREG((resources / NATIVE).lstat().st_mode):
+        raise Refusal("Expected a regular UI product marker")
+
+
+def marker_stamp(fd, name):
+    """Bind a mode decision to one regular file in the physical copy."""
+    import chromium_receipt
+
+    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+    data = LAUNCH_MARKERS[name]
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != len(data):
+        raise Refusal(f"Invalid launch marker: {name}")
+    stamp = chromium_receipt._stamp(info)
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(name, flags, dir_fd=fd), "rb") as stream:
+        if stream.read(len(data) + 1) != data or chromium_receipt._stamp(os.fstat(stream.fileno())) != stamp:
+            raise Refusal(f"Unexpected launch marker contents: {name}")
+    return stamp
+
+
+def check_raw_copy(package, fd):
+    if os.path.lexists(package.frameworks) and not stat.S_ISDIR(package.frameworks.lstat().st_mode):
+        raise Refusal("Expected a physical Frameworks directory")
+    for framework in ("CrestChromiumUI.framework", "CrestChromiumUIProduct.framework"):
+        if os.path.lexists(package.frameworks / framework):
+            raise Refusal("Engine already contains a native host framework")
+    names = marker_names(fd)
+    if not names:
+        return None  # Legacy engines ship without a raw launch marker.
+    if names != {ISOLATED}:
+        raise Refusal("Unexpected engine launch markers")
+    if package.args.product and not package.args.distribution:
+        raise Refusal("An isolated engine requires a verified distribution copy for product packaging")
+    return marker_stamp(fd, ISOLATED)
+
+
+def _desired_marker_additions(package, initial):
+    additions = [OWNED] if package.args.ui else []
     if package.args.product:
-        # The product hosts the native UI on every launch, including the ones
-        # that carry no switches: Finder, a login item, the default-browser
-        # role and Dock reopen.
-        (resources / "Crest-Native-Host").write_text("Native Ode host composition.\n")
-    else:
-        (resources / "Crest-Isolated-Experiment").write_text("Explicit experimental profile required.\n")
-    if package.args.ui:
-        (resources / "Crest-App-Owned-Host").write_text("Ode starts engines on demand.\n")
-    shutil.copy2(package.repo / "CrestEngines/Chromium/ThirdParty/Mori-LICENSE", resources / "Ode-Mori-LICENSE.txt")
+        additions.append(NATIVE)
+    elif not initial:
+        additions.append(ISOLATED)
+    return additions
+
+
+def _write_marker_files(fd, additions):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    for name in additions:
+        with os.fdopen(os.open(name, flags, 0o644, dir_fd=fd), "wb") as stream:
+            os.fchmod(stream.fileno(), 0o644)
+            stream.write(LAUNCH_MARKERS[name])
+    for name in additions:
+        marker_stamp(fd, name)
+
+
+def write_markers(package, fd, initial):
+    """Retain raw isolation until the remaining launch markers have been verified."""
+    expected = {ISOLATED} if initial else set()
+    if marker_names(fd) != expected or (initial and marker_stamp(fd, ISOLATED) != initial):
+        raise Refusal("Launch markers changed during host assembly")
+    license_path = package.repo / "CrestEngines/Chromium/ThirdParty/Mori-LICENSE"
+    shutil.copy2(license_path, package.resources / "Ode-Mori-LICENSE.txt")
+    additions = _desired_marker_additions(package, initial)
+    _write_marker_files(fd, additions)
+    if marker_names(fd) != expected.union(additions) or not os.path.samestat(package.resources.lstat(), os.fstat(fd)):
+        raise Refusal("Package resources changed during host assembly")
+    if initial and marker_stamp(fd, ISOLATED) != initial:
+        raise Refusal("The copied isolation marker changed during host assembly")
+    if initial and package.args.product:
+        os.unlink(ISOLATED, dir_fd=fd)
+
+
+def assemble_host(package):
+    """Only enter this stage after checking the distribution copy against its receipt."""
+    try:
+        for directory in (package.output, package.output / "Contents"):
+            if not stat.S_ISDIR(directory.lstat().st_mode):
+                raise Refusal("Expected a physical package directory")
+        package.resources.mkdir(exist_ok=True)
+        fd = os.open(package.resources, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            initial = check_raw_copy(package, fd)
+            icon = None if package.args.baseline else copy_host(package)
+            write_markers(package, fd, initial)
+            return icon
+        finally:
+            os.close(fd)
+    except OSError as error:
+        raise Refusal(f"Cannot assemble host resources: {error}") from error
+
+
+def check_distribution_destination(output, entry):
+    """Do not create an output directory inside the selected input, even through an alias."""
+    if ".." in output.parts:
+        raise Refusal("Use a package path without parent traversal")
+    selected = entry.stat()
+    for parent in output.resolve().parents:
+        try:
+            info = parent.stat()
+        except FileNotFoundError:
+            continue
+        if os.path.samestat(selected, info):
+            raise Refusal("Keep the package outside the selected cache entry")
+
+
+def _verify_distribution_copy(output, parent, expected):
+    import chromium_receipt
+
+    try:
+        observed = {}
+        if not os.path.samestat(parent, output.parent.lstat()):
+            raise Refusal("Package destination changed during copy")
+        if chromium_receipt.manifest(output, observed=observed) != expected:
+            raise Refusal("Copied Chromium bundle differs from the verified publication")
+        if not os.path.samestat(parent, output.parent.lstat()):
+            raise Refusal("Package destination changed during verification")
+        chromium_receipt._unchanged(observed)
+    except (OSError, ValueError) as error:
+        raise Refusal(f"Cannot verify copied Chromium bundle: {error}") from error
 
 
 def assemble(package):
@@ -600,15 +737,30 @@ def assemble(package):
     the package; returns the app icon, None for the baseline."""
     # APFS clones avoid another complete copy of Chromium's framework while
     # retaining independent files for signing. No input bundle is modified.
-    package.output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["cp", "-cR", str(package.args.browser.resolve()), str(package.output)], check=True)
-    icon = None
-    if package.args.baseline:
-        package.resources.mkdir(exist_ok=True)
+    browser = package.args.browser
+    if package.args.distribution:
+        import chromium_cache
+
+        try:
+            expected = chromium_cache.distribution_bundle(package.repo, browser, package.args.engine_selection)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            raise Refusal(f"Cannot confirm selected Chromium engine: {error}") from error
+        check_distribution_destination(package.output, browser.parent.parent)
     else:
-        icon = copy_host(package)
-    write_markers(package)
-    return icon
+        browser = browser.resolve()
+    package.output.parent.mkdir(parents=True, exist_ok=True)
+    if package.output.exists() or package.output.is_symlink():
+        raise Refusal("The package output is already occupied")
+    if package.args.distribution:
+        output_parent = package.output.parent.lstat()
+        if not stat.S_ISDIR(output_parent.st_mode):
+            raise Refusal("Expected a real package destination directory")
+    # The publication binds modes too. A restrictive umask otherwise changes the copy.
+    flags = "-cRp" if package.args.distribution else "-cR"
+    subprocess.run(["cp", flags, str(browser), str(package.output)], check=True)
+    if package.args.distribution:
+        _verify_distribution_copy(package.output, output_parent, expected)
+    return assemble_host(package)
 
 
 # MARK: - Info.plist

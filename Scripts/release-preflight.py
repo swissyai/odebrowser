@@ -19,42 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import sha256
 from bundle_info import read_plist
 import chromium_engine
-from chromium_artifact import published_release
-
-
-def publication_recipe(lock):
-    """Validate the source identity before comparing publisher provenance schema 1."""
-    if not isinstance(lock, dict):
-        raise ValueError("Invalid source lock: expected object")
-    schema = lock.get("schemaVersion")
-    if type(schema) is not int:
-        raise ValueError("Invalid source lock field: schemaVersion (expected integer)")
-    if schema not in (1, 2):
-        raise ValueError("Unsupported source lock schemaVersion: " + str(schema))
-
-    def required(path, pattern=None):
-        value = lock
-        for part in path.split("."):
-            if not isinstance(value, dict):
-                raise ValueError("Invalid source lock field: " + path)
-            value = value.get(part)
-        if (not isinstance(value, str) or not value.strip()
-                or (pattern is not None and not re.fullmatch(pattern, value))):
-            raise ValueError("Invalid source lock field: " + path)
-        return value
-
-    required("status")
-    expected = {"schemaVersion": 1, "configuration": "performance",
-                "chromium": required("chromium.version", r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"),
-                "sdkVersion": required("performanceInputs.macSDKVersion", r"[0-9]+(?:\.[0-9]+)*"),
-                "pgoSHA256": required("performanceInputs.pgoSHA256", r"[0-9a-f]{64}")}
-    # Both publishers emit provenance schema 1. The lock schema selects the
-    # source binding; missing fields must never fall back to the other recipe.
-    if schema == 1:
-        expected["upstreamCommit"] = required("ungoogledMac.commit", r"[0-9a-f]{40}")
-    else:
-        expected["sourceArchiveSHA256"] = required("chromium.sourceArchiveSha256", r"[0-9a-f]{64}")
-    return expected
+import chromium_artifact as artifact
+from chromium_fork import preparation_key
+from chromium_lock import require_archive_lock, parse_evidence_json, provenance_architecture_problems, publication_recipe, read_source_lock
 
 
 def release_problems(release, tag, key):
@@ -87,7 +54,7 @@ def asset_problems(assets, asset):
 
 def provenance_problems(provenance, expected):
     """Provenance must carry exactly the recipe's values and a full source commit."""
-    problems = []
+    problems = provenance_architecture_problems(provenance)
     for field, value in expected.items():
         if type(provenance.get(field)) is not type(value) or provenance.get(field) != value:
             problems.append("Provenance mismatch: " + field)
@@ -118,7 +85,33 @@ def archive_integrity(archive, digest):
     return "matched" if sha256(archive) == digest else "mismatch"
 
 
-def inspect_publication(release, provenance, checksum, lock, key, archive=None):
+def _verify_local_archive(archive, assets, asset, digest, result, problems):
+    size = next(item["size"] for item in assets if item["name"] == asset)
+    if archive.stat().st_size != size:
+        result["archive_integrity"] = "mismatch"
+        problems.append("Local archive size differs from provider metadata")
+        return False
+    result["archive_integrity"] = archive_integrity(archive, digest)
+    if result["archive_integrity"] != "matched":
+        problems.append("Local archive bytes differ from published checksum")
+        return False
+    return True
+
+
+def _verify_release_binding(release, provenance, checksum, lock, key, preparation, raw, result, problems):
+    try:
+        if raw is None or parse_evidence_json(raw, "provenance") != provenance:
+            raise ValueError("Missing or conflicting original provenance bytes")
+        artifact.release_ready(release, key, lock=lock, preparation=preparation,
+                               sidecars=(raw, checksum.encode("utf-8")))
+        result["build"] = provenance["build"]
+        return True
+    except ValueError as error:
+        problems.append(str(error))
+        return False
+
+
+def inspect_publication(release, provenance, checksum, lock, key, archive=None, *, preparation=None, raw=None):
     asset = chromium_engine.asset_name(key)
     problems = []
     result = {"status": "blocked", "tag": chromium_engine.release_tag(key), "asset": asset,
@@ -148,10 +141,10 @@ def inspect_publication(release, provenance, checksum, lock, key, archive=None):
     result["archive_sha256"] = digest
     result["source_commit"] = provenance.get("sourceCommit")
     result["published_at"] = release.get("published_at")
-    if archive is not None:
-        result["archive_integrity"] = archive_integrity(archive, digest)
-        if result["archive_integrity"] != "matched":
-            problems.append("Local archive bytes differ from published checksum")
+    if problems or not _verify_release_binding(release, provenance, checksum, lock, key, preparation, raw, result, problems):
+        return result
+    if archive is not None and not _verify_local_archive(archive, assets, asset, digest, result, problems):
+        return result
     if not problems:
         result["status"] = "archive_matched" if archive is not None else "metadata_matched"
     return result
@@ -178,26 +171,10 @@ def verify_sidecar(release, name, data):
         raise ValueError("Provider sidecar digest differs: " + name)
 
 
-def fetch_sidecar(release, name, repository):
-    assets = release.get("assets")
-    if not isinstance(assets, list) or not all(isinstance(item, dict) for item in assets):
-        raise ValueError("Invalid release asset metadata")
-    found = [item for item in assets if item.get("name") == name]
-    if (len(found) != 1 or not isinstance(found[0].get("id"), int)
-            or type(found[0].get("size")) is not int or not 0 < found[0]["size"] <= 65536):
-        raise ValueError("Missing, duplicate or oversized metadata sidecar: " + name)
-    # Fixed provider endpoint, not a URL supplied by the release body.
-    fetched = subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
-                              f"repos/{repository}/releases/assets/{found[0]['id']}"],
-                             capture_output=True, check=True, timeout=30)
-    verify_sidecar(release, name, fetched.stdout)
-    return fetched.stdout.decode("utf-8")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--repository", default="crest-browser/Crest")
+    parser.add_argument("--repository", default=chromium_engine.REPOSITORY)
     parser.add_argument("--online", action="store_true")
     parser.add_argument("--release-metadata", type=Path)
     parser.add_argument("--provenance", type=Path)
@@ -225,36 +202,35 @@ def main():
                             "Exercise redirects, popups/new windows, engine transitions, revocation and private/locked Spaces",
                             "Validate clean-account install, update, interruption and rollback; assign security/backport owner"]}
     try:
-        try:
-            lock = json.loads((repo / "CrestEngines/Chromium/source.lock.json").read_text())
-        except json.JSONDecodeError as error:
-            raise ValueError("Invalid source lock JSON: " + str(error)) from error
+        lock = read_source_lock(repo / "CrestEngines/Chromium/source.lock.json")
         recipe = publication_recipe(lock)
+        require_archive_lock(lock)
         key = chromium_engine.engine_key(repo)
         report["source"].update({"engine_key": key, "chromium": recipe["chromium"],
                                  "lock_status": lock["status"]})
         if args.online:
-            release = published_release(args.repository, key)
+            release = artifact.published_release(args.repository, key)
             if release is not None and not isinstance(release, dict):
                 raise ValueError("Invalid provider release metadata")
             if release is None:
-                provenance, checksum = {}, ""
-            else:
-                asset = chromium_engine.asset_name(key)
-                provenance = json.loads(fetch_sidecar(release, asset + ".json", args.repository))
-                checksum = fetch_sidecar(release, asset + ".sha256", args.repository)
+                raise ValueError("No published release metadata available")
+            provenance_bytes, checksum_bytes = artifact.fetch_sidecars(args.repository, release, key)
+            artifact.same_release(release, artifact.published_release(args.repository, key), key)
         elif all((args.release_metadata, args.provenance, args.checksum)):
-            release = json.loads(args.release_metadata.read_text())
+            release = parse_evidence_json(args.release_metadata.read_bytes(), "release metadata")
             provenance_bytes = args.provenance.read_bytes()
             checksum_bytes = args.checksum.read_bytes()
             asset = chromium_engine.asset_name(key)
             verify_sidecar(release, asset + ".json", provenance_bytes)
             verify_sidecar(release, asset + ".sha256", checksum_bytes)
-            provenance = json.loads(provenance_bytes)
-            checksum = checksum_bytes.decode("utf-8")
         else:
             raise ValueError("Supply --online or all three recorded metadata files")
-        report["publication"] = inspect_publication(release, provenance, checksum, lock, key, args.archive)
+        provenance = parse_evidence_json(provenance_bytes, "provenance")
+        checksum = checksum_bytes.decode("utf-8")
+        if key != chromium_engine.engine_key(repo):
+            raise ValueError("Checkout changed during discovery")
+        report["publication"] = inspect_publication(release, provenance, checksum, lock, key, args.archive,
+                                                    preparation=preparation_key(repo, lock), raw=provenance_bytes)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         report["publication"] = {"status": "blocked", "problems": [str(error)]}
     print(json.dumps(report, indent=2))

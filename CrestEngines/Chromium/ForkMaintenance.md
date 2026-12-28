@@ -28,16 +28,16 @@ native window, Space, input, extension, and persistence acceptance remains part
 of approving the Chromium product for stable distribution.
 
 The workspace contains `sources/<preparation-key>/src`, a `downloads` cache,
-`profiles`, `tools`, and the Actions runner. App and ABI updates reuse the same
-upstream build. Changing the upstream recipe gets a new directory and preserves
-the previous working engine. Before an update prepares its source, it removes
-every other prepared source except the one its checkout builds from, so the
-workspace holds at most the integration branch's source and one update's.
-Preparation requires 50 GiB free; compilation keeps a 15 GiB reserve. These are
-minimum gates, not a maximum disk budget. Inspect incomplete preparations,
-including a `src.partial` directory, before resuming them. Remove other obsolete
-source directories only when no process uses them and the previous working
-engine is published.
+`profiles`, `tools`, and the Actions runner. A new preparation key gets its own
+directory. Updates, preparation, builds and adoption never automatically prune
+older workspaces or engines, even on failure or interruption. Adoption moves
+the source you explicitly select. Changes that keep the same preparation key
+can still rebuild the active output in place.
+
+Plan disk space for every retained source tree and build, including incomplete
+preparations such as `src.partial`. Fresh preparation requires 50 GiB free and
+compilation reserves 15 GiB by default. These checks do not cap total usage.
+Low space stops the operation. Cleanup is a separate maintenance decision.
 
 To adopt an existing prepared source/build directory on the same volume:
 
@@ -45,12 +45,88 @@ To adopt an existing prepared source/build directory on the same volume:
 python Scripts/control-plane/chromium-fork.py adopt --source /path/to/chromium/src
 ```
 
-Adoption verifies the source version, Ode's build patches and the installed
-host before moving it, and leaves a compatibility symlink at the previous path.
-Subsequent builds reuse the managed workspace. Run maintenance through the
-workspace command, which locks out other managed operations. Stop older direct
-Ninja commands before changing the shared source; those commands predate the
-workspace lock.
+Supply a real, unmanaged directory on the destination volume, separate from
+the checkout and workspace. Adoption verifies the source version, Ode's build
+patches and the installed host. It moves the directory once, leaves a
+compatibility link at the old path and writes `prepared.json` last. Keep using
+the managed command for that build. Never pass the compatibility link or a
+different preparation's source back to `adopt`.
+
+### When ownership is uncertain
+
+Before locking and again under the lock, the workspace command checks both
+the selected tree and links back into it from sibling preparations. Reuse
+requires the full preparation key in the marker, real source and output
+directories, and regular `gn` and `args.gn` files. It rejects linked managed
+files, including hard links at inspected file targets. SDK links beneath
+`out/CrestBaseline/xcode_links/crest` remain supported. The directories
+leading to those links must be real. A valid same-key rebuild can still change
+files in place.
+
+If a check fails, stop all writers and inspect the reported paths and full
+keys together. Leave the trees, links, markers and receipts intact. A missing
+marker, a partial source, a pending metadata write or an occupied adoption
+destination needs separate recovery review. A broken sibling link can also
+block a build. The command does not repair existing layouts. An interruption
+after the move may leave the source at the destination without a marker.
+
+The lock coordinates participating commands in one workspace. Stop older
+checkouts, direct scripts and Ninja jobs first. Rechecking paths narrows races
+but cannot prevent another writer replacing a path between check and use.
+The reverse check covers known overlays, copied headers, patch inputs and
+destinations recorded in sibling host metadata. Keep those records readable
+and their paths relative. The scan is bounded. It cannot cover every external
+link, mount, generated path or writer.
+
+### Local build evidence
+
+Use the workspace command for every managed mutation, including through an
+adoption link. Direct preparation takes a fresh unmanaged source and a separate
+cache. Direct host installation, configuration and compilation are for
+unmanaged trees. The managed command passes a held workspace lock to its
+writers. Verification alone does not start a generation. Preparation and
+adoption require an empty reservation with no prior build evidence.
+
+Before changing a prepared tree, the managed build installs a fresh
+`build-generation.json` in that preparation. An earlier `build-receipt.json`
+cannot authorize a different generation. Failure leaves the previous receipt
+stale. After stopping all writers, a new build can start a fresh generation.
+If a metadata or download partial remains, stop for inspection. The tools
+do not promote, delete or repair interrupted evidence. A surviving compiler
+can outlive its wrapper. File sync and atomic replacement do not establish
+power-loss durability.
+
+The completed receipt binds the generation, full preparation and engine keys,
+source path, build commit, ARM64 recipe and GN arguments to a deterministic
+digest of the entire application before and after the smoke check. The digest
+includes paths, kinds, modes, regular-file lengths and bytes, empty directories
+and literal internal links. It excludes timestamps, ownership and Darwin's
+machine-assigned `com.apple.provenance`. Other extended attributes, resource
+forks, ambiguous names, special files, hard-linked files, dangling links,
+cycles and links leaving the bundle stop verification.
+
+Keep older preparations and historical `last-build.json` intact. Neither
+legacy evidence nor an application directory substitutes for a matching
+generation and receipt. This evidence is local and unsigned.
+
+Publication requires the canonical managed source and an existing workspace
+lock. The publisher checks the exact generation, receipt, build inputs and
+bundle. It extracts its new archive into a private temporary directory and
+compares the whole bundle again. An upstream update also binds the build
+base to the single child commit that records the update.
+
+Discovery requires a published release with one archive, checksum and
+provenance file. The release description binds a canonical digest of the
+provenance, including the generation, preparation and engine keys, GN digest,
+ARM64 bundle manifest and archive digest. The local source path stays private.
+Provider asset IDs, sizes and digests must match. A historical release, a
+conflicting draft or an interrupted upload requires inspection. Do not
+resume, overwrite, or manufacture evidence for it.
+
+Discovery checks metadata only. It cannot authenticate an unsigned producer
+or establish the bytes of a local cache entry or packaged app. Keep
+distribution disabled until those paths verify the same output and the real
+provider, bundle and runtime have been independently tested.
 
 ## Source and toolchains
 
@@ -84,12 +160,18 @@ python Scripts/control-plane/chromium-fork.py update \
 
 Use a real newer version reported by `check-upstream`; the version above
 illustrates the syntax. Updates follow Chrome's own releases: `fork.json` names
-the chromiumdash channel and platform, Stable on Mac. The source archive appears
+the chromiumdash channel and platform, Extended Stable on Mac (8-week major
+milestones with full upstream security updates). The source archive appears
 a few hours after a release; until then an update reports that it isn't
 published yet. Start updates from a clean Ode checkout. The updater pins the
 archive checksum, resolves the CIPD tools and the PGO profile the new source
-names, refreshes host hashes only after every Ode patch applies without fuzz,
-and restores the source lock and host hashes if preparation fails. Build
+names and refreshes host hashes only after every Ode patch applies without fuzz.
+On preparation failure it restores only metadata it replaced, while the
+original workspace, lock, checkout and expected file contents still match.
+Each replacement is atomic individually. An interrupted staging write, a
+changed file or uncertain ownership can stop rollback between files. In that
+case leave both JSON files and any temporary files in place for inspection.
+Do not assume the checkout has returned to its original revision. Build
 failures leave the candidate available for inspection. New milestones need
 `--allow-major` here, and each needs the request review below. The schedule
 builds a new milestone for review once the pinned one has no newer fix, but it
@@ -119,6 +201,7 @@ after the last. Every patch states its reason in its header.
 | `certificate-transparency-enforced.patch` | Enforces Certificate Transparency, which Chromium does only in Google Chrome builds. |
 | `manifest-v2-extensions.patch` | Keeps Manifest V2 extensions loading, without deprecation warnings. |
 | `content-filter.patch` | Puts each Ode page's requests through the core's content filter, which blocks ads and trackers from the enabled filter lists, wires Chromium's `js_injection` renderer component in so each page runs the filter's scriptlets as its documents start, and gives Ode's content bridge user style sheets for its hiding rules, which the page can't read or override. |
+| `navigation-keeps-last-frame.patch` | Retains the last composited frame across navigations in `BrowserCompositorMac` to avoid white flashes while the next page paints. |
 
 `network-time-off`, `intranet-redirect-detector-off`, most of
 `privacy-defaults`, `certificate-transparency-enforced` and

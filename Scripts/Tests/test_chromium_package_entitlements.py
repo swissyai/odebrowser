@@ -14,6 +14,10 @@ import unittest
 from unittest import mock
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPOSITORY_ROOT / "Scripts/control-plane"))
+import chromium_cache
+import chromium_receipt
+
 PACKAGING_SPEC = importlib.util.spec_from_file_location(
     "package_chromium_host", REPOSITORY_ROOT / "Scripts/control-plane/package-chromium-host.py")
 PACKAGING = importlib.util.module_from_spec(PACKAGING_SPEC)
@@ -104,6 +108,13 @@ class PackageFixture:
 
 class ChromiumPackageArgumentTests(PackageFixture, unittest.TestCase):
     """Packaging refuses arguments that cannot make a package before it touches anything."""
+
+    def test_selection_is_mandatory_only_for_distribution(self) -> None:
+        for options in ((), ("--engine-selection", ""), ("--engine-selection", "z" * 64)):
+            with self.subTest(options=options):
+                self.assertIn("requires a verified engine selection",
+                              self.refusal("--distribution", *options))
+        self.assertIn("only for distribution", self.refusal("--engine-selection", "a" * 64))
 
     def test_each_refusal_names_the_first_argument_that_cannot_work(self) -> None:
         review = ("--ui", str(self.ui), "--core", str(self.core))
@@ -272,7 +283,7 @@ class BuiltProducts:
 
     def __init__(self, root: pathlib.Path, product: bool) -> None:
         self.root = root
-        self.browser = root / "Chromium.app"
+        self.browser = root / "cache/extracted/Chromium.app"
         contents = self.browser / "Contents"
         write_plist(contents / "Info.plist", {
             "CFBundleExecutable": "Chromium", "CFBundleIdentifier": "org.chromium.Chromium",
@@ -288,16 +299,15 @@ class BuiltProducts:
         version = framework / "Versions/A"
         write(version / "Chromium Framework", MACHO)
         write(version / "Libraries/libEGL.dylib", MACHO)
-        for helper, suffix in (
-            ("Chromium Helper", ""),
-            ("Chromium Helper (Renderer)", ".renderer"),
-            ("Chromium Helper (GPU)", ".gpu"),
-            ("Chromium Helper (Alerts)", ".alerts"),
+        for helper, bundle_id in (
+            ("Chromium Helper", "org.chromium.Chromium.helper"),
+            ("Chromium Helper (Renderer)", "org.chromium.Chromium.helper.renderer"),
+            ("Chromium Helper (GPU)", "org.chromium.Chromium.helper"),
+            ("Chromium Helper (Alerts)", "org.chromium.Chromium.framework.AlertNotificationService"),
         ):
             write_plist(
                 version / f"Helpers/{helper}.app/Contents/Info.plist",
-                {"CFBundleDevelopmentRegion": "en",
-                 "CFBundleIdentifier": f"org.chromium.Chromium.helper{suffix}"})
+                {"CFBundleDevelopmentRegion": "en", "CFBundleIdentifier": bundle_id})
             write(version / f"Helpers/{helper}.app/Contents/MacOS/{helper}", MACHO)
         (framework / "Versions/Current").symlink_to("A")
         self.ui = root / "Build/UI.framework"
@@ -336,7 +346,7 @@ class BuiltProducts:
     def run(self, command, **kwargs):
         command = [str(part) for part in command]
         self.record(command)
-        if command[:2] == ["cp", "-cR"]:
+        if command[0] == "cp" and command[1] in ("-cR", "-cRp"):
             shutil.copytree(command[2], command[3], symlinks=True)
         elif command[0] == "ditto":
             source, destination = pathlib.Path(command[1]), pathlib.Path(command[2])
@@ -361,7 +371,14 @@ class BuiltProducts:
         argv = ["package-chromium-host.py", "--browser", str(self.browser), "--signing-identity", IDENTITY,
                 "--output", str(self.output), *arguments]
         printed = io.StringIO()
+        # These assembly fixtures supply the publication result. The packager still
+        # has to hash the actual copy before any host or signature changes.
+        expected = None
+        if "--distribution" in arguments:
+            argv.extend(["--engine-selection", "a" * 64])
+            expected = chromium_receipt.manifest(self.browser)
         with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(chromium_cache, "distribution_bundle", return_value=expected), \
                 mock.patch.object(PACKAGING.subprocess, "run", side_effect=self.run), \
                 mock.patch.object(PACKAGING.subprocess, "check_output", side_effect=self.check_output), \
                 mock.patch.dict(os.environ, {"ODE_DEFAULT_UPDATE_CHANNEL": "stable"}), \
@@ -444,6 +461,76 @@ class ChromiumPackageAssemblyTests(unittest.TestCase):
         self.assertEqual(packaged, foundation_xml)
         self.assertEqual(subprocess.check_output(
             ["plutil", "-convert", "xml1", "-o", "-", str(info_path)]), packaged)
+
+    def test_raw_isolation_is_retained_for_review_and_baseline(self) -> None:
+        for mode in ("review", "baseline"):
+            with self.subTest(mode=mode):
+                built = BuiltProducts(self.root / mode, product=False)
+                marker = built.browser / "Contents/Resources/Crest-Isolated-Experiment"
+                marker.write_bytes(b"Explicit experimental profile required.\n")
+                marker.chmod(0o444)
+                args = ["--ui", str(built.ui), "--core", str(built.core)] if mode == "review" else ["--baseline"]
+                built.package(*args)
+                resources = built.output / "Contents/Resources"
+                self.assertEqual((resources / marker.name).read_bytes(), marker.read_bytes())
+                self.assertFalse((resources / PRODUCT_MARKER).exists())
+                self.assertEqual((resources / "Crest-App-Owned-Host").exists(), mode == "review")
+
+    def test_untrusted_marker_sets_stop_before_host_or_signature(self) -> None:
+        for case in ("unbound", "contents", "native", "owned", "ui", "alias", "symlink", "resources",
+                     "framework", "frameworks", "ui-link"):
+            with self.subTest(case=case):
+                built = BuiltProducts(self.root / case, product=True)
+                resources = built.browser / "Contents/Resources"
+                marker = resources / "Crest-Isolated-Experiment"
+                marker.write_bytes(b"Explicit experimental profile required.\n")
+                if case == "contents":
+                    marker.write_bytes(b"unknown")
+                elif case in ("native", "owned"):
+                    (resources / (PRODUCT_MARKER if case == "native" else "Crest-App-Owned-Host")).touch()
+                elif case in ("ui", "alias"):
+                    (built.ui / "Resources" / (marker.name if case == "ui" else "crest-app-owned-host")).touch()
+                elif case == "symlink":
+                    marker.rename(resources / "other")
+                    marker.symlink_to("other")
+                elif case == "resources":
+                    resources.rename(resources.parent / "other")
+                    resources.symlink_to("other")
+                elif case == "ui-link":
+                    native = built.ui / "Resources" / PRODUCT_MARKER
+                    native.rename(native.with_suffix(".original"))
+                    native.symlink_to(native.with_suffix(".original").name)
+                elif case == "frameworks":
+                    frameworks = built.browser / "Contents/Frameworks"
+                    frameworks.rename(frameworks.parent / "elsewhere")
+                    frameworks.symlink_to("elsewhere")
+                elif case == "framework":
+                    (built.browser / "Contents/Frameworks/CrestChromiumUI.framework").mkdir()
+                args = [] if case == "unbound" else ["--distribution"]
+                with self.assertRaises(SystemExit) as error, contextlib.redirect_stderr(io.StringIO()):
+                    built.package("--product", "--ui", str(built.ui), "--core", str(built.core), *args)
+                self.assertEqual(error.exception.code, 2)
+                self.assertEqual([cmd[0] for cmd in built.commands], ["cp"])
+                self.assertTrue(marker.exists())
+
+    def test_marker_replacement_during_host_copy_does_not_authorize_product(self) -> None:
+        built = self.products(product=True)
+        marker = built.browser / "Contents/Resources/Crest-Isolated-Experiment"
+        marker.write_bytes(b"Explicit experimental profile required.\n")
+        copy = built.output / "Contents/Resources" / marker.name
+        original = PACKAGING.copy_host
+
+        def swap(package):
+            icon = original(package)
+            copy.rename(copy.with_suffix(".saved"))
+            copy.write_bytes(marker.read_bytes())
+            return icon
+
+        with mock.patch.object(PACKAGING, "copy_host", side_effect=swap), \
+                self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            built.package("--product", "--distribution", "--ui", str(built.ui), "--core", str(built.core))
+        self.assertEqual(copy.read_bytes(), marker.read_bytes())
+        self.assertFalse(any(cmd[0] == "codesign" for cmd in built.commands))
 
     def test_failed_info_normalization_stops_before_signing(self) -> None:
         built = self.products(product=True)
@@ -528,17 +615,16 @@ class ChromiumPackageAssemblyTests(unittest.TestCase):
     def test_distribution_preserves_jit_for_standard_and_aperitif_renderer_and_gpu_helpers(self) -> None:
         built = self.products(product=True)
         helpers = built.browser / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Helpers"
-        for suffix, bundle_suffix in (
-            ("Aperitif", ""),
-            ("Aperitif Renderer", ".renderer"),
-            ("Aperitif GPU", ".gpu"),
-            ("Aperitif Alerts", ".alerts"),
+        for suffix, bundle_id in (
+            ("Aperitif", "org.chromium.Chromium.helper"),
+            ("Aperitif Renderer", "org.chromium.Chromium.helper.renderer"),
+            ("Aperitif GPU", "org.chromium.Chromium.helper"),
+            ("Aperitif Alerts", "org.chromium.Chromium.framework.AlertNotificationService"),
         ):
             name = f"Chromium Helper ({suffix})"
             write_plist(
                 helpers / f"{name}.app/Contents/Info.plist",
-                {"CFBundleDevelopmentRegion": "en",
-                 "CFBundleIdentifier": f"org.chromium.Chromium.helper{bundle_suffix}"})
+                {"CFBundleDevelopmentRegion": "en", "CFBundleIdentifier": bundle_id})
             write(helpers / f"{name}.app/Contents/MacOS/{name}", MACHO)
 
         built.package("--product", "--distribution", "--ui", str(built.ui), "--core", str(built.core))
@@ -554,9 +640,61 @@ class ChromiumPackageAssemblyTests(unittest.TestCase):
             prefix + "Chromium Helper (Aperitif GPU).app",
         })
         by_path = dict(signatures)
-        for name in ("Chromium Helper.app", "Chromium Helper (Aperitif).app",
-                     "Chromium Helper (Aperitif Alerts).app"):
+        for name in ("Chromium Helper.app", "Chromium Helper (Aperitif).app"):
             self.assertIsNone(by_path[prefix + name])
+        packaged_helpers = built.output / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Helpers"
+        for alerts in ("Chromium Helper (Alerts).app", "Chromium Helper (Aperitif Alerts).app"):
+            self.assertFalse((packaged_helpers / alerts).exists())
+            self.assertNotIn(prefix + alerts, by_path)
+        self.assertEqual(
+            {
+                path.name: read_plist(path / "Contents/Info.plist")["CFBundleIdentifier"]
+                for path in sorted(packaged_helpers.glob("*.app"))
+            },
+            {
+                "Chromium Helper.app": self.product_identity + ".helper",
+                "Chromium Helper (GPU).app": self.product_identity + ".helper",
+                "Chromium Helper (Renderer).app": self.product_identity + ".helper.renderer",
+                "Chromium Helper (Aperitif).app": self.product_identity + ".helper",
+                "Chromium Helper (Aperitif GPU).app": self.product_identity + ".helper",
+                "Chromium Helper (Aperitif Renderer).app": self.product_identity + ".helper.renderer",
+            },
+        )
+
+    def test_alerts_helpers_stay_in_baseline_and_unexpected_helpers_fail_closed(self) -> None:
+        alert_id = "org.chromium.Chromium.framework.AlertNotificationService"
+
+        baseline = BuiltProducts(self.root / "baseline-alerts", product=False)
+        baseline_helpers = baseline.browser / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Helpers"
+        write_plist(
+            baseline_helpers / "Chromium Helper (Aperitif Alerts).app/Contents/Info.plist",
+            {"CFBundleDevelopmentRegion": "en", "CFBundleIdentifier": alert_id})
+        write(
+            baseline_helpers / "Chromium Helper (Aperitif Alerts).app/Contents/MacOS/Chromium Helper (Aperitif Alerts)",
+            MACHO)
+
+        baseline.package("--baseline")
+
+        out_helpers = baseline.output / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Helpers"
+        for alerts in ("Chromium Helper (Alerts).app", "Chromium Helper (Aperitif Alerts).app"):
+            self.assertTrue((out_helpers / alerts).is_dir())
+            self.assertEqual(read_plist(out_helpers / alerts / "Contents/Info.plist")["CFBundleIdentifier"], alert_id)
+
+        unexpected = BuiltProducts(self.root / "unexpected-helper", product=False)
+        unexpected_helpers = unexpected.browser / "Contents/Frameworks/Chromium Framework.framework/Versions/A/Helpers"
+        write_plist(
+            unexpected_helpers / "Chromium Helper (Unexpected).app/Contents/Info.plist",
+            {"CFBundleDevelopmentRegion": "en", "CFBundleIdentifier": alert_id})
+        write(
+            unexpected_helpers / "Chromium Helper (Unexpected).app/Contents/MacOS/Chromium Helper (Unexpected)",
+            MACHO)
+
+        with self.assertRaisesRegex(
+                SystemExit,
+                r"Chromium Helper \(Unexpected\)\.app.*"
+                r"org\.chromium\.Chromium\.framework\.AlertNotificationService"):
+            unexpected.package("--ui", str(unexpected.ui), "--core", str(unexpected.core))
+        self.assertFalse(any(command[0] == "codesign" for command in unexpected.commands))
 
     def test_a_product_package_signed_for_development_adds_its_entitlements_to_the_engine_signature(self) -> None:
         built = self.products(product=True)

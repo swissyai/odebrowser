@@ -1771,6 +1771,10 @@
     "multi-layout-split-view-and-edge-drag": {
       "category": "new",
       "message": "Arrange Split View in columns, stacked rows, or a 2×2 grid with live multi-axis resizing, top and bottom edge drag-to-split, and Control-Option layout shortcuts."
+    },
+    "chromium-extended-stable-and-package-receipts": {
+      "category": "internal",
+      "message": "Switch Chromium fork tracking to the Extended Stable channel, bind host packaging and release verification to verified cache receipts, and add sandboxed release-script wiring checks."
     }
   }
 }

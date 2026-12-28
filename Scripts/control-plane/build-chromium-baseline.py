@@ -2,6 +2,7 @@
 """Build an externally prepared Chromium baseline without exhausting the host disk."""
 
 import argparse
+import chromium_fork as fork
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +14,9 @@ import time
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path)
+    parser.add_argument("--workspace-lock-fd", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--operation-fd", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--build-generation", help=argparse.SUPPRESS)
     parser.add_argument("--ninja", default="ninja")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--target", default="chrome", help="Ninja target; defaults to the complete browser")
@@ -20,6 +24,7 @@ def main():
     args = parser.parse_args()
     root = args.source.resolve()
     repo = Path(__file__).resolve().parents[2]
+    check = fork.mutation_guard(args, repo, "build-chromium-baseline.py")
     if root == repo or repo in root.parents:
         parser.error("Chromium source and products must be outside the Crest checkout")
     if not (root / "out/CrestBaseline/build.ninja").is_file():
@@ -30,9 +35,10 @@ def main():
     if shutil.disk_usage(root).free < reserve:
         parser.error("Free disk space is below the requested reserve")
 
+    check()
     process = subprocess.Popen(
         [args.ninja, "-C", "out/CrestBaseline", f"-j{args.jobs}", args.target],
-        cwd=root, start_new_session=True,
+        cwd=root, start_new_session=True, pass_fds=fork.writer_fds(args.workspace_lock_fd),
     )
 
     def stop(signum=signal.SIGTERM, _frame=None):

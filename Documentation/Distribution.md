@@ -34,8 +34,11 @@ managed Apple grants or current security fixes. A release needs:
 - the .NET SDK named in `OdeCore/global.json`;
 - `xcodebuild`, `xcodegen`, `hdiutil`, `ditto`, and Xcode's `notarytool` and
   `stapler`;
-- the GitHub CLI, unless the engine is already cached or `ODE_CHROMIUM_APP`
-  names a `Chromium.app` to package instead;
+- the GitHub CLI (`gh`), required for Chromium publication checks even when the
+  engine is already cached;
+- neither `ODE_CHROMIUM_APP` nor `CREST_CHROMIUM_APP` set in the environment
+  (legacy local engine overrides are rejected; only verified published engines
+  are eligible);
 - the Sparkle private key in the login keychain, where `generate_appcast` reads
   it. The matching public key is `SUPublicEDKey` in
   `OdeMac/Configuration/Ode-Info.plist`.
@@ -125,20 +128,23 @@ The marketing version comes from `Config/Version.xcconfig`; set it with
 
 The script:
 
-1. downloads the Chromium engine for the checkout's engine key from the GitHub
-   releases of upstream Crest (`pauljoda/Crest`), checks its SHA-256 checksum,
-   and caches it in `~/Library/Caches/Ode-release/<engine tag>`;
-   `ODE_CHROMIUM_APP` skips the download;
+1. selects the [prebuilt Chromium engine](#prebuilt-chromium-engine) for
+   this checkout, checking the archive and extracted app against the live
+   publication on `swissyai/odebrowser`;
 2. fetches the Developer ID provisioning profile for team `WUMLCL8SAZ` through
    the App Store Connect API, creating it when needed;
-3. writes out `OdeMac/Configuration/Ode-Direct.entitlements` with the team's
-   prefix;
-4. builds the native core (`OdeCore.Native`) and `CrestChromiumUIProduct`,
-   and packages them with the engine through
-   `Scripts/control-plane/package-chromium-host.py --product --distribution
-   --without-cloudkit` as `Ode.app`, signed with the Developer ID identity,
-   hardened runtime, and those entitlements;
-5. verifies the app's signature, bundle identifier, and build number;
+3. merges the team's prefixed entitlements with the provisioning profile
+   in the temporary work directory;
+4. builds `OdeCore.Native` and `CrestChromiumUIProduct`, then passes the
+   original engine selection to `package-chromium-host.py --product --distribution`.
+   The packager checks the source and its copy before adding the host and signing
+   `Ode.app` with the Developer ID identity, hardened runtime and merged
+   entitlements. The script passes `--without-cloudkit` unless the merge
+   reports `with-cloudkit`;
+5. verifies the app's signature, bundle identifier, build number, checkout
+   marketing version, canonical bundled legal notices, host and helper
+   identities, and embedded Chromium framework version and ABI contract
+   fingerprint (`Scripts/verify-release-package.py`);
 6. notarizes and staples the app, then checks it with Gatekeeper;
 7. builds an `Ode` disk image holding the app and an `Applications` link, then
    signs, notarizes and staples it;
@@ -326,19 +332,21 @@ release automation.
 
 ## Prebuilt Chromium engine
 
-Ode consumes the Chromium engine that upstream Crest publishes as GitHub
-releases named `chromium-engine-<key>` on `pauljoda/Crest`
-(`engine_repository` in `release-ode.sh`). The key is a hash over every
-engine input, which `Scripts/control-plane/chromium_engine.py` lists: the
-source lock, the host patch and overlay, the host header, the four contract
-headers and the prepare, apply, configure and build scripts. An engine
-exists for a checkout only while those inputs match a published release byte
-for byte.
+Ode consumes the Chromium engine published as GitHub releases named
+`chromium-engine-<key>` on `swissyai/odebrowser`. These are prereleases
+with `make_latest=false` so the latest app release stays separate.
+The key hashes the paths and
+contents of the files listed by `INPUTS` in
+[`chromium_engine.py`](../Scripts/control-plane/chromium_engine.py),
+including the shared lock, fork and receipt helpers. A changed key requires
+a matching publication.
 
-The core's content filter downloads its scriptlet resources
-(`ublock-resources.json`, pinned by SHA-256 in `FilterLibrary.cs`) from the
-same repository's `ublock-resources-<version>` release, and moves to Ode's own
-release once Ode publishes one.
+The release build requests its locked native content filter from
+`swissyai/odebrowser`. When an archive is unavailable, the build can use the
+existing Rust fallback with the lock's digest check. Separately, the core's
+content filter downloads `ublock-resources.json` from the
+`ublock-resources-<version>` release on `pauljoda/Crest`. Its SHA-256 is
+pinned in `FilterLibrary.cs`.
 
 To see which release a checkout needs and whether it is published:
 
@@ -347,20 +355,36 @@ python3 Scripts/control-plane/chromium_engine.py tag
 python3 Scripts/release-preflight.py --online > /absolute/evidence/preflight.json
 ```
 
-`release-ode.sh --check` also reports when the engine is neither cached nor
-downloadable.
+`release-ode.sh --check` checks local prerequisites only. It requires `gh`
+and rejects both `ODE_CHROMIUM_APP` and `CREST_CHROMIUM_APP`, even if empty.
+It does not inspect the cache or contact the release provider.
 
-When the key has no published release, because an engine input changed in
-this repository or the upstream release is gone, either:
+For a release, `Scripts/control-plane/chromium_cache.py` uses `gh` to confirm
+the publication and both sidecars on every selection, including cache hits.
+The cache directory is `~/Library/Caches/Ode-release/<engine tag>`. Allow
+disk space for both the archive and the extracted app for every cached key.
 
-- build the engine from the pinned recipe as
-  [Fork maintenance](../CrestEngines/Chromium/ForkMaintenance.md) describes,
-  then point `ODE_CHROMIUM_APP` at the built `Chromium.app` when running
-  `release-ode.sh`; or
-- publish that build with
-  `Scripts/control-plane/publish-chromium-engine.py --repository <owner/repo>`
-  and set `engine_repository` in `release-ode.sh` to the same repository, so
-  later releases download it.
+- On a miss, the selector checks the archive size and SHA-256 before extraction.
+  It verifies the whole bundle against the published manifest before writing
+  `verified.json`.
+- On reuse, the selector checks this record against the live release and
+  verifies both the retained archive and `extracted/Chromium.app` again.
+  It stops on incomplete, modified, stale or legacy entries and leaves them
+  intact for inspection.
+- For `--distribution`, the packager requires the original `--engine-selection`
+  token. It repeats selection against `swissyai/odebrowser` immediately before
+  copying. The token alone cannot authorize a bundle.
+- Before modifying the copy, the packager checks its entire manifest against
+  that publication. A mismatch stops host installation, marker writes and
+  signing. This check covers the initial copy. The transformed and signed app
+  still needs separate validation.
+
+A missing release blocks selection. See
+[Fork maintenance](../CrestEngines/Chromium/ForkMaintenance.md) for the managed
+build and publication requirements. Release selection, packaging, discovery,
+preflight and engine publication share `REPOSITORY` in `chromium_engine.py`.
+An explicit metadata check against a different repository cannot authorize
+its engine for distribution.
 
 The engine's own README covers its inputs and packaging; see "Releasing" in
 [the Chromium engine README](../CrestEngines/Chromium/README.md).

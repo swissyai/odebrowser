@@ -8,6 +8,30 @@ See the [engine guide](../../HelpCenter/docs/browsing/engines.md) for migration,
 supported features, and current limits, and [Distribution](../../Documentation/Distribution.md)
 for the release procedure.
 
+## Check an existing engine offline
+
+From the repository root, point the checker at the actual build inputs and app.
+Use the Chromium source tree with the host headers applied for that build.
+
+```bash
+python3 -B Scripts/control-plane/check-chromium-compatibility.py \
+  --compare-git-ref HEAD \
+  --provenance /path/to/engine.zip.json \
+  --engine-source /path/to/chromium/src \
+  --engine-app /path/to/Ode.app
+```
+
+The JSON report compares the full engine key, lock recipe, generated contracts,
+host headers and embedded framework. Missing evidence or a mismatch blocks the
+check. A whitespace edit in an engine input changes the key. Review that diff
+before choosing a build. Do not relabel an old artifact to make its key match.
+
+A pass establishes consistency of the supplied evidence only. Check the archive
+digest against a trusted release, verify security fixes against the current
+[Mac stable channel](https://chromereleases.googleblog.com/search/label/Stable%20updates),
+and test the actual host and engine together. Finding contract bytes in the
+framework cannot establish which ABI the running code exposes.
+
 ## Maintained fork
 
 Ode maintains a patch fork of plain Chromium in this repository. Google's
@@ -18,7 +42,9 @@ They are build products, not the source of truth. Keeping the fork here lets a
 change to the engine contract and its Swift caller be reviewed together.
 
 `fork.json` defines the upstream release channel, integration branch, and
-automatic release channel: Ode follows Chrome's Stable releases for Mac.
+automatic release channel: Ode follows Chrome's Extended Stable releases for Mac
+(8-week major milestones with full upstream security patches, reducing major
+rebase churn while preserving rapid security updates).
 `source.lock.json` pins the complete upstream recipe; `host-inputs.json` records
 the inputs and outputs of Ode's patches. A new upstream release must apply
 every existing Ode hunk without fuzz. A conflict, new toolchain requirement,
@@ -563,9 +589,10 @@ host restores its core-managed Spaces directly, without Chrome's profile picker.
 
 Ode is released with `Scripts/release-ode.sh`, as
 [Distribution](../../Documentation/Distribution.md) describes. The script
-downloads the prebuilt engine published for the checkout's engine key, builds
-the native core and `CrestChromiumUIProduct`, and packages the product with
-`package-chromium-host.py --product --distribution`: every executable, library
+selects and verifies the prebuilt engine published for the checkout's engine
+key, builds the native core and `CrestChromiumUIProduct`, then passes the
+selection to `package-chromium-host.py --product --distribution`. The packager
+checks both the selection and the copy before modifying it. Every executable, library
 and bundle is signed innermost first with the hardened runtime and a secure
 timestamp, the renderer and GPU helpers keep Chromium's JIT entitlement, and
 the app receives Ode's direct-distribution entitlements over Chromium's device
@@ -575,17 +602,23 @@ published.
 
 ### Engine releases Ode consumes
 
-Ode downloads the engine from upstream Crest's GitHub releases, named
-`chromium-engine-<key>` on `pauljoda/Crest` (`engine_repository` in
-`Scripts/release-ode.sh`). `python3 Scripts/control-plane/chromium_engine.py tag`
-prints the release a checkout needs, and
-`python3 Scripts/release-preflight.py --online` confirms that it is published
-and consistent with the checkout. Any change to an engine input in this
-repository produces a key with no published release. Then build the engine as
-[Fork maintenance](ForkMaintenance.md) describes and either point
-`ODE_CHROMIUM_APP` at the built `Chromium.app` for `release-ode.sh`, or publish
-it with `publish-chromium-engine.py --repository <owner/repo>` and set
-`engine_repository` to that repository.
+Ode consumes prebuilt engines published as GitHub releases named
+`chromium-engine-<key>` on `swissyai/odebrowser`. These prereleases hold
+`Ode-Chromium-Engine-<key>-arm64.zip`, its checksum and provenance.
+`python3 Scripts/control-plane/chromium_engine.py tag`
+prints the tag a checkout needs. Use `python3 Scripts/release-preflight.py --online`
+to check the publication metadata for the default repository. For a different
+repository, pass the matching `--repository <owner/repo>`.
+
+Every release requires online confirmation through `gh`, including cache hits.
+The selector rejects `ODE_CHROMIUM_APP` and `CREST_CHROMIUM_APP`. It retains
+both the archive and the extracted app, verifies their bytes against the
+publication, and leaves invalid entries intact for inspection. The packager
+repeats selection with the original token against `swissyai/odebrowser` and
+checks the copied engine against the published manifest before adding the host.
+The final signed app needs its own validation. See
+[Prebuilt Chromium engine](../../Documentation/Distribution.md#prebuilt-chromium-engine)
+for cache layout and recovery limits.
 
 Stable promotion still needs a signed upgrade from each supported previous
 composition, a restart that preserves profiles and session data, and the
@@ -594,15 +627,16 @@ notification delivery through the native app. A headless engine smoke check
 does not validate those host integrations. Keep the Help Center's Safe Browsing,
 Web Push and protected video limits accurate when publishing.
 
-`Scripts/control-plane/chromium_engine.py` names the engine by a key over every
-engine input: the source lock, the host patch and its input hashes, the overlay,
-the host header, the contract headers and the scripts that prepare, configure
-and build it. After changing any of them, apply the host, build, and publish
-from the build Mac:
+The engine key covers every file selected by `INPUTS` in
+[`chromium_engine.py`](../../Scripts/control-plane/chromium_engine.py),
+including the source lock, host patches, overlay, headers and shared build
+helpers. Publication requires a completed managed build from the
+[maintenance workflow](ForkMaintenance.md). On the build Mac, use the
+canonical managed source path and the Ode repository.
 
 ```
 python3 Scripts/control-plane/publish-chromium-engine.py \
-  --source <chromium src> --ninja <chromium-tools>/bin/ninja
+  --source <managed-source> --ninja <chromium-tools>/bin/ninja --repository swissyai/odebrowser
 ```
 
 It refuses to publish unless the checkout holds this branch's patch output,

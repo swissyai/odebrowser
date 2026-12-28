@@ -34,11 +34,32 @@ class ReleasePreflightTests(unittest.TestCase):
                            "pgoSHA256": "d" * 64, "archiveSHA256": self.digest, "sourceCommit": "e" * 40}
         self.checksum = f"{self.digest}  {self.asset}\n"
 
+    def bind(self):
+        self.lock.update(schemaVersion=2, dependencies=[], cipd={}, crestPatches={})
+        self.lock.pop("ungoogledMac", None)
+        self.lock["chromium"].update(sourceArchive="fixture", sourceArchiveSha256="f" * 64)
+        self.provenance.pop("upstreamCommit", None)
+        self.provenance["sourceArchiveSHA256"] = "f" * 64
+        self.provenance["build"] = self.build(self.key, "4" * 64)
+        self.release.update(id=5, body=preflight.artifact.notes(self.provenance))
+        for i, item in enumerate(self.release["assets"], 1):
+            item["id"] = i
+        for item, data in zip(self.release["assets"][1:], (self.checksum.encode(), json.dumps(self.provenance).encode())):
+            item.update(size=len(data), digest="sha256:" + hashlib.sha256(data).hexdigest())
+
+    def build(self, key, preparation):
+        return dict(schemaVersion=1, engineKey=key, preparationKey=preparation, generation="3" * 32,
+                    commit="e" * 40, argsSHA256="2" * 64, architecture="arm64",
+                    bundle=dict(sha256="1" * 64, bytes=123, entries=9))
+
     def evaluate(self, archive=None):
         return preflight.inspect_publication(self.release, self.provenance, self.checksum,
-                                             self.lock, self.key, archive)
+                                             self.lock, self.key, archive, preparation="4" * 64,
+                                             raw=json.dumps(self.provenance).encode())
 
     def test_metadata_match_does_not_attest_downloaded_bytes_or_runtime(self):
+        self.assertEqual(self.evaluate()["status"], "blocked")
+        self.bind()
         result = self.evaluate()
         self.assertEqual(result["status"], "metadata_matched")
         self.assertEqual(result["archive_integrity"], "not_checked")
@@ -46,6 +67,8 @@ class ReleasePreflightTests(unittest.TestCase):
         self.assertEqual(result["security_freshness"], "not_assessed")
 
     def test_mismatched_full_key_recipe_digest_and_checksum_fail_closed(self):
+        self.bind()
+        self.assertEqual(self.evaluate()["status"], "metadata_matched")
         for field in ("engineKey", "chromium", "upstreamCommit", "configuration", "sdkVersion", "pgoSHA256",
                       "archiveSHA256", "sourceCommit", "schemaVersion"):
             with self.subTest(field=field):
@@ -65,6 +88,8 @@ class ReleasePreflightTests(unittest.TestCase):
         self.lock["chromium"]["sourceArchiveSha256"] = "f" * 64
         del self.provenance["upstreamCommit"]
         self.provenance["sourceArchiveSHA256"] = "f" * 64
+        self.assertEqual(self.evaluate()["status"], "blocked")
+        self.bind()
         result = self.evaluate()
         self.assertEqual(result["status"], "metadata_matched")
         self.assertEqual(result["archive_integrity"], "not_checked")
@@ -84,6 +109,101 @@ class ReleasePreflightTests(unittest.TestCase):
         self.provenance["sourceArchiveSHA256"] = "f" * 64
         self.provenance["schemaVersion"] = 2
         self.assertIn("Provenance mismatch: schemaVersion", self.evaluate()["problems"])
+
+    def architecture_lock(self):
+        lock = copy.deepcopy(self.lock)
+        lock["schemaVersion"] = 2
+        del lock["ungoogledMac"]
+        lock["chromium"]["sourceArchiveSha256"] = "f" * 64
+        arm_digest = lock["performanceInputs"].pop("pgoSHA256")
+        suffix = "8059-1796161650-" + "1" * 40 + "-" + "2" * 40 + ".profdata"
+        lock["architectures"] = {
+            "x64": {"output": "out/CrestBaseline-x64", "pgoProfileFile": "chrome/build/mac.pgo.txt",
+                    "pgoProfile": "chrome-mac-" + suffix, "pgoSHA256": "9" * 64},
+            "arm64": {"output": "out/CrestBaseline", "pgoProfileFile": "chrome/build/mac-arm.pgo.txt",
+                      "pgoProfile": "chrome-mac-arm-" + suffix, "pgoSHA256": arm_digest},
+        }
+        return lock
+
+    def test_multiarch_lock_binds_arm64_even_when_x64_is_first(self):
+        self.lock = self.architecture_lock()
+        del self.provenance["upstreamCommit"]
+        self.provenance["sourceArchiveSHA256"] = "f" * 64
+        self.bind()
+        self.assertEqual(self.evaluate()["status"], "metadata_matched")
+        self.provenance["pgoSHA256"] = self.lock["architectures"]["x64"]["pgoSHA256"]
+        self.assertIn("Provenance mismatch: pgoSHA256", self.evaluate()["problems"])
+
+    def test_invalid_architectures_cannot_fall_back_to_flat_digest(self):
+        for lock in (self.lock, self.architecture_lock()):
+            lock["performanceInputs"]["pgoSHA256"] = "d" * 64
+            lock.pop("architectures", None)
+            self.assertEqual(preflight.publication_recipe(lock)["pgoSHA256"], "d" * 64)
+            for value in (None, False, [], {}, {"x64": {}}, {"riscv": {}}, self.architecture_lock()["architectures"]):
+                with self.subTest(schema=lock["schemaVersion"], value=value), self.assertRaises(ValueError):
+                    preflight.publication_recipe(dict(lock, architectures=value))
+
+    def test_conflicting_architecture_cannot_match_an_arm64_receipt(self):
+        self.bind()
+        self.assertEqual(self.evaluate()["status"], "metadata_matched")
+        for field in ("architecture", "arch", "target_cpu"):
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):
+                    preflight.publication_recipe(dict(self.lock, **{field: "x64"}))
+                result = preflight.inspect_publication(self.release, dict(self.provenance, **{field: "x64"}),
+                                                       self.checksum, self.lock, self.key)
+                self.assertIn("Provenance architecture conflicts with the arm64 artifact", result["problems"])
+                self.assertEqual(result["status"], "blocked")
+
+    def test_provenance_cannot_add_a_second_profile_identity(self):
+        x64 = self.architecture_lock()["architectures"]["x64"]
+        self.bind()
+        for field in ("output", "pgoProfileFile", "pgoProfile"):
+            for value in (x64[field], None):
+                with self.subTest(field=field, value=value):
+                    result = preflight.inspect_publication(self.release, self.provenance | {field: value},
+                                                           self.checksum, self.lock, self.key)
+                    self.assertIn("Unsupported PGO provenance fields: " + field, result["problems"])
+                    self.assertEqual(result["status"], "blocked")
+        self.assertEqual(self.evaluate()["status"], "metadata_matched")
+
+    def test_legacy_arm64_profile_cannot_be_replaced_with_x64(self):
+        inputs = self.lock["performanceInputs"]
+        inputs["pgoProfile"] = self.architecture_lock()["architectures"]["x64"]["pgoProfile"]
+        with self.assertRaises(ValueError):
+            preflight.publication_recipe(self.lock)
+
+    def test_architecture_records_require_complete_unambiguous_profile_data(self):
+        original = self.architecture_lock()
+        self.assertEqual(preflight.publication_recipe(original)["pgoSHA256"], "d" * 64)
+        for arch in ("arm64", "x64"):
+            for field in ("output", "pgoProfileFile", "pgoProfile", "pgoSHA256"):
+                other = "x64" if arch == "arm64" else "arm64"
+                for bad in (None, True, "", "../wrong", original["architectures"][other][field]):
+                    with self.subTest(arch=arch, field=field, bad=bad):
+                        lock = copy.deepcopy(original)
+                        record = lock["architectures"][arch]
+                        if bad is None:
+                            del record[field]
+                        else:
+                            record[field] = bad
+                        with self.assertRaises(ValueError):
+                            preflight.publication_recipe(lock)
+        for path, value in (
+            ("architectures", {}), ("architectures", {"x64": original["architectures"]["x64"]}),
+            ("architectures.mips", {}), ("architectures.arm64", None),
+            ("architectures.arm64.pgoSHA256", "A" * 64), ("architectures.arm64.cpu", "x64"),
+            ("performanceInputs.pgoSHA256", "d" * 64), ("performanceInputs.pgoProfile", "other"),
+            ("performanceBuildArguments", {"target_cpu": "x64"}), ("buildArguments", {"target_cpu": None}),
+        ):
+            with self.subTest(path=path, value=value):
+                lock = copy.deepcopy(original)
+                obj = lock
+                for part in path.split(".")[:-1]:
+                    obj = obj[part]
+                obj[path.split(".")[-1]] = value
+                with self.assertRaises(ValueError):
+                    preflight.publication_recipe(lock)
 
     def test_schema1_still_requires_upstream_commit_even_with_source_archive(self):
         self.lock["chromium"]["sourceArchiveSha256"] = "f" * 64
@@ -132,7 +252,8 @@ class ReleasePreflightTests(unittest.TestCase):
                      (dict(self.lock, ungoogledMac={}), "Invalid source lock field: ungoogledMac.commit"),
                      (dict(self.lock, schemaVersion=2), "Invalid source lock field: chromium.sourceArchiveSha256")]
             inputs = [(json.dumps(lock), problem) for lock, problem in cases]
-            inputs += [("{", "Invalid source lock JSON:"), (None, "source.lock.json")]
+            inputs += [('{"architectures":null,"architectures":{}}', "Invalid source lock JSON: duplicate"),
+                       ("{", "Invalid source lock JSON:"), (None, "source.lock.json")]
             for content, problem in inputs:
                 with self.subTest(content=content):
                     if content is None:
@@ -150,6 +271,8 @@ class ReleasePreflightTests(unittest.TestCase):
                     self.assertTrue(any(problem in item for item in report["publication"]["problems"]), report)
 
     def test_missing_draft_wrong_tag_duplicate_or_incomplete_assets_are_not_published(self):
+        self.bind()
+        self.assertEqual(self.evaluate()["status"], "metadata_matched")
         for change in ({"draft": True}, {"tag_name": "other"}, {"published_at": None}, {"assets": []},
                        {"assets": self.release["assets"] * 2}, {"body": "wrong full key"}):
             original = copy.deepcopy(self.release)
@@ -211,11 +334,15 @@ class ReleasePreflightTests(unittest.TestCase):
             self.release["assets"][0]["digest"] = "sha256:" + self.digest
             self.provenance["archiveSHA256"] = self.digest
             self.checksum = f"{self.digest}  {self.asset}\n"
+            self.bind()
+            self.release["assets"][0]["size"] = archive.stat().st_size + 1
+            self.assertEqual(self.evaluate(archive)["status"], "blocked")
+            self.release["assets"][0]["size"] = archive.stat().st_size
             result = self.evaluate(archive)
             self.assertEqual(result["status"], "archive_matched")
             self.assertEqual(result["archive_integrity"], "matched")
             self.assertEqual(result["runtime_capability"], "not_tested")
-            archive.write_bytes(b"replaced engine")
+            archive.write_bytes(b"x" * archive.stat().st_size)
             self.assertEqual(self.evaluate(archive)["status"], "blocked")
 
     def test_sidecar_digest_rejects_replaced_recorded_evidence(self):
@@ -248,10 +375,11 @@ class ReleasePreflightTests(unittest.TestCase):
         else:
             self.assertEqual(lock["schemaVersion"], 2)
             provenance["sourceArchiveSHA256"] = lock["chromium"]["sourceArchiveSha256"]
-        release = {"tag_name": preflight.chromium_engine.release_tag(key), "draft": False,
-                   "published_at": "2026-10-22T21:52:38Z", "body": key,
-                   "assets": [{"name": asset + suffix, "state": "uploaded", "size": 100,
-                               "digest": "sha256:" + self.digest} for suffix in ("", ".sha256", ".json")]}
+        provenance["build"] = self.build(key, preflight.preparation_key(repo, lock))
+        release = {"tag_name": preflight.chromium_engine.release_tag(key), "draft": False, "id": 1,
+                   "published_at": "2026-10-22T21:52:38Z", "body": preflight.artifact.notes(provenance),
+                   "assets": [{"name": asset + suffix, "id": i, "state": "uploaded", "size": 100,
+                               "digest": "sha256:" + self.digest} for i, suffix in enumerate(("", ".sha256", ".json"), 1)]}
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             release_path = directory / "release.json"
@@ -308,6 +436,7 @@ class ReleasePreflightTests(unittest.TestCase):
         key = preflight.chromium_engine.engine_key(repo)
         asset = preflight.chromium_engine.asset_name(key)
         release = copy.deepcopy(self.release)
+        release.update(id=1, tag_name=preflight.chromium_engine.release_tag(key))
         for item, suffix in zip(release["assets"], ("", ".sha256", ".json")):
             item["name"] = asset + suffix
             item["id"] = 1
@@ -327,10 +456,10 @@ class ReleasePreflightTests(unittest.TestCase):
                     record = copy.deepcopy(release)
                     if field == "assets":
                         record[field] = value
-                        problem = "Invalid release asset metadata"
+                        problem = "Expected exactly three engine release assets"
                     else:
                         record["assets"][2][field] = value
-                        problem = "Missing, duplicate or oversized metadata sidecar: " + asset + ".json"
+                        problem = "Invalid, duplicate or incomplete engine asset"
                     release_path.write_text(json.dumps(record))
                     calls_path.write_text("")
                     result = subprocess.run(

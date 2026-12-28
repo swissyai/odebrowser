@@ -34,7 +34,6 @@ set -euo pipefail
 #   ODE_ASC_ISSUER_ID   App Store Connect issuer id (required for a team key)
 #   ODE_ASC_KEY_PATH    the key's .p8 file (default ~/.appstoreconnect/AuthKey.p8)
 #   ODE_BUILD_NUMBER    CFBundleVersion (default: UTC date and time, YYYYMMDDHHMM)
-#   ODE_CHROMIUM_APP    a Chromium.app to package instead of the published engine
 #   ODE_SPARKLE_BIN     folder holding Sparkle's generate_appcast
 #   ODE_DMGBUILD        dmgbuild executable; when set, the disk image gets the
 #                       themed window from Scripts/disk-image (otherwise a plain
@@ -60,7 +59,6 @@ cd "$repository_root"
 team_id="WUMLCL8SAZ"
 bundle_identifier="com.odebrowser.ode"
 entitlements_source="OdeMac/Configuration/Ode-Direct.entitlements"
-engine_repository="crest-browser/Crest"
 feed_prefix="https://odebrowser.com/updates/"
 
 check_only=false
@@ -121,18 +119,10 @@ if [[ -z "$sparkle_bin" ]]; then
   print "Sparkle's tools are not resolved yet; the build resolves them."
 fi
 
-engine_app="${ODE_CHROMIUM_APP:-}"
-if [[ -z "$engine_app" ]]; then
-  engine_tag="$(python3 Scripts/control-plane/chromium_engine.py tag)"
-  engine_asset="$(python3 Scripts/control-plane/chromium_engine.py asset)"
-  engine_cache="$HOME/Library/Caches/Ode-release/$engine_tag"
-  engine_app="$engine_cache/Chromium.app"
-  if [[ ! -d "$engine_app" ]]; then
-    command -v gh >/dev/null || need "Install the GitHub CLI to download $engine_tag, or set ODE_CHROMIUM_APP."
-  fi
-elif [[ ! -f "$engine_app/Contents/Info.plist" ]]; then
-  need "No Chromium.app at $engine_app."
+if (( ${+ODE_CHROMIUM_APP} || ${+CREST_CHROMIUM_APP} )); then
+  need "Remove legacy Chromium overrides. Only verified published engines are eligible."
 fi
+command -v gh >/dev/null || need "Install the GitHub CLI for Chromium publication checks."
 
 if (( ${#problems} )); then
   print -u2 "Ode cannot be released yet:"
@@ -157,15 +147,16 @@ auth=(-allowProvisioningUpdates
   -authenticationKeyIssuerID "$ODE_ASC_ISSUER_ID")
 notary=(--key "$key_path" --key-id "$ODE_ASC_KEY_ID" --issuer "$ODE_ASC_ISSUER_ID")
 
-if [[ ! -d "$engine_app" ]]; then
-  print "Downloading Chromium engine $engine_tag..."
-  gh release download "$engine_tag" --repo "$engine_repository" \
-    --pattern "$engine_asset" --pattern "${engine_asset}.sha256" --dir "$work/engine"
-  (cd "$work/engine" && shasum -a 256 -c "${engine_asset}.sha256")
-  ditto -x -k "$work/engine/$engine_asset" "$work/engine/extracted"
-  mkdir -p "${engine_cache:h}"
-  mv "$work/engine/extracted" "$engine_cache"
-fi
+# Release builds use Ode's locked filter archive regardless of developer overrides.
+export ODE_CONTENT_FILTER_REPOSITORY="swissyai/odebrowser"
+engine_tag="$(python3 Scripts/control-plane/chromium_engine.py tag)"
+engine_cache="$HOME/Library/Caches/Ode-release/$engine_tag"
+engine_app="$engine_cache/extracted/Chromium.app"
+engine_selection="$(python3 Scripts/control-plane/chromium_cache.py --entry "$engine_cache")"
+[[ "$engine_selection" =~ '^[0-9a-f]{64}$' ]] || {
+  print -u2 "Invalid Chromium cache selection token."
+  exit 1
+}
 
 print "Fetching the Developer ID provisioning profile..."
 # Registers the bundle identifier and creates the profile on first use; this
@@ -202,12 +193,19 @@ automatic_updates=(--automatic-updates)
 [[ "${ODE_PRIVATE_RELEASE:-}" == 1 ]] && automatic_updates=()
 ODE_DEFAULT_UPDATE_CHANNEL=stable python3 Scripts/control-plane/package-chromium-host.py \
   --browser "$engine_app" --product --distribution "${automatic_updates[@]}" \
+  --engine-selection "$engine_selection" \
   --ui "$ui" --core "$core" \
   --entitlements "$work/entitlements.plist" \
   --provisioning-profile "$work/profile.provisionprofile" "${cloudkit_args[@]}" \
   --signing-identity "$identity_hash" \
   --output "$app"
 codesign --verify --deep --strict "$app"
+verify_updates=(--automatic-updates)
+[[ "${ODE_PRIVATE_RELEASE:-}" == 1 ]] && verify_updates=(--no-automatic-updates)
+python3 -I Scripts/verify-release-package.py "$app" \
+  --build-number "$build_number" \
+  --bundle-id "$bundle_identifier" \
+  --channel stable "${verify_updates[@]}"
 [[ "$(defaults read "$app/Contents/Info" CFBundleIdentifier)" == "$bundle_identifier" ]]
 [[ "$(defaults read "$app/Contents/Info" CFBundleVersion)" == "$build_number" ]]
 version="$(defaults read "$app/Contents/Info" CFBundleShortVersionString)"

@@ -64,6 +64,9 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("OdeCore/src/OdeCore/Contracts/Passkeys/PasskeyAccessStatus.cs", "person.badge.key"): PASSKEYS,
     ("OdeCore/src/OdeCore/Contracts/Passkeys/PasskeyAccessStatus.cs", "person.badge.key.fill"): PASSKEYS,
     ("OdeMac/Features/Settings/Models/BrowserSystemPermission.swift", "person.badge.key.fill"): PASSKEYS,
+    ("OdeShared/Features/Credentials/BrowserPasskeyAccessView/BrowserPasskeyAccessView.swift",
+     "touchid"): "Touch ID for local passkeys",
+    ("OdeMac/Infrastructure/DataPortability/BrowserExportFolderWatcher.swift", "icloud"): NOT_A_SYMBOL,
     ("OdeCore/src/OdeCore/Contracts/Portability/ImportSource.cs", "safari"): "importing from Safari",
     ("OdeShared/Infrastructure/Core/Seeds/Fixtures/SessionPreviewSeed.swift", "swift"):
         "the Swift.org and SwiftUI tabs of the sample session",
@@ -76,6 +79,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("OdeCore/src/OdeCore/Contracts/Search/BuiltInSearchProvider.cs", "translate"): NOT_A_SYMBOL,
     ("OdeMac/Infrastructure/WebKit/BrowserLinkContextContentBridge.swift", "video"): NOT_A_SYMBOL,
     ("OdeCore/src/OdeCore/Domain/Palette/Finders/MediaFinder.cs", "video"): NOT_A_SYMBOL,
+    ("OdeCore/src/OdeCore/Domain/Palette/LocalArtifactKind.cs", "video"): NOT_A_SYMBOL,
     ("OdeShared/Application/MediaSessions/BrowserMediaSessionStore.swift", "video"): NOT_A_SYMBOL,
     ("OdeShared/Infrastructure/WebKit/MediaSessions/MediaSessionContentBridge.swift", "video"): NOT_A_SYMBOL,
     ("OdeMac/Infrastructure/WebKit/BrowserPage+HostedWebNotifications.swift", "message"): NOT_A_SYMBOL,

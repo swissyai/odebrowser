@@ -7,8 +7,14 @@ from pathlib import Path
 import re
 import sys
 
-from chromium_fork import ENGINE, REPO, read_json, run
+from chromium_fork import ENGINE, REPO, read_json, run as command
 import chromium_engine
+import chromium_artifact as artifact
+import chromium_receipt as receipts
+
+
+def run(*args, **kwargs):
+    return command(*args, cwd=REPO, **kwargs)
 
 
 def automatic_release_allowed(policy, *, enabled, default_branch, major_update):
@@ -48,13 +54,21 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.base_sha):
         parser.error("Expected an immutable base commit")
+    # This workflow commits the changed inputs after building. Bind that handoff
+    # to the original completed receipt before any branch or checkout mutation.
+    with artifact.managed_source(REPO, args.source) as (_, row):
+        if row["commit"] != args.base_sha:
+            parser.error("Managed build was made against a different update base")
+        receipt_id = artifact.sha(receipts.encode(row))
     policy = read_json(REPO / ENGINE / "fork.json")
     base = policy["integrationBranch"]
     version = read_json(REPO / ENGINE / "source.lock.json")["chromium"]["version"]
     branch = f"codex/chromium-upstream-{version}-{args.base_sha[:12]}"
-    allowed_paths = {str(ENGINE / "source.lock.json"), str(ENGINE / "host-inputs.json")}
+    allowed_paths = artifact.UPDATE_INPUTS
+    if run("git", "diff", "--cached", "--name-only", capture=True).strip():
+        parser.error("Unexpected staged files before upstream publication")
     changed = set(run("git", "diff", "--name-only", capture=True).splitlines())
-    if not changed or not changed <= allowed_paths:
+    if str(ENGINE / "source.lock.json") not in changed or not changed <= allowed_paths:
         parser.error("Upstream preparation changed unexpected files, or produced no update")
     if run("git", "ls-files", "--others", "--exclude-standard", capture=True).strip():
         parser.error("Unexpected untracked files in the update checkout")
@@ -73,12 +87,16 @@ def main():
         parser.error(str(error))
     run("git", "add", *sorted(allowed_paths), "Config/Version.xcconfig", "Documentation/ReleaseNotes.json")
     run(REPO / "Scripts/check-version.sh", "--fix-commit")
+    artifact.require_update_paths(run("git", "diff", "--cached", "--no-renames", "--name-only", capture=True))
     run("git", "commit", "-s", "-m", f"Update Chromium to {version}")
     head = run("git", "rev-parse", "HEAD", capture=True).strip()
     # A branch is never pushed until its engine is available by the exact input key.
     run(sys.executable, REPO / "Scripts/control-plane/publish-chromium-engine.py",
-        "--source", args.source, "--ninja", args.ninja, "--repository", args.repository)
-    run("git", "push", "origin", f"HEAD:refs/heads/{branch}")
+        "--source", args.source, "--ninja", args.ninja, "--repository", args.repository,
+        "--update-receipt", f"{head}:{receipt_id}")
+    if run("git", "rev-parse", "HEAD", capture=True).strip() != head:
+        parser.error("Update checkout moved during publication")
+    run("git", "push", "origin", f"{head}:refs/heads/{branch}")
     body = (f"Updates the maintained Chromium fork to Chrome {version}"
             f"{', a new Chromium milestone' if args.major_update else ''}.\n\n"
             "Ode's unchanged patches applied without fuzz, and the performance engine built successfully. "

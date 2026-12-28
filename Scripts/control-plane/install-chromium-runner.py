@@ -7,13 +7,14 @@ import platform
 import socket
 import subprocess
 
+import chromium_engine
 from chromium_fork import REPO, RUNNER_WORK, download, run, sha256, validate_workspace
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=Path, default=Path.home() / "Dev/CrestChromium")
-    parser.add_argument("--repository", default="pauljoda/Crest")
+    parser.add_argument("--repository", default=chromium_engine.REPOSITORY)
     args = parser.parse_args()
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         parser.error("The Chromium runner requires an Apple Silicon Mac")

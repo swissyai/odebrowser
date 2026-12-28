@@ -15,6 +15,8 @@ import hashlib
 from pathlib import Path
 import re
 
+REPOSITORY = "swissyai/odebrowser"
+
 INPUTS = (
     "CrestEngines/Chromium/source.lock.json",
     "CrestEngines/Chromium/host-inputs.json",
@@ -26,6 +28,9 @@ INPUTS = (
     "CrestContracts/include/crest_engine.h",
     "CrestContracts/include/crest_engine_contract.h",
     "CrestCore/native/ContentFilter/include/crest_content_filter.h",
+    "Scripts/control-plane/chromium_lock.py",
+    "Scripts/control-plane/chromium_fork.py",
+    "Scripts/control-plane/chromium_receipt.py",
     "Scripts/control-plane/prepare-chromium.py",
     "Scripts/control-plane/apply-chromium-host.py",
     "Scripts/control-plane/configure-chromium.py",
@@ -92,7 +97,7 @@ def release_tag(key: str) -> str:
 
 
 def asset_name(key: str) -> str:
-    return f"Crest-Chromium-Engine-{key[:16]}-arm64.zip"
+    return f"Ode-Chromium-Engine-{key[:16]}-arm64.zip"
 
 
 def main():

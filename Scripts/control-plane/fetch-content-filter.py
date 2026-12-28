@@ -117,7 +117,7 @@ def main():
     parser.add_argument("--runtime", required=True, choices=[*content_filter.TARGETS, "host"])
     parser.add_argument("--cache", type=Path, default=Path(os.environ.get(
         "ODE_CONTENT_FILTER_CACHE", content_filter.REPOSITORY / "OdeCore/artifacts/content-filter")))
-    parser.add_argument("--repository", default=os.environ.get("ODE_CONTENT_FILTER_REPOSITORY", "pauljoda/Crest"))
+    parser.add_argument("--repository", default=os.environ.get("ODE_CONTENT_FILTER_REPOSITORY", "swissyai/odebrowser"))
     args = parser.parse_args()
 
     from_source = os.environ.get("ODE_CONTENT_FILTER_FROM_SOURCE") == "1"
