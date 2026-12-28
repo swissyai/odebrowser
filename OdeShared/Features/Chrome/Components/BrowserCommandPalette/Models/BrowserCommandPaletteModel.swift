@@ -118,6 +118,9 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     private var isCopySessionActive = true
     private var translationResult: PaletteTranslationResult?
     private var generativeResult: PaletteGenerativeResult?
+    /// Progressive on-device text streamed for `.nonnumeric` private answers
+    /// before the final validated `generativeResult` arrives. Never copyable.
+    private(set) var streamingGenerativeText: String?
     private var shownAnswerRequiresAskOde = false
     @ObservationIgnored private var generationTask: Task<Void, Never>?
     @ObservationIgnored private var pendingGeneration: BrowserPalettePendingGeneration?
@@ -912,6 +915,15 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
         return true
     }
 
+    /// Runs private local structured extraction (`@extract`) for the active
+    /// page or visible Split View panes and copies the result to the clipboard.
+    func extractPage(_ row: PaletteRow) -> Bool {
+        guard isCompletionSourceAvailable, browser.workspaceModel?.kind.isPractice != true,
+            let format = row.extractFormat, let commands
+        else { return false }
+        return commands.extractPage(format, focus: query.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// Where `row` opens while the person holds the keys they hold: where the
     /// keys choose for a row whose activation lets them, else here. Shift on
     /// a search with a first result opens that result, as in Arc, or the
@@ -986,7 +998,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
             provider: activeProvider?.seed,
             scope: activeScope, allowsCompletion: completionEditing.canPropose(for: text),
             pasteboard: text.isEmpty || text == openedWith ? pasteboard : nil, definition: nil, webSummary: nil,
-            spaceID: destination?.paletteSpaceID, translation: nil, generative: nil)
+            spaceID: destination?.paletteSpaceID, translation: nil, generative: nil, semanticMatches: nil)
     }
 
     private func offersCommands(for text: String) -> Bool {
@@ -1029,6 +1041,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
             else { return }
             guard canApply(asked) else { return }
             show(answer, for: asked)
+            if await enrichLocalSemanticRecall(question: question, for: asked) { return }
             if await answerOnDevice(answer, question: question, for: asked) { return }
             if let term = answer.definitionTerm, let definition = await lookups.definition(term) {
                 question = question.answering(definition: definition)
@@ -1039,33 +1052,43 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
             // A preference change must not turn the same already-private
             // input into a background network query. A new edit owns new intent.
             guard !keepsQueryPrivate else { return }
-            let address = answer.suggestionAddress.flatMap(URL.init(string:))
-            let lookup = answer.webLookup
-            guard address != nil || lookup != nil else { return }
-            do {
-                try await Task.sleep(for: lookups.suggestionDebounce)
-            } catch {
-                return
-            }
-            let fetch = lookups.webSummary
-            async let summary = Self.summary(for: lookup, with: fetch)
-            if let address {
-                // The local rows are already shown. A failed fetch or an
-                // unreadable response leaves them as they are.
-                let fetched = (try? await lookups.suggestions(address)) ?? []
-                guard !Task.isCancelled, asked == sequence else { return }
-                if !fetched.isEmpty, let merged = await answerQuestion(question.answering(remote: fetched)),
-                    asked == sequence
-                {
-                    question = question.answering(remote: fetched)
-                    merge(merged, for: asked)
-                }
-            }
-            guard let found = await summary, !Task.isCancelled, asked == sequence,
-                let summarized = await answerQuestion(question.answering(webSummary: found)), asked == sequence
-            else { return }
-            merge(summarized, for: asked)
+            await self.enrichRemoteLookups(for: answer, question: question, asked: asked, fetchAnswer: answerQuestion)
         }
+    }
+
+    private func enrichRemoteLookups(
+        for answer: PaletteAnswer,
+        question initialQuestion: PaletteSuggestions,
+        asked: Int,
+        fetchAnswer answerQuestion: @escaping @Sendable (PaletteSuggestions) async -> PaletteAnswer?
+    ) async {
+        let address = answer.suggestionAddress.flatMap(URL.init(string:))
+        let lookup = answer.webLookup
+        guard address != nil || lookup != nil else { return }
+        do {
+            try await Task.sleep(for: lookups.suggestionDebounce)
+        } catch {
+            return
+        }
+        var question = initialQuestion
+        let fetch = lookups.webSummary
+        async let summary = Self.summary(for: lookup, with: fetch)
+        if let address {
+            // The local rows are already shown. A failed fetch or an
+            // unreadable response leaves them as they are.
+            let fetched = (try? await lookups.suggestions(address)) ?? []
+            guard !Task.isCancelled, asked == sequence else { return }
+            if !fetched.isEmpty, let merged = await answerQuestion(question.answering(remote: fetched)),
+                asked == sequence
+            {
+                question = question.answering(remote: fetched)
+                merge(merged, for: asked)
+            }
+        }
+        guard let found = await summary, !Task.isCancelled, asked == sequence,
+            let summarized = await answerQuestion(question.answering(webSummary: found)), asked == sequence
+        else { return }
+        merge(summarized, for: asked)
     }
 
     /// Shows a later answer for the same keystroke, keeping the row the
@@ -1123,6 +1146,7 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     private func cancelGenerativeAnswer() {
         pendingGeneration = nil
         generativeResult = nil
+        streamingGenerativeText = nil
         // Keep the task slot until even a noncooperative provider returns.
         // Edits can replace one pending request, never build an unbounded queue.
         generationTask?.cancel()
@@ -1140,10 +1164,23 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     private func startNextGenerativeAnswer() {
         guard generationTask == nil, let pending = pendingGeneration else { return }
         pendingGeneration = nil
+        streamingGenerativeText = nil
         let generate = lookups.generativeAnswer
+        let streamGenerate = lookups.streamGenerativeAnswer
         generationTask = Task { [weak self] in
-            let result = await generate(pending.lookup)
+            let result: PaletteGenerativeResult
+            if pending.lookup.route == .nonnumeric, let streamGenerate {
+                result = await streamGenerate(pending.lookup) { [weak self] partial in
+                    await MainActor.run {
+                        guard let self, self.canApplyGenerativeAnswer(pending.sequence) else { return }
+                        self.streamingGenerativeText = partial
+                    }
+                }
+            } else {
+                result = await generate(pending.lookup)
+            }
             guard let self else { return }
+            streamingGenerativeText = nil
             if canApplyGenerativeAnswer(pending.sequence) {
                 generativeResult = result
                 if let enriched = await fetchAnswer(pending.question.answering(generative: result)),
@@ -1158,6 +1195,87 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     }
 
     private func canApplyGenerativeAnswer(_ asked: Int) -> Bool { canApply(asked) && isCompletionSourceAvailable }
+
+    // MARK: - Actions - Local Semantic Recall
+
+    /// Enriches `@local` queries with locally computed semantic similarity
+    /// scores while keeping `OdeCore` the single authoritative ranker and
+    /// preserving `keepsQueryPrivate = true`.
+    private func enrichLocalSemanticRecall(question: PaletteSuggestions, for asked: Int) async -> Bool {
+        guard activeScope == .local else { return false }
+        let trimmed = question.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let space, !isLocked(space) else { return true }
+        let candidates = localSemanticCandidates(in: space)
+        guard !candidates.isEmpty else { return true }
+        let matches = await lookups.semanticMatches(trimmed, candidates)
+        guard !Task.isCancelled, canApply(asked), !matches.isEmpty else { return true }
+        if let enriched = await fetchAnswer(question.answering(semanticMatches: matches)), canApply(asked) {
+            merge(enriched, for: asked)
+        }
+        return true
+    }
+
+    private func isLocked(_ space: SpaceModel) -> Bool {
+        space.settings.requiresAuthentication
+            && browser.core.state.spaceAccess[BrowserSpaceRuntimeAssignment(space: space)]?.isUnlocked != true
+    }
+
+    private func localSemanticCandidates(in space: SpaceModel) -> [BrowserLocalSemanticCandidate] {
+        guard !isLocked(space) else { return [] }
+        let isPrivate = browser.isPrivateBrowsing
+        let sources = browser.workspaceModel?.appPreferences?.palette ?? preferences
+        return tabSemanticCandidates(in: space, sources: sources, isPrivate: isPrivate)
+            + archivedSemanticCandidates(in: space, sources: sources, isPrivate: isPrivate)
+            + historySemanticCandidates(in: space, sources: sources, isPrivate: isPrivate)
+    }
+
+    private func tabSemanticCandidates(
+        in space: SpaceModel, sources: PalettePreferences, isPrivate: Bool
+    ) -> [BrowserLocalSemanticCandidate] {
+        guard sources.offers(.openTabs) || sources.offers(.saved) else { return [] }
+        return space.tabs.models.compactMap { tab in
+            guard !tab.isStartPage, tab.id != selectedTabID else { return nil }
+            let offersKind = tab.placement.isDurable ? sources.offers(.saved) : sources.offers(.openTabs)
+            guard offersKind else { return nil }
+            let text = Self.semanticCandidateText(title: tab.title, secondary: tab.address?.host() ?? "")
+            guard !text.isEmpty else { return nil }
+            return BrowserLocalSemanticCandidate(
+                recordID: tab.id, place: tab.url, text: text, profileID: space.profileID,
+                isPrivate: isPrivate, isLocked: false)
+        }
+    }
+
+    private func archivedSemanticCandidates(
+        in space: SpaceModel, sources: PalettePreferences, isPrivate: Bool
+    ) -> [BrowserLocalSemanticCandidate] {
+        guard sources.offers(.archivedTabs) else { return [] }
+        return space.archive.entries.prefix(64).compactMap { archived in
+            guard archived.tab.surface != .startPage else { return nil }
+            let text = Self.semanticCandidateText(title: archived.tab.title, secondary: archived.tab.url ?? "")
+            guard !text.isEmpty else { return nil }
+            return BrowserLocalSemanticCandidate(
+                recordID: archived.tab.id, place: archived.tab.url, text: text, profileID: space.profileID,
+                isPrivate: isPrivate, isLocked: false)
+        }
+    }
+
+    private func historySemanticCandidates(
+        in space: SpaceModel, sources: PalettePreferences, isPrivate: Bool
+    ) -> [BrowserLocalSemanticCandidate] {
+        guard sources.offers(.history) else { return [] }
+        return space.history.entries.prefix(120).compactMap { entry in
+            let host = URL(string: entry.url)?.host() ?? ""
+            let text = Self.semanticCandidateText(title: entry.title, secondary: host)
+            guard !text.isEmpty else { return nil }
+            return BrowserLocalSemanticCandidate(
+                recordID: entry.id, place: entry.url, text: text, profileID: space.profileID,
+                isPrivate: isPrivate, isLocked: false)
+        }
+    }
+
+    private static func semanticCandidateText(title: String, secondary: String) -> String {
+        [title, secondary].filter { !$0.isEmpty }.joined(separator: " ")
+    }
 
     // MARK: - Actions - Translation
 
@@ -1249,14 +1367,16 @@ extension PaletteSuggestions {
     /// These transient results never cross into the persistent session.
     func answering(
         remote: [String]? = nil, definition: PaletteDefinition? = nil, webSummary: PaletteWebSummary? = nil,
-        translation: PaletteTranslationResult? = nil, generative: PaletteGenerativeResult? = nil
+        translation: PaletteTranslationResult? = nil, generative: PaletteGenerativeResult? = nil,
+        semanticMatches: [PaletteSemanticMatch]? = nil
     ) -> PaletteSuggestions {
         PaletteSuggestions(
             windowID: windowID, text: text, commands: commands, settingsPages: settingsPages,
             remote: remote ?? self.remote,
             provider: provider, scope: scope, allowsCompletion: allowsCompletion, pasteboard: pasteboard,
             definition: definition ?? self.definition, webSummary: webSummary ?? self.webSummary, spaceID: spaceID,
-            translation: translation ?? self.translation, generative: generative ?? self.generative)
+            translation: translation ?? self.translation, generative: generative ?? self.generative,
+            semanticMatches: semanticMatches ?? self.semanticMatches)
     }
 }
 

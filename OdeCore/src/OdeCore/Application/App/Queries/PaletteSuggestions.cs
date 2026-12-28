@@ -30,7 +30,8 @@ namespace OdeCore.Contracts;
 public sealed record PaletteSuggestions(Guid WindowId, string Text, IReadOnlyList<PaletteCommand> Commands,
     IReadOnlyList<PaletteSettingsPage> SettingsPages, IReadOnlyList<string> Remote, SearchProvider? Provider, PaletteScope? Scope,
     bool AllowsCompletion, string? Pasteboard, PaletteDefinition? Definition = null, PaletteWebSummary? WebSummary = null,
-    Guid? SpaceId = null, PaletteTranslationResult? Translation = null, PaletteGenerativeResult? Generative = null) : Query<PaletteAnswer> {
+    Guid? SpaceId = null, PaletteTranslationResult? Translation = null, PaletteGenerativeResult? Generative = null,
+    IReadOnlyList<PaletteSemanticMatch>? SemanticMatches = null) : Query<PaletteAnswer> {
     #region Variables
 
     /// Only reading what the window shows holds the lock; ranking reads immutable records outside it.

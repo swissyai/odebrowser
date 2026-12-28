@@ -141,4 +141,22 @@ struct BrowserNotice: Equatable, Hashable {
             action: undo.map { BrowserNoticeAction(title: String(localized: "Undo"), perform: $0) }
         )
     }
+
+    /// Confirmation after copying private `@extract` output from the active page
+    /// or visible Split View panes.
+    static func extracted(_ format: PaletteExtractFormat) -> BrowserNotice {
+        let message: String
+        if format == .markdownTable {
+            message = String(localized: "Copied Markdown Table")
+        } else if format == .json {
+            message = String(localized: "Copied JSON")
+        } else if format == .csv {
+            message = String(localized: "Copied CSV")
+        } else if format == .compareSplitPanes {
+            message = String(localized: "Copied Split View Comparison")
+        } else {
+            message = String(localized: "Copied Brief")
+        }
+        return BrowserNotice(message: message, systemImage: format.symbol)
+    }
 }

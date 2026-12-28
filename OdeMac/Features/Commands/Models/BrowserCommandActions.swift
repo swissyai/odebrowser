@@ -64,6 +64,7 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
             openAddressInSpace: openAddressInSpace,
             didRestoreTabSet: didRestoreTabSet,
             didArchiveTabSet: didArchiveTabSet,
+            extractPage: extractPage(format:focus:),
             copy: copy,
             copyInline: copyInline,
             didGoSomewhere: { [chrome] in chrome.walkthrough?.wentSomewhereFromCommandBar() },
@@ -139,6 +140,56 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
     /// Copies `text` and says so.
     func copy(_ text: String) {
         if copyInline(text) { chrome.showNotice(.copied) }
+    }
+
+    /// Extracts structured data from the active webpage (or visible Split View
+    /// panes for `.compareSplitPanes`) through the engine adapter, copies it
+    /// to the pasteboard, and reports completion via `BrowserChromeState.showNotice`.
+    func extractPage(format: PaletteExtractFormat, focus: String) -> Bool {
+        let targets = extractionTargets(for: format)
+        guard !targets.isEmpty else {
+            chrome.showNotice(.failure(String(localized: "Open a webpage to extract")))
+            return false
+        }
+        Task { @MainActor [chrome] in
+            var inputs: [BrowserPageExtractionInput] = []
+            for target in targets {
+                guard let url = target.page.live.documentURL else { continue }
+                let raw = try? await target.page.evaluateMainFrameScript(BrowserPageExtraction.readableMarkdownScript)
+                if let captured = BrowserPageExtraction.decodeCapture(
+                    raw, fallbackTitle: target.title, fallbackURL: url)
+                {
+                    inputs.append(captured)
+                }
+            }
+            guard !inputs.isEmpty else {
+                chrome.showNotice(.failure(String(localized: "Couldn’t read text from this page")))
+                return
+            }
+            let output = await BrowserPageExtraction.extract(pages: inputs, format: format, focus: focus)
+            guard !output.isEmpty, BrowserPageExtraction.copyToClipboard(output) else {
+                chrome.showNotice(.failure(String(localized: "Couldn’t extract structured content")))
+                return
+            }
+            chrome.showNotice(.extracted(format))
+        }
+        return true
+    }
+
+    private func extractionTargets(for format: PaletteExtractFormat) -> [(title: String, page: BrowserPage)] {
+        if format == .compareSplitPanes, let space = browser.shownSpace,
+            let groupID = browser.shownSplitGroupID(in: space)
+        {
+            return space.tabs.models
+                .filter { $0.splitGroupID == groupID }
+                .compactMap { tab in
+                    guard let page = pages.residentPage(ofTab: tab.id), page.canCopyLinkToHighlight else { return nil }
+                    return (tab.title, page)
+                }
+        }
+        guard let page = commandPage, page.canCopyLinkToHighlight else { return [] }
+        let title = browser.shownTab?.title ?? page.live.title ?? ""
+        return [(title, page)]
     }
 
     private func copyInline(_ text: String) -> Bool {

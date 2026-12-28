@@ -148,7 +148,8 @@ public sealed partial class BrowserContractsTests {
 
         Assert.DoesNotContain(device.Query(question with { Provider = provider }).Groups, group => group.Section == PaletteSection.Card);
         foreach (var scope in PaletteScope.All)
-            Assert.DoesNotContain(device.Query(question with { Scope = scope }).Groups, group => group.Section == PaletteSection.Card);
+            Assert.DoesNotContain(device.Query(question with { Scope = scope }).Groups.SelectMany(group => group.Rows),
+                row => row.Card?.Kind == PaletteCardKind.Conversion);
         foreach (string entered in new[] { "$yt how many oz in a", "@tabs how many oz in a" })
             Assert.DoesNotContain(device.Query(question with { Text = entered }).Groups, group => group.Section == PaletteSection.Card);
 

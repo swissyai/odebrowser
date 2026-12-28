@@ -149,7 +149,7 @@ final class BrowserGettingStartedPractice {
             PaletteSuggestions(
                 windowID: browser.windowID, text: text, commands: [], settingsPages: [], remote: [],
                 provider: nil, scope: nil, allowsCompletion: false, pasteboard: nil, definition: nil,
-                webSummary: nil, spaceID: space.id, translation: nil, generative: nil))
+                webSummary: nil, spaceID: space.id, translation: nil, generative: nil, semanticMatches: nil))
     }
 
     // MARK: - Actions - Sidebar

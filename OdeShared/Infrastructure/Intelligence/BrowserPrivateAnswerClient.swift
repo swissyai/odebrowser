@@ -197,7 +197,10 @@ actor BrowserPrivateAnswerClient {
 
     // MARK: - Actions - Generation
 
-    func answer(_ lookup: PaletteGenerativeLookup) async -> PaletteGenerativeResult {
+    func answer(
+        _ lookup: PaletteGenerativeLookup,
+        onPartial: (@Sendable (String) async -> Void)? = nil
+    ) async -> PaletteGenerativeResult {
         let status = Self.availability()
         guard status == .answered else { return PaletteGenerativeResult(lookup: lookup, text: nil, status: status) }
         guard !Task.isCancelled else { return PaletteGenerativeResult(lookup: lookup, text: nil, status: .failed) }
@@ -213,7 +216,7 @@ actor BrowserPrivateAnswerClient {
                 : "This is not an explicit Ask Ode request."
             let session = LanguageModelSession(
                 model: SystemLanguageModel.default, instructions: Self.instructions + "\n" + authorization)
-            let interpretation = try await generate(lookup, session: session)
+            let interpretation = try await generate(lookup, session: session, onPartial: onPartial)
             try Task.checkCancellation()
             return interpretation.result(for: lookup)
         } catch LanguageModelSession.GenerationError.refusal {
@@ -225,9 +228,11 @@ actor BrowserPrivateAnswerClient {
         }
     }
 
-    private func generate(_ lookup: PaletteGenerativeLookup, session: LanguageModelSession) async throws
-        -> PrivateAnswerInterpretation
-    {
+    private func generate(
+        _ lookup: PaletteGenerativeLookup,
+        session: LanguageModelSession,
+        onPartial: (@Sendable (String) async -> Void)?
+    ) async throws -> PrivateAnswerInterpretation {
         let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 256)
         switch lookup.route {
         case .conversion:
@@ -244,9 +249,42 @@ actor BrowserPrivateAnswerClient {
                 to: lookup.text, generating: PrivateCalculationInterpretation.self, options: options)
             return response.content.interpretation
         case .nonnumeric:
+            if let onPartial {
+                return try await streamNonnumeric(lookup.text, session: session, options: options, onPartial: onPartial)
+            }
             let response = try await session.respond(
                 to: lookup.text, generating: PrivateTextInterpretation.self, options: options)
             return response.content.interpretation
+        }
+    }
+
+    /// Streams `.nonnumeric` text progressively while preserving the structured
+    /// `.noAnswer` escape hatch and final length validation.
+    private func streamNonnumeric(
+        _ text: String,
+        session: LanguageModelSession,
+        options: GenerationOptions,
+        onPartial: @Sendable (String) async -> Void
+    ) async throws -> PrivateAnswerInterpretation {
+        let stream = session.streamResponse(to: text, generating: PrivateTextInterpretation.self, options: options)
+        var lastPartial: PrivateTextInterpretation.PartiallyGenerated?
+        var lastEmitted = ""
+        for try await snapshot in stream {
+            try Task.checkCancellation()
+            lastPartial = snapshot.content
+            if case .text(let partial?) = snapshot.content, !partial.isEmpty, partial.count <= 1_200,
+                partial != lastEmitted
+            {
+                lastEmitted = partial
+                await onPartial(partial)
+            }
+        }
+        guard let lastPartial else { return .noAnswer }
+        switch lastPartial {
+        case .text(let finalText?):
+            return .text(finalText)
+        case .text(nil), .noAnswer:
+            return .noAnswer
         }
     }
 }

@@ -63,4 +63,46 @@ struct OnDeviceIntelligenceProvider: BrowserIntelligenceProvider {
         let response = try await session.respond(to: String(prompt.prefix(Self.promptCharacterLimit)))
         return response.content
     }
+
+    func stream(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
+        let bounded = String(prompt.prefix(Self.promptCharacterLimit))
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+                    let stream = session.streamResponse(to: bounded)
+                    var emitted = ""
+                    for try await snapshot in stream {
+                        try Task.checkCancellation()
+                        let current = snapshot.content
+                        if current.hasPrefix(emitted) {
+                            let delta = String(current.dropFirst(emitted.count))
+                            if !delta.isEmpty { continuation.yield(delta) }
+                        } else if !current.isEmpty {
+                            continuation.yield(current)
+                        }
+                        emitted = current
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Runs a constrained `@Generable` completion on Apple's on-device model so
+    /// small-model structured outputs never depend on brittle JSON scraping.
+    func complete<Content: Generable>(
+        instructions: String,
+        prompt: String,
+        generating type: Content.Type,
+        options: GenerationOptions = GenerationOptions(sampling: .greedy)
+    ) async throws -> Content {
+        let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+        let response = try await session.respond(
+            to: String(prompt.prefix(Self.promptCharacterLimit)), generating: type, options: options)
+        return response.content
+    }
 }

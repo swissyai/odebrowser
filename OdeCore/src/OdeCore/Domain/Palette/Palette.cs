@@ -95,13 +95,18 @@ public sealed partial class Palette {
         // suggestions have been turned off.
         if (!Preferences.Offers(PaletteSource.Scopes)) {
             string input = question.Text.TrimStart();
-            string keyword = PaletteScope.Local.Keyword;
-            if (input.StartsWith(keyword, StringComparison.OrdinalIgnoreCase)
-                && (input.Length == keyword.Length || char.IsWhiteSpace(input[keyword.Length])))
-                return LocalScoped(new PaletteQuery(input[keyword.Length..].TrimStart()), question);
+            if (StripPrivateKeyword(input, PaletteScope.Local.Keyword) is { } localRemainder)
+                return LocalScoped(new PaletteQuery(localRemainder), question);
+            if (StripPrivateKeyword(input, PaletteScope.Extract.Keyword) is { } extractRemainder)
+                return LocalIntent.ExtractScopeAnswer(context, new PaletteQuery(extractRemainder));
         }
         return query.IsEmpty ? Resting(question) : Emphasized(Typed(query, question), query);
     }
+
+    private static string? StripPrivateKeyword(string input, string keyword) =>
+        input.StartsWith(keyword, StringComparison.OrdinalIgnoreCase)
+            && (input.Length == keyword.Length || char.IsWhiteSpace(input[keyword.Length]))
+            ? input[keyword.Length..].TrimStart() : null;
 
     /// `answer` with what of each row's title `query` marks, as its kind
     /// asks; nothing is marked before anything is typed.
@@ -142,10 +147,11 @@ public sealed partial class Palette {
 
     /// Everything of the scope's kind that matches, or all of it before
     /// anything is typed, without a cap below the scope's own. The `@local`
-    /// scope runs strictly private local intents and enabled local sources
-    /// with zero remote lookups or habit learning.
+    /// and `@extract` scopes run strictly private with zero remote lookups or
+    /// habit learning.
     private PaletteAnswer Scoped(PaletteScope scope, PaletteQuery query, PaletteSuggestions question) {
         if (scope == PaletteScope.Local) return LocalScoped(query, question);
+        if (scope == PaletteScope.Extract) return LocalIntent.ExtractScopeAnswer(context, query);
         var section = scope.Source.Section;
         var rows = scope.Source.Candidates(context, query, question, narrowed: true)
             .Order(PaletteOrder.Comparer).Take(section.ScopedLimit).Select(ranked => ranked.Row).ToList();
@@ -159,6 +165,7 @@ public sealed partial class Palette {
             PaletteSource.ArchivedTabs, PaletteSource.Spaces];
         List<PaletteCandidate> ranked = [.. localSources.Where(Preferences.Offers)
             .SelectMany(source => source.Candidates(context, query, question, narrowed: false))];
+        ranked = LocalIntent.MergeSemanticMatches(context, ranked, question.SemanticMatches);
         var rows = ranked.Order(PaletteOrder.Comparer).Take(PaletteSection.Results.Limit).Select(entry => entry.Row).ToList();
         if (rows.Count == 0) return LocalIntent.PrivateScopeEmptyAnswer(context, query);
         return new([new(PaletteSection.Results, rows)], Completion: null, SuggestionAddress: null, OfferedSearch: null,

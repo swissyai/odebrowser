@@ -200,7 +200,8 @@ final class BrowserCommandPaletteLookTests: XCTestCase {
             kind: kind, title: title, subtitle: subtitle, symbol: kind.symbol, subjectID: nil, tabID: tabID,
             address: address, command: nil, provider: provider, settingsPage: nil, scope: nil, reason: nil, answer: nil,
             topResult: nil, card: nil, emphasis: emphasis, continuesMedia: continuesMedia,
-            searchesDefault: searchesDefault, httpFallback: httpFallback, batchAction: nil, keepsDetail: false)
+            searchesDefault: searchesDefault, httpFallback: httpFallback, batchAction: nil, keepsDetail: false,
+            extractFormat: nil)
     }
 
     /// The UTF-16 offset and length of each run of `row`'s title the row

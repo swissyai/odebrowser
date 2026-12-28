@@ -27,8 +27,13 @@ public sealed class PaletteScope {
     /// learning.
     public static readonly PaletteScope Local = new(name: "local", keyword: "@local", title: "Local", symbol: "lock.shield",
         source: PaletteSource.Scopes);
+    /// Explicit private page extraction scope (`@extract`), extracting
+    /// structured data from the active page or visible Split View panes locally
+    /// with zero remote suggestions, web lookups, or habit learning.
+    public static readonly PaletteScope Extract = new(name: "extract", keyword: "@extract", title: "Extract", symbol: "tablecells",
+        source: PaletteSource.Scopes);
 
-    public static IReadOnlyList<PaletteScope> All { get; } = [Tabs, Saved, History, Actions, Spaces, Help, Local];
+    public static IReadOnlyList<PaletteScope> All { get; } = [Tabs, Saved, History, Actions, Spaces, Help, Local, Extract];
 
     #endregion
 

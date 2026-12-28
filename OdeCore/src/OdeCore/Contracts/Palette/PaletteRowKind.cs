@@ -84,10 +84,15 @@ public sealed class PaletteRowKind {
     public static readonly PaletteRowKind ArchiveSet = new(name: "archiveSet", PaletteActivation.ArchivesTabSet,
         symbol: "archivebox", action: "Archive", label: "Organize", isPrimary: true, forgetsFromHistory: false,
         destination: (_, _) => null);
+    /// Extracts structured content from the active page or visible Split View
+    /// panes locally and copies it to the clipboard.
+    public static readonly PaletteRowKind ExtractPage = new(name: "extractPage", PaletteActivation.ExtractsPage,
+        symbol: "tablecells", action: "Extract & Copy", label: "Extract", isPrimary: true, forgetsFromHistory: false,
+        destination: (_, _) => null);
 
     public static IReadOnlyList<PaletteRowKind> All { get; } =
         [OpenAddress, Search, SearchSuggestion, Tab, PinnedTab, SavedTab, Folder, Command, History, Space, ArchivedTab,
-            SettingsPage, Calculation, PasteAndGo, Scope, Answer, Card, OpenInSpace, RestoreSet, ArchiveSet];
+            SettingsPage, Calculation, PasteAndGo, Scope, Answer, Card, OpenInSpace, RestoreSet, ArchiveSet, ExtractPage];
 
     #endregion
 

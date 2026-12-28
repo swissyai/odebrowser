@@ -76,16 +76,20 @@ internal sealed class PaletteNotation {
     /// as typed when it does not start with the sign.
     public string Word(string text) => text.Length > 1 && text[0] == Sign ? text[1..] : text;
 
-    /// Whether `typed` starts an explicit `@` local scope notation (from the
-    /// first `@` keystroke onward), which stays strictly private without
-    /// emitting remote suggestions or web lookups while the person types.
+    /// Whether `typed` starts an explicit `@` local or extract scope notation
+    /// (from the first `@` keystroke onward), which stays strictly private
+    /// without emitting remote suggestions or web lookups while the person types.
     public static bool IsPrivatePrefix(PaletteContext context, string typed) {
         string trimmed = typed.TrimStart();
         if (trimmed.Length == 0 || trimmed[0] != Scope.Sign) return false;
         return context.Preferences.Offers(PaletteSource.Scopes)
-            || PaletteScope.Local.Keyword.StartsWith(trimmed, StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith(PaletteScope.Local.Keyword, StringComparison.OrdinalIgnoreCase);
+            || MatchesPrivateKeyword(PaletteScope.Local.Keyword, trimmed)
+            || MatchesPrivateKeyword(PaletteScope.Extract.Keyword, trimmed);
     }
+
+    private static bool MatchesPrivateKeyword(string keyword, string trimmed) =>
+        keyword.StartsWith(trimmed, StringComparison.OrdinalIgnoreCase)
+        || trimmed.StartsWith(keyword, StringComparison.OrdinalIgnoreCase);
 
     #endregion
 }

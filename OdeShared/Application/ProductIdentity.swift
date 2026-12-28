@@ -31,6 +31,8 @@ enum ProductIdentity {
     static let website = URL(string: "https://odebrowser.com")!
     /// Where every update feed is published, one appcast per channel and engine.
     static let updateFeeds = URL(string: "https://odebrowser.com/updates/")!
+    /// Where optional on-device intelligence pack manifests are published.
+    static let intelligenceManifestURL = URL(string: "https://odebrowser.com/intelligence/manifest-v1.json")!
 
     // MARK: - Actions - Identity
 

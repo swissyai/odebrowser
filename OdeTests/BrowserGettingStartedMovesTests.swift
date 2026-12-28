@@ -15,7 +15,7 @@ final class BrowserGettingStartedMovesTests: XCTestCase {
             PaletteSuggestions(
                 windowID: browser.windowID, text: "chatgpt", commands: [], settingsPages: [], remote: [],
                 provider: nil, scope: nil, allowsCompletion: false, pasteboard: nil, definition: nil,
-                webSummary: nil, spaceID: nil, translation: nil, generative: nil))
+                webSummary: nil, spaceID: nil, translation: nil, generative: nil, semanticMatches: nil))
         XCTAssertNil(answer.offeredSearch)
         XCTAssertNil(
             BrowserGettingStartedMove.askAI.paletteHint(for: "chatgpt", provider: nil, offer: nil),
@@ -44,7 +44,7 @@ final class BrowserGettingStartedMovesTests: XCTestCase {
                 PaletteSuggestions(
                     windowID: browser.windowID, text: keyword, commands: [], settingsPages: [], remote: [],
                     provider: nil, scope: nil, allowsCompletion: false, pasteboard: nil, definition: nil,
-                    webSummary: nil, spaceID: nil, translation: nil, generative: nil))
+                    webSummary: nil, spaceID: nil, translation: nil, generative: nil, semanticMatches: nil))
             XCTAssertEqual(answer.offeredSearch?.provider, context.provider(for: move))
             XCTAssertNotNil(move.paletteHint(for: keyword, provider: nil, offer: answer.offeredSearch?.provider))
             XCTAssertNil(move.paletteHint(for: "unrelated task", provider: nil, offer: nil, example: keyword))

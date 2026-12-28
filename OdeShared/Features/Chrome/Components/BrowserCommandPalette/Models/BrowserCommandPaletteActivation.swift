@@ -67,10 +67,14 @@ struct BrowserCommandPaletteActivation {
     static let archivesTabSet = BrowserCommandPaletteActivation(.archivesTabSet) { row, palette in
         palette.archiveTabSet(row.batchAction)
     }
+    static let extractsPage = BrowserCommandPaletteActivation(.extractsPage) { row, palette in
+        palette.extractPage(row)
+    }
 
     static let all = [
         switchesToTab, opensAddress, searches, runsCommand, opensSettingsPage, showsSpace, reopensArchivedTab,
         copiesAnswer, entersScope, runsAnswer, runsCard, opensAddressInSpace, restoresTabSet, archivesTabSet,
+        extractsPage,
     ]
 
     // MARK: - Variables

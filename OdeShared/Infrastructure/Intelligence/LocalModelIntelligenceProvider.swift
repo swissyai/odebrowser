@@ -76,6 +76,18 @@ struct LocalModelIntelligenceProvider: BrowserIntelligenceProvider {
         let choices: [Choice]
     }
 
+    private struct ChatStreamChunk: Decodable {
+        struct Choice: Decodable {
+            struct Delta: Decodable {
+                let content: String?
+            }
+
+            let delta: Delta?
+        }
+
+        let choices: [Choice]
+    }
+
     private struct ModelList: Decodable {
         struct Model: Decodable {
             let id: String
@@ -130,6 +142,41 @@ struct LocalModelIntelligenceProvider: BrowserIntelligenceProvider {
     // MARK: - Actions - Completion
 
     func complete(instructions: String, prompt: String) async throws -> String {
+        let request = try chatRequest(instructions: instructions, prompt: prompt, stream: false)
+        let reply = try await data(for: request)
+        let answer = try? JSONDecoder().decode(ChatResponse.self, from: reply)
+        guard let content = answer?.choices.first?.message.content else { throw Failure.unreadableAnswer }
+        return content
+    }
+
+    /// Streams SSE token chunks from the loopback server while preserving the
+    /// ephemeral session, loopback-only host check, and redirect refusal.
+    func stream(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let request = try chatRequest(instructions: instructions, prompt: prompt, stream: true)
+                    let (bytes, response) = try await Self.session.bytes(for: request, delegate: Self.redirectRefusal)
+                    guard let status = (response as? HTTPURLResponse)?.statusCode else {
+                        throw Failure.unreadableAnswer
+                    }
+                    guard (200...299).contains(status) else { throw Failure.unexpectedStatus(status) }
+                    for try await line in bytes.lines {
+                        try Task.checkCancellation()
+                        guard let chunk = Self.streamDelta(from: line) else { continue }
+                        if chunk.isDone { break }
+                        if !chunk.text.isEmpty { continuation.yield(chunk.text) }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func chatRequest(instructions: String, prompt: String, stream: Bool) throws -> URLRequest {
         let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedModel.isEmpty else { throw Failure.missingModel }
         let body = ChatRequest(
@@ -138,17 +185,24 @@ struct LocalModelIntelligenceProvider: BrowserIntelligenceProvider {
                 ChatRequest.Message(role: "system", content: instructions),
                 ChatRequest.Message(role: "user", content: prompt),
             ],
-            stream: false,
+            stream: stream,
             temperature: Self.temperature)
         var request = URLRequest(url: try address(appending: "chat/completions"), timeoutInterval: Self.timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(stream ? "text/event-stream" : "application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(body)
-        let reply = try await data(for: request)
-        let answer = try? JSONDecoder().decode(ChatResponse.self, from: reply)
-        guard let content = answer?.choices.first?.message.content else { throw Failure.unreadableAnswer }
-        return content
+        return request
+    }
+
+    private static func streamDelta(from line: String) -> (text: String, isDone: Bool)? {
+        guard line.hasPrefix("data:") else { return nil }
+        let payload = line.dropFirst("data:".count).trimmingCharacters(in: .whitespaces)
+        if payload == "[DONE]" { return ("", true) }
+        guard let decoded = try? JSONDecoder().decode(ChatStreamChunk.self, from: Data(payload.utf8)),
+            let delta = decoded.choices.first?.delta?.content
+        else { return nil }
+        return (delta, false)
     }
 
     // MARK: - Actions - Requests

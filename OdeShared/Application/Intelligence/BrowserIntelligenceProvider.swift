@@ -18,6 +18,27 @@ protocol BrowserIntelligenceProvider: Sendable {
     /// Answers a prompt under short instructions, such as what to write and
     /// how long it may be.
     func complete(instructions: String, prompt: String) async throws -> String
+
+    /// Streams incremental text chunks for a prompt under short instructions.
+    /// Providers without native streaming yield the single completion once.
+    func stream(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error>
+}
+
+extension BrowserIntelligenceProvider {
+    func stream(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let reply = try await complete(instructions: instructions, prompt: prompt)
+                    if !reply.isEmpty { continuation.yield(reply) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
 }
 
 /// The provider a person chose in Settings.

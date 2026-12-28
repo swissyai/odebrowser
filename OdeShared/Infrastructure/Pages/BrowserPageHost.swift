@@ -445,6 +445,7 @@ final class BrowserPageHost {
         for profileID in deletion.erasing {
             await BrowserFaviconFallbackLoader.shared.removeAll(for: profileID)
             await BrowserSiteIconFinder.shared.removeAll(for: profileID)
+            await BrowserSemanticIndexStore.shared.removeAll(for: profileID)
             // Nothing may outlive the profile it describes.
             tabState.removeStates(profileID: profileID)
             // Every engine erases the profile, started or not; the Space's

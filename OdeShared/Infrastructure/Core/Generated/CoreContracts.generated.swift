@@ -5444,6 +5444,7 @@ struct PaletteRow: Equatable, Sendable {
     let httpFallback: String?
     let batchAction: PaletteBatchAction?
     let keepsDetail: Bool
+    let extractFormat: PaletteExtractFormat?
 
     /// The fields of a `PaletteRow` alone, as a platform builds one to send. The
     /// core resolves the rest when it reads it.
@@ -5469,6 +5470,7 @@ struct PaletteRow: Equatable, Sendable {
         var httpFallback: String?
         var batchAction: PaletteBatchAction?
         var keepsDetail: Bool
+        var extractFormat: PaletteExtractFormat?
     }
 
     /// The record's fields alone, as a platform sends it back.
@@ -5494,9 +5496,16 @@ struct PaletteRow: Equatable, Sendable {
             searchesDefault: searchesDefault,
             httpFallback: httpFallback,
             batchAction: batchAction,
-            keepsDetail: keepsDetail
+            keepsDetail: keepsDetail,
+            extractFormat: extractFormat
         )
     }
+}
+
+struct PaletteSemanticMatch: Equatable, Sendable {
+    var recordID: UUID?
+    var place: String?
+    var score: Double
 }
 
 struct PaletteSettingsPage: Equatable, Sendable {
@@ -5528,6 +5537,7 @@ struct PaletteSuggestions: Query, Equatable, Sendable {
     let spaceID: UUID?
     let translation: PaletteTranslationResult?
     let generative: PaletteGenerativeResult?
+    let semanticMatches: [PaletteSemanticMatch]?
 }
 
 struct PaletteTranslationLookup: Equatable, Sendable {
@@ -16956,6 +16966,12 @@ struct PaletteActivation: Hashable, Sendable {
         closesPalette: true,
         opensWhereKeysChoose: false
     )
+    static let extractsPage = PaletteActivation(
+        tag: 14,
+        name: "extractsPage",
+        closesPalette: true,
+        opensWhereKeysChoose: false
+    )
 
     static let all: [PaletteActivation] = [
         switchesToTab,
@@ -16971,7 +16987,8 @@ struct PaletteActivation: Hashable, Sendable {
         runsCard,
         opensAddressInSpace,
         restoresTabSet,
-        archivesTabSet
+        archivesTabSet,
+        extractsPage
     ]
 
     static func named(_ name: String?) -> PaletteActivation? {
@@ -17172,6 +17189,123 @@ struct PaletteCardKind: Hashable, Sendable {
             self.symbol = symbol
             self.copiesValue = copiesValue
             self.looksUpTerm = looksUpTerm
+        }
+    }
+}
+
+/// The members of the core's `PaletteExtractFormat`. A member's wire tag is its index in `all`.
+struct PaletteExtractFormat: Hashable, Sendable {
+    let tag: Int
+    var name: String { facts.name }
+    var title: LocalizedStringResource { facts.title }
+    var subtitle: LocalizedStringResource { facts.subtitle }
+    var symbol: String { facts.symbol }
+    var keywords: [String] { facts.keywords }
+    var requiresSplitView: Bool { facts.requiresSplitView }
+    private let facts: Facts
+
+    private init(
+        tag: Int,
+        name: String,
+        title: LocalizedStringResource,
+        subtitle: LocalizedStringResource,
+        symbol: String,
+        keywords: [String],
+        requiresSplitView: Bool
+    ) {
+        self.tag = tag
+        facts = Facts(
+            name: name,
+            title: title,
+            subtitle: subtitle,
+            symbol: symbol,
+            keywords: keywords,
+            requiresSplitView: requiresSplitView
+        )
+    }
+
+    static let markdownTable = PaletteExtractFormat(
+        tag: 0,
+        name: "markdownTable",
+        title: LocalizedStringResource("Extract as Markdown Table"),
+        subtitle: LocalizedStringResource("Copy structured table from this page"),
+        symbol: "tablecells",
+        keywords: ["table", "markdown", "md"],
+        requiresSplitView: false
+    )
+    static let json = PaletteExtractFormat(
+        tag: 1,
+        name: "json",
+        title: LocalizedStringResource("Extract as JSON"),
+        subtitle: LocalizedStringResource("Copy structured JSON from this page"),
+        symbol: "curlybraces",
+        keywords: ["json", "data", "object"],
+        requiresSplitView: false
+    )
+    static let csv = PaletteExtractFormat(
+        tag: 2,
+        name: "csv",
+        title: LocalizedStringResource("Extract as CSV"),
+        subtitle: LocalizedStringResource("Copy comma-separated rows from this page"),
+        symbol: "tablecells.badge.ellipsis",
+        keywords: ["csv", "spreadsheet"],
+        requiresSplitView: false
+    )
+    static let brief = PaletteExtractFormat(
+        tag: 3,
+        name: "brief",
+        title: LocalizedStringResource("Extract as Brief"),
+        subtitle: LocalizedStringResource("Copy structured summary from this page"),
+        symbol: "doc.plaintext",
+        keywords: ["brief", "summary", "outline"],
+        requiresSplitView: false
+    )
+    static let compareSplitPanes = PaletteExtractFormat(
+        tag: 4,
+        name: "compareSplitPanes",
+        title: LocalizedStringResource("Compare Split View panes"),
+        subtitle: LocalizedStringResource("Synthesize visible split panes into a comparison table"),
+        symbol: "rectangle.split.2x1",
+        keywords: ["compare", "split", "diff", "panes"],
+        requiresSplitView: true
+    )
+
+    static let all: [PaletteExtractFormat] = [markdownTable, json, csv, brief, compareSplitPanes]
+
+    static func named(_ name: String?) -> PaletteExtractFormat? {
+        all.first { $0.name == name }
+    }
+
+    static func == (lhs: PaletteExtractFormat, rhs: PaletteExtractFormat) -> Bool {
+        lhs.tag == rhs.tag
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(tag)
+    }
+
+    private final class Facts: Sendable {
+        let name: String
+        let title: LocalizedStringResource
+        let subtitle: LocalizedStringResource
+        let symbol: String
+        let keywords: [String]
+        let requiresSplitView: Bool
+
+        init(
+            name: String,
+            title: LocalizedStringResource,
+            subtitle: LocalizedStringResource,
+            symbol: String,
+            keywords: [String],
+            requiresSplitView: Bool
+        ) {
+            self.name = name
+            self.title = title
+            self.subtitle = subtitle
+            self.symbol = symbol
+            self.keywords = keywords
+            self.requiresSplitView = requiresSplitView
         }
     }
 }
@@ -17693,6 +17827,17 @@ struct PaletteRowKind: Hashable, Sendable {
         forgetsFromHistory: false,
         titleLeadShare: nil
     )
+    static let extractPage = PaletteRowKind(
+        tag: 20,
+        name: "extractPage",
+        symbol: "tablecells",
+        action: LocalizedStringResource("Extract & Copy"),
+        label: LocalizedStringResource("Extract"),
+        isPrimary: true,
+        activation: PaletteActivation.extractsPage,
+        forgetsFromHistory: false,
+        titleLeadShare: nil
+    )
 
     static let all: [PaletteRowKind] = [
         openAddress,
@@ -17714,7 +17859,8 @@ struct PaletteRowKind: Hashable, Sendable {
         card,
         openInSpace,
         restoreSet,
-        archiveSet
+        archiveSet,
+        extractPage
     ]
 
     static func named(_ name: String?) -> PaletteRowKind? {
@@ -17865,8 +18011,18 @@ struct PaletteScope: Hashable, Sendable {
         words: [],
         color: nil
     )
+    static let extract = PaletteScope(
+        tag: 7,
+        name: "extract",
+        keyword: "@extract",
+        title: LocalizedStringResource("Extract"),
+        symbol: "tablecells",
+        source: PaletteSource.scopes,
+        words: [],
+        color: nil
+    )
 
-    static let all: [PaletteScope] = [tabs, saved, history, actions, spaces, help, local]
+    static let all: [PaletteScope] = [tabs, saved, history, actions, spaces, help, local, extract]
 
     static func named(_ name: String?) -> PaletteScope? {
         all.first { $0.name == name }

@@ -14,7 +14,7 @@ namespace OdeCore.Native;
 public static class ContractCodec {
     /// <summary>SHA-256 of the canonical contract schema.</summary>
     public static ReadOnlySpan<byte> Fingerprint => [
-        0xff, 0xcf, 0xb6, 0x63, 0x31, 0x7d, 0x35, 0x47, 0xe2, 0xcc, 0x35, 0x8d, 0x7d, 0x3b, 0x52, 0x4b, 0xec, 0xf0, 0x2d, 0x7d, 0x77, 0x4a, 0x9f, 0xcb, 0x03, 0x35, 0x76, 0xae, 0x18, 0xd6, 0x43, 0x07
+        0x79, 0x1e, 0x33, 0xbf, 0x6c, 0x4a, 0x36, 0x4f, 0x8c, 0xb2, 0x2f, 0x77, 0x67, 0x60, 0xf4, 0x63, 0x06, 0xb9, 0xe7, 0x7f, 0x1d, 0xc6, 0xc3, 0x5d, 0x73, 0xad, 0xd4, 0xe1, 0xae, 0x65, 0xae, 0xc7
     ];
 
     /// <summary>SHA-256 of the engine contract alone, which an engine binding registers with.</summary>
@@ -15785,7 +15785,8 @@ public static class ContractCodec {
             reader.ReadBool(),
             reader.ReadPresence() ? (string?)reader.ReadString() : null,
             reader.ReadPresence() ? (PaletteBatchAction?)ReadPaletteBatchAction(reader) : null,
-            reader.ReadBool());
+            reader.ReadBool(),
+            reader.ReadPresence() ? (PaletteExtractFormat?)ReadPaletteExtractFormat(reader) : null);
     }
 
     public static void WritePaletteRow(WireWriter writer, PaletteRow value) {
@@ -15882,6 +15883,12 @@ public static class ContractCodec {
             writer.WritePresence(false);
         }
         writer.WriteBool(value.KeepsDetail);
+        if (value.ExtractFormat is { } presentExtractFormat) {
+            writer.WritePresence(true);
+            WritePaletteExtractFormat(writer, presentExtractFormat);
+        } else {
+            writer.WritePresence(false);
+        }
     }
 
     public static PaletteRow ReadPaletteRowSeed(WireReader reader) {
@@ -15907,7 +15914,8 @@ public static class ContractCodec {
             reader.ReadBool(),
             reader.ReadPresence() ? (string?)reader.ReadString() : null,
             reader.ReadPresence() ? (PaletteBatchAction?)ReadPaletteBatchAction(reader) : null,
-            reader.ReadBool());
+            reader.ReadBool(),
+            reader.ReadPresence() ? (PaletteExtractFormat?)ReadPaletteExtractFormat(reader) : null);
     }
 
     public static void WritePaletteRowSeed(WireWriter writer, PaletteRow value) {
@@ -16004,6 +16012,38 @@ public static class ContractCodec {
             writer.WritePresence(false);
         }
         writer.WriteBool(value.KeepsDetail);
+        if (value.ExtractFormat is { } presentExtractFormat) {
+            writer.WritePresence(true);
+            WritePaletteExtractFormat(writer, presentExtractFormat);
+        } else {
+            writer.WritePresence(false);
+        }
+    }
+
+    public static PaletteSemanticMatch ReadPaletteSemanticMatch(WireReader reader) {
+        ArgumentNullException.ThrowIfNull(reader);
+        return new PaletteSemanticMatch(
+            reader.ReadPresence() ? (Guid?)reader.ReadGuid() : null,
+            reader.ReadPresence() ? (string?)reader.ReadString() : null,
+            reader.ReadDouble());
+    }
+
+    public static void WritePaletteSemanticMatch(WireWriter writer, PaletteSemanticMatch value) {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.RecordId is { } presentRecordId) {
+            writer.WritePresence(true);
+            writer.WriteGuid(presentRecordId);
+        } else {
+            writer.WritePresence(false);
+        }
+        if (value.Place is { } presentPlace) {
+            writer.WritePresence(true);
+            writer.WriteString(presentPlace);
+        } else {
+            writer.WritePresence(false);
+        }
+        writer.WriteDouble(value.Score);
     }
 
     public static PaletteSettingsPage ReadPaletteSettingsPage(WireReader reader) {
@@ -16059,7 +16099,8 @@ public static class ContractCodec {
             reader.ReadPresence() ? (PaletteWebSummary?)ReadPaletteWebSummary(reader) : null,
             reader.ReadPresence() ? (Guid?)reader.ReadGuid() : null,
             reader.ReadPresence() ? (PaletteTranslationResult?)ReadPaletteTranslationResult(reader) : null,
-            reader.ReadPresence() ? (PaletteGenerativeResult?)ReadPaletteGenerativeResult(reader) : null);
+            reader.ReadPresence() ? (PaletteGenerativeResult?)ReadPaletteGenerativeResult(reader) : null,
+            reader.ReadPresence() ? (IReadOnlyList<PaletteSemanticMatch>?)reader.ReadList(() => ReadPaletteSemanticMatch(reader)) : null);
     }
 
     public static void WritePaletteSuggestions(WireWriter writer, PaletteSuggestions value) {
@@ -16125,6 +16166,15 @@ public static class ContractCodec {
         if (value.Generative is { } presentGenerative) {
             writer.WritePresence(true);
             WritePaletteGenerativeResult(writer, presentGenerative);
+        } else {
+            writer.WritePresence(false);
+        }
+        if (value.SemanticMatches is { } presentSemanticMatches) {
+            writer.WritePresence(true);
+            writer.WriteCount(presentSemanticMatches.Count);
+            foreach (var itemSemanticMatchesValue in presentSemanticMatches) {
+                WritePaletteSemanticMatch(writer, itemSemanticMatchesValue);
+            }
         } else {
             writer.WritePresence(false);
         }
@@ -24693,6 +24743,17 @@ public static class ContractCodec {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
         writer.WriteEnum(TagOf(PaletteCardKind.All, value));
+    }
+
+    public static PaletteExtractFormat ReadPaletteExtractFormat(WireReader reader) {
+        ArgumentNullException.ThrowIfNull(reader);
+        return PaletteExtractFormat.All[reader.ReadEnum(PaletteExtractFormat.All.Count)];
+    }
+
+    public static void WritePaletteExtractFormat(WireWriter writer, PaletteExtractFormat value) {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(value);
+        writer.WriteEnum(TagOf(PaletteExtractFormat.All, value));
     }
 
     public static PaletteGenerativeStatus ReadPaletteGenerativeStatus(WireReader reader) {

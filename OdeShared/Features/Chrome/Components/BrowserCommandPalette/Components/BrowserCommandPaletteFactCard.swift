@@ -107,7 +107,12 @@ struct BrowserCommandPaletteFactCard: View {
 
     private var bodyText: Text {
         if card.kind == .translation, card.value == nil { return Text(model.translationStatus.message) }
-        if card.kind == .generativeAnswer, card.value == nil { return Text(LocalizedStringKey(card.body ?? "")) }
+        if card.kind == .generativeAnswer, card.value == nil {
+            if let streamed = model.streamingGenerativeText, !streamed.isEmpty {
+                return Text(verbatim: streamed)
+            }
+            return Text(LocalizedStringKey(card.body ?? ""))
+        }
         return Text(verbatim: card.body ?? "")
     }
 

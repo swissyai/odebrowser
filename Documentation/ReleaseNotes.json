@@ -1799,6 +1799,10 @@
     "per-space-address-and-touch-id-card-autofill": {
       "category": "new",
       "message": "Save addresses and payment cards per Space in the Keychain, require Touch ID or your Mac password before filling or viewing cards, and step aside automatically when external password managers are active."
+    },
+    "streaming-answers-extract-and-ane-semantic-pack": {
+      "category": "new",
+      "message": "Stream private on-device Command Bar answers, extract structured tables or compare Split View panes locally with @extract, optionally download an Apple Neural Engine semantic pack for cross-lingual @local recall, and prune MCP agent snapshots by goal."
     }
   }
 }

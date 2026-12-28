@@ -76,21 +76,23 @@ enum BrowserCommandPalettePreviewFixture {
         subjectID: nil, tabID: nil, address: "https://www.google.com/search?q=swift", command: nil, provider: google,
         settingsPage: nil, scope: nil, reason: nil, answer: nil, topResult: "https://duckduckgo.com/?q=%5Cswift",
         card: nil, emphasis: nil, continuesMedia: false, searchesDefault: false, httpFallback: nil, batchAction: nil,
-        keepsDetail: false)
+        keepsDetail: false, extractFormat: nil)
 
     static let tabRow = PaletteRow(
         kind: .tab, title: "Swift Evolution", subtitle: "www.swift.org", symbol: PaletteRowKind.tab.symbol,
         subjectID: nil,
         tabID: uuid(finalByte: 0x12), address: nil, command: nil, provider: nil,
         settingsPage: nil, scope: nil, reason: .recentlyUsed, answer: nil, topResult: nil, card: nil, emphasis: nil,
-        continuesMedia: false, searchesDefault: false, httpFallback: nil, batchAction: nil, keepsDetail: false)
+        continuesMedia: false, searchesDefault: false, httpFallback: nil, batchAction: nil, keepsDetail: false,
+        extractFormat: nil)
 
     static let commandRow = PaletteRow(
         kind: .command, title: "Show History", subtitle: "View", symbol: ShortcutCommand.showHistory.symbol,
         subjectID: nil,
         tabID: nil, address: nil, command: .showHistory, provider: nil,
         settingsPage: nil, scope: nil, reason: nil, answer: nil, topResult: nil, card: nil, emphasis: nil,
-        continuesMedia: false, searchesDefault: false, httpFallback: nil, batchAction: nil, keepsDetail: false)
+        continuesMedia: false, searchesDefault: false, httpFallback: nil, batchAction: nil, keepsDetail: false,
+        extractFormat: nil)
 
     static let intentItem = BrowserCommandPaletteItem(index: 0, row: intentRow)
     static let tabItem = BrowserCommandPaletteItem(index: 1, row: tabRow)

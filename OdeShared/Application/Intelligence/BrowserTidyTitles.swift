@@ -1,10 +1,19 @@
 import Foundation
+import FoundationModels
 
 /// A short title for a tab, from the provider a person chose in Settings. Nil
 /// whenever intelligence is off, the model cannot help, or its answer is not a
 /// short title, so a tab keeps the title it has.
 @MainActor
 enum BrowserTidyTitles {
+    // MARK: - Types
+
+    @Generable
+    struct GenerableTitle {
+        @Guide(description: "Shortened tab title, one to four words, no quotes or trailing punctuation.")
+        var title: String
+    }
+
     // MARK: - Static Variables
 
     static let instructions =
@@ -49,7 +58,14 @@ enum BrowserTidyTitles {
         if let onDevice = provider as? OnDeviceIntelligenceProvider, !onDevice.readsTitle(input) { return nil }
         let reply: String
         do {
-            reply = try await provider.complete(instructions: instructions, prompt: "Title: \(input)\nSite: \(host)")
+            let prompt = "Title: \(input)\nSite: \(host)"
+            if let onDevice = provider as? OnDeviceIntelligenceProvider {
+                reply = try await onDevice.complete(
+                    instructions: instructions, prompt: prompt, generating: GenerableTitle.self
+                ).title
+            } else {
+                reply = try await provider.complete(instructions: instructions, prompt: prompt)
+            }
         } catch {
             let summary = await provider.availability().summary
             DiagnosticLog.intelligence.notice("Tidy Title kept a tab's title after \(type(of: error)): \(summary)")

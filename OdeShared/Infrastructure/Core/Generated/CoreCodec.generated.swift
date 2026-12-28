@@ -7,7 +7,7 @@ import Foundation
 enum CoreCodec {
     /// SHA-256 of the canonical contract schema. The core refuses any other.
     static let fingerprint: [UInt8] = [
-        0xff, 0xcf, 0xb6, 0x63, 0x31, 0x7d, 0x35, 0x47, 0xe2, 0xcc, 0x35, 0x8d, 0x7d, 0x3b, 0x52, 0x4b, 0xec, 0xf0, 0x2d, 0x7d, 0x77, 0x4a, 0x9f, 0xcb, 0x03, 0x35, 0x76, 0xae, 0x18, 0xd6, 0x43, 0x07
+        0x79, 0x1e, 0x33, 0xbf, 0x6c, 0x4a, 0x36, 0x4f, 0x8c, 0xb2, 0x2f, 0x77, 0x67, 0x60, 0xf4, 0x63, 0x06, 0xb9, 0xe7, 0x7f, 0x1d, 0xc6, 0xc3, 0x5d, 0x73, 0xad, 0xd4, 0xe1, 0xae, 0x65, 0xae, 0xc7
     ]
     /// SHA-256 of the engine contract alone, which an engine binding registers with.
     static let engineFingerprint: [UInt8] = [
@@ -18978,7 +18978,14 @@ extension PaletteRow {
             batchAction = nil
         }
         let keepsDetail = try reader.readBool()
-        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia, searchesDefault: searchesDefault, httpFallback: httpFallback, batchAction: batchAction, keepsDetail: keepsDetail)
+        let extractFormat: PaletteExtractFormat?
+        if try reader.readPresence() {
+            let extractFormatValue = try PaletteExtractFormat(from: &reader)
+            extractFormat = extractFormatValue
+        } else {
+            extractFormat = nil
+        }
+        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia, searchesDefault: searchesDefault, httpFallback: httpFallback, batchAction: batchAction, keepsDetail: keepsDetail, extractFormat: extractFormat)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -19073,6 +19080,12 @@ extension PaletteRow {
             writer.writePresence(false)
         }
         writer.writeBool(keepsDetail)
+        if let present0 = extractFormat {
+            writer.writePresence(true)
+            present0.encode(into: &writer)
+        } else {
+            writer.writePresence(false)
+        }
     }
 }
 
@@ -19183,7 +19196,14 @@ extension PaletteRow.Seed {
             batchAction = nil
         }
         let keepsDetail = try reader.readBool()
-        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia, searchesDefault: searchesDefault, httpFallback: httpFallback, batchAction: batchAction, keepsDetail: keepsDetail)
+        let extractFormat: PaletteExtractFormat?
+        if try reader.readPresence() {
+            let extractFormatValue = try PaletteExtractFormat(from: &reader)
+            extractFormat = extractFormatValue
+        } else {
+            extractFormat = nil
+        }
+        self.init(kind: kind, title: title, subtitle: subtitle, symbol: symbol, subjectID: subjectID, tabID: tabID, address: address, command: command, provider: provider, settingsPage: settingsPage, scope: scope, reason: reason, answer: answer, topResult: topResult, card: card, emphasis: emphasis, continuesMedia: continuesMedia, searchesDefault: searchesDefault, httpFallback: httpFallback, batchAction: batchAction, keepsDetail: keepsDetail, extractFormat: extractFormat)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -19278,6 +19298,49 @@ extension PaletteRow.Seed {
             writer.writePresence(false)
         }
         writer.writeBool(keepsDetail)
+        if let present0 = extractFormat {
+            writer.writePresence(true)
+            present0.encode(into: &writer)
+        } else {
+            writer.writePresence(false)
+        }
+    }
+}
+
+extension PaletteSemanticMatch {
+    init(from reader: inout WireReader) throws(WireError) {
+        let recordID: UUID?
+        if try reader.readPresence() {
+            let recordIDValue = try reader.readUUID()
+            recordID = recordIDValue
+        } else {
+            recordID = nil
+        }
+        let place: String?
+        if try reader.readPresence() {
+            let placeValue = try reader.readString()
+            place = placeValue
+        } else {
+            place = nil
+        }
+        let score = try reader.readDouble()
+        self.init(recordID: recordID, place: place, score: score)
+    }
+
+    func encode(into writer: inout WireWriter) {
+        if let present0 = recordID {
+            writer.writePresence(true)
+            writer.writeUUID(present0)
+        } else {
+            writer.writePresence(false)
+        }
+        if let present0 = place {
+            writer.writePresence(true)
+            writer.writeString(present0)
+        } else {
+            writer.writePresence(false)
+        }
+        writer.writeDouble(score)
     }
 }
 
@@ -19404,7 +19467,20 @@ extension PaletteSuggestions {
         } else {
             generative = nil
         }
-        self.init(windowID: windowID, text: text, commands: commands, settingsPages: settingsPages, remote: remote, provider: provider, scope: scope, allowsCompletion: allowsCompletion, pasteboard: pasteboard, definition: definition, webSummary: webSummary, spaceID: spaceID, translation: translation, generative: generative)
+        let semanticMatches: [PaletteSemanticMatch]?
+        if try reader.readPresence() {
+            let semanticMatchesValueCount = try reader.readCount()
+            var semanticMatchesValue: [PaletteSemanticMatch] = []
+            semanticMatchesValue.reserveCapacity(semanticMatchesValueCount)
+            for _ in 0..<semanticMatchesValueCount {
+                let semanticMatchesValueElement = try PaletteSemanticMatch(from: &reader)
+                semanticMatchesValue.append(semanticMatchesValueElement)
+            }
+            semanticMatches = semanticMatchesValue
+        } else {
+            semanticMatches = nil
+        }
+        self.init(windowID: windowID, text: text, commands: commands, settingsPages: settingsPages, remote: remote, provider: provider, scope: scope, allowsCompletion: allowsCompletion, pasteboard: pasteboard, definition: definition, webSummary: webSummary, spaceID: spaceID, translation: translation, generative: generative, semanticMatches: semanticMatches)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -19468,6 +19544,15 @@ extension PaletteSuggestions {
         if let present0 = generative {
             writer.writePresence(true)
             present0.encode(into: &writer)
+        } else {
+            writer.writePresence(false)
+        }
+        if let present0 = semanticMatches {
+            writer.writePresence(true)
+            writer.writeCount(present0.count)
+            for element1 in present0 {
+                element1.encode(into: &writer)
+            }
         } else {
             writer.writePresence(false)
         }
@@ -31774,6 +31859,20 @@ extension PaletteCardKind {
         let tag = try reader.readEnum()
         guard Self.all.indices.contains(tag) else {
             throw WireError.malformed("Unknown PaletteCardKind \(tag)")
+        }
+        self = Self.all[tag]
+    }
+
+    func encode(into writer: inout WireWriter) {
+        writer.writeEnum(tag)
+    }
+}
+
+extension PaletteExtractFormat {
+    init(from reader: inout WireReader) throws(WireError) {
+        let tag = try reader.readEnum()
+        guard Self.all.indices.contains(tag) else {
+            throw WireError.malformed("Unknown PaletteExtractFormat \(tag)")
         }
         self = Self.all[tag]
     }

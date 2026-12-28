@@ -90,7 +90,7 @@ public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtit
     string? Address, ShortcutCommand? Command, SearchProvider? Provider, string? SettingsPage, PaletteScope? Scope, PaletteReason? Reason,
     AnswerCard? Answer = null, string? TopResult = null, PaletteCard? Card = null, PaletteEmphasis? Emphasis = null,
     bool ContinuesMedia = false, bool SearchesDefault = false, string? HttpFallback = null, PaletteBatchAction? BatchAction = null,
-    bool KeepsDetail = false) {
+    bool KeepsDetail = false, PaletteExtractFormat? ExtractFormat = null) {
     #region Variables
 
     /// Whether the row opens Settings itself, on its first page, rather than
@@ -107,9 +107,10 @@ public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtit
     internal static PaletteRow Of(PaletteRowKind kind, string title, string subtitle, string? symbol = null, Guid? subject = null,
         Guid? tab = null, string? address = null, ShortcutCommand? command = null, SearchProvider? provider = null, string? page = null,
         PaletteScope? scope = null, PaletteReason? reason = null, AnswerCard? answer = null, string? topResult = null,
-        PaletteCard? card = null, string? httpFallback = null, PaletteBatchAction? batchAction = null, bool keepsDetail = false) =>
+        PaletteCard? card = null, string? httpFallback = null, PaletteBatchAction? batchAction = null, bool keepsDetail = false,
+        PaletteExtractFormat? extractFormat = null) =>
         new(kind, title, subtitle, symbol ?? kind.Symbol, subject, tab, address, command, provider, page, scope, reason, answer, topResult,
-            card, HttpFallback: httpFallback, BatchAction: batchAction, KeepsDetail: keepsDetail);
+            card, HttpFallback: httpFallback, BatchAction: batchAction, KeepsDetail: keepsDetail, ExtractFormat: extractFormat);
 
     #endregion
 }
@@ -155,3 +156,8 @@ public sealed record PaletteCommand(ShortcutCommand Command, string Title, strin
 /// A settings page the palette may open, named as the platform's settings name
 /// it, with its title and the words a person might type to find it.
 public sealed record PaletteSettingsPage(string Name, string Title, string Terms);
+
+/// A locally computed semantic similarity score (0..1) for one candidate record
+/// in the current unlocked Space, supplied transiently by the platform for
+/// private `@local` recall. Never persisted, learned, or synchronized.
+public sealed record PaletteSemanticMatch(Guid? RecordId, string? Place, double Score);

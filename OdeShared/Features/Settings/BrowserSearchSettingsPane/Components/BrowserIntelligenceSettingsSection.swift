@@ -24,6 +24,8 @@ import SwiftUI
         @State private var chatGPTCredential: ChatGPTCredential?
         @State private var isSigningIn = false
         @State private var chatGPTError: String?
+        @State private var packStatus: BrowserIntelligencePackStatus = .notInstalled
+        @State private var isWorkingOnPack = false
         @Environment(\.openURL) private var openURL
 
         private var enabled: OdeSettingValue<Bool> {
@@ -46,62 +48,66 @@ import SwiftUI
         }
 
         var body: some View {
-            OdeSettingsGroup(
-                "Tab organization",
-                settings: [
-                    enabled.resettable("Enable suggestions"), provider.resettable("Tab organization model"),
-                    endpoint.resettable("Endpoint"), model.resettable("Model name"),
-                    tidyTitles.resettable("Tidy titles when pinning"),
-                ],
-                footnote: footnote
-            ) {
-                OdeSettingRow("Enable suggestions", setting: enabled.resettable("Enable suggestions")) {
-                    Toggle("Enable suggestions", isOn: enabled.binding)
-                        .labelsHidden()
-                        .accessibilityIdentifier("intelligence-enabled")
-                }
-                .settingsSearchTarget(.intelligence)
-                OdeSettingRow("Tab organization model", setting: provider.resettable("Tab organization model")) {
-                    Picker("Tab organization model", selection: provider.binding) {
-                        ForEach(BrowserIntelligencePreference.Choice.all, id: \.name) { option in
-                            Text(option.title).tag(option.name)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .accessibilityIdentifier("intelligence-provider")
-                }
-                if isEnabled {
-                    if choice.usesLocalEndpoint {
-                        localModelRows
-                    } else if choice == .chatGPT {
-                        chatGPTRows
-                    }
-                }
-                OdeSettingRow("Availability") {
-                    HStack(spacing: OdeSpacing.small) {
-                        availabilitySummary
-                        if isEnabled && choice.usesLocalEndpoint {
-                            Button("Check") { Task { await check(choice) } }
-                                .disabled(isChecking)
-                                .accessibilityIdentifier("intelligence-check")
-                        }
-                    }
-                }
-                .task(id: providerName) { await refreshAvailability() }
-                if isEnabled {
-                    OdeSettingRow(
-                        "Tidy titles when pinning", setting: tidyTitles.resettable("Tidy titles when pinning")
-                    ) {
-                        Toggle("Tidy titles when pinning", isOn: tidyTitles.binding)
+            Group {
+                OdeSettingsGroup(
+                    "Tab organization",
+                    settings: [
+                        enabled.resettable("Enable suggestions"), provider.resettable("Tab organization model"),
+                        endpoint.resettable("Endpoint"), model.resettable("Model name"),
+                        tidyTitles.resettable("Tidy titles when pinning"),
+                    ],
+                    footnote: footnote
+                ) {
+                    OdeSettingRow("Enable suggestions", setting: enabled.resettable("Enable suggestions")) {
+                        Toggle("Enable suggestions", isOn: enabled.binding)
                             .labelsHidden()
-                            .accessibilityIdentifier("intelligence-tidy-titles-on-pin")
+                            .accessibilityIdentifier("intelligence-enabled")
+                    }
+                    .settingsSearchTarget(.intelligence)
+                    OdeSettingRow("Tab organization model", setting: provider.resettable("Tab organization model")) {
+                        Picker("Tab organization model", selection: provider.binding) {
+                            ForEach(BrowserIntelligencePreference.Choice.all, id: \.name) { option in
+                                Text(option.title).tag(option.name)
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .accessibilityIdentifier("intelligence-provider")
+                    }
+                    if isEnabled {
+                        if choice.usesLocalEndpoint {
+                            localModelRows
+                        } else if choice == .chatGPT {
+                            chatGPTRows
+                        }
+                    }
+                    OdeSettingRow("Availability") {
+                        HStack(spacing: OdeSpacing.small) {
+                            availabilitySummary
+                            if isEnabled && choice.usesLocalEndpoint {
+                                Button("Check") { Task { await check(choice) } }
+                                    .disabled(isChecking)
+                                    .accessibilityIdentifier("intelligence-check")
+                            }
+                        }
+                    }
+                    .task(id: providerName) { await refreshAvailability() }
+                    if isEnabled {
+                        OdeSettingRow(
+                            "Tidy titles when pinning", setting: tidyTitles.resettable("Tidy titles when pinning")
+                        ) {
+                            Toggle("Tidy titles when pinning", isOn: tidyTitles.binding)
+                                .labelsHidden()
+                                .accessibilityIdentifier("intelligence-tidy-titles-on-pin")
+                        }
                     }
                 }
+                .onChange(of: isEnabled) { Task { await refreshAvailability() } }
+                .onChange(of: localEndpoint) { availability = nil }
+                .onChange(of: localModel) { availability = nil }
+
+                localPackSection
             }
-            .onChange(of: isEnabled) { Task { await refreshAvailability() } }
-            .onChange(of: localEndpoint) { availability = nil }
-            .onChange(of: localModel) { availability = nil }
         }
 
         private var footnote: LocalizedStringKey {
@@ -201,6 +207,90 @@ import SwiftUI
                 )
             }
             await check(.chatGPT)
+        }
+
+        // MARK: - Actions - Local intelligence pack
+
+        private var localPackSection: some View {
+            OdeSettingsGroup(
+                "Local intelligence pack",
+                footnote: "Runs on Apple Neural Engine; nothing leaves this Mac."
+            ) {
+                OdeSettingRow("Semantic & DOM Pack") {
+                    HStack(spacing: OdeSpacing.small) {
+                        packStatusSummary
+                        packActionButton
+                    }
+                }
+            }
+            .task { await refreshPackStatus() }
+        }
+
+        private var packStatusSummary: some View {
+            Group {
+                switch packStatus {
+                case .notInstalled:
+                    Text("Not installed")
+                case .downloading:
+                    Text("Downloading…")
+                case .verifying:
+                    Text("Verifying…")
+                case .compiling:
+                    Text("Preparing for Neural Engine…")
+                case .installed(let receipt):
+                    let formattedSize = ByteCountFormatter.string(fromByteCount: receipt.sizeBytes, countStyle: .file)
+                    Text("Installed · \(formattedSize)")
+                case .failed(let message):
+                    Text(verbatim: message)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.trailing)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("intelligence-pack-status")
+        }
+
+        @ViewBuilder
+        private var packActionButton: some View {
+            switch packStatus {
+            case .notInstalled, .failed:
+                Button("Download") { Task { await downloadPack() } }
+                    .disabled(isWorkingOnPack)
+                    .accessibilityIdentifier("intelligence-pack-download")
+            case .downloading, .verifying, .compiling:
+                ProgressView().controlSize(.small)
+            case .installed:
+                Button("Remove", role: .destructive) { Task { await removePack() } }
+                    .disabled(isWorkingOnPack)
+                    .accessibilityIdentifier("intelligence-pack-remove")
+            }
+        }
+
+        private func refreshPackStatus() async {
+            packStatus = await BrowserIntelligencePackInstaller.shared.status(for: .semanticANE)
+        }
+
+        private func downloadPack() async {
+            isWorkingOnPack = true
+            packStatus = .downloading(progress: 0)
+            do {
+                let receipt = try await BrowserIntelligencePackInstaller.shared.downloadAndInstall(packID: .semanticANE)
+                packStatus = .installed(receipt)
+            } catch {
+                packStatus = .failed(error.localizedDescription)
+            }
+            isWorkingOnPack = false
+        }
+
+        private func removePack() async {
+            isWorkingOnPack = true
+            do {
+                try await BrowserIntelligencePackInstaller.shared.remove(.semanticANE)
+                packStatus = .notInstalled
+            } catch {
+                packStatus = .failed(error.localizedDescription)
+            }
+            isWorkingOnPack = false
         }
 
         // MARK: - Actions - Availability

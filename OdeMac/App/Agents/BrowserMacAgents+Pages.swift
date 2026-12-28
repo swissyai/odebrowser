@@ -24,15 +24,18 @@ extension BrowserMacAgents {
 
     private struct Reading: Decodable {
         enum CodingKeys: String, CodingKey {
-            case tab, depth, filter, find, uid, after, skeleton, changes
+            case tab, depth, filter, find, goal, uid, after, skeleton, changes
             case maxChars = "max_chars"
+            case maxSections = "max_sections"
         }
 
         let tab: UUID
         let depth: Double?
         let filter: String?
         let find: String?
+        let goal: String?
         let maxChars: Double?
+        let maxSections: Double?
         let uid: String?
         let after: String?
         let skeleton: Bool?
@@ -412,36 +415,76 @@ extension BrowserMacAgents {
     func takeSnapshot(_ call: BrowserAgentCall) async throws(BrowserAgentFailure) -> AgentToolResult {
         let arguments = try call.arguments(Reading.self)
         let cap = BrowserAgentPageScript.cap(arguments.maxChars)
-        let reading = BrowserAgentPageScript.Reading(
-            reader: call.sessionID.uuidString, depth: arguments.depth.map { Int(min(max($0, 0), 10_000)) },
-            filter: arguments.filter.flatMap { $0.isEmpty ? nil : $0 },
-            find: arguments.find.flatMap { $0.isEmpty ? nil : $0 }, maxChars: cap,
-            uid: arguments.uid.flatMap { $0.isEmpty ? nil : $0 },
-            after: arguments.after.flatMap { $0.isEmpty ? nil : $0 },
-            skeleton: arguments.skeleton == true, changes: arguments.changes == true)
+        let goal = Self.normalizedGoal(arguments.goal)
+        let maxSections = BrowserAgentSnapshotPruner.clampedSectionCount(arguments.maxSections)
+        let reading = Self.snapshotReading(arguments: arguments, sessionID: call.sessionID, cap: cap, goal: goal)
         return try await serially(on: arguments.tab) { () async throws(BrowserAgentFailure) -> AgentToolResult in
             let page = try await self.settledPage(for: arguments.tab, call)
             let outline = try await self.run(.snapshot(reading), on: page, call).decoded(Outline.self)
             if let error = outline.error { throw Self.unread(outline.uid ?? "", error) }
-            let body = outline.outline ?? ""
-            let within = reading.uid.map { " · inside \($0)" } ?? ""
-            var text =
-                "page: \(outline.title) · \(outline.url)\(within) · \(outline.elements ?? 0) elements · \(body.count) chars"
-            if reading.skeleton { text += "\n\(Self.skeletonNote)" }
-            if let changes = outline.changes { text += "\n\(changes.heading)" }
-            if let find = reading.find { text += "\n\(outline.matches ?? 0) matches for \"\(find)\"" }
-            if !body.isEmpty { text += "\n\n\(body)" }
-            if outline.truncated == true {
-                text +=
-                    "\n\n"
-                    + (reading.changes
-                        ? "(Changes were cut at max_chars \(cap). The earlier read is kept; repeat take_snapshot with changes and a larger max_chars.)"
-                        : Self.cutNote(at: cap, after: outline.last))
-            }
-            if (outline.otherSites ?? 0) > 0 { text += "\n\n\(Self.otherSitesNote)" }
-            if self.awaitsPerson(arguments.tab) { text += "\n\n\(Self.downloadNote)" }
+            let text = await self.formatSnapshotOutline(
+                outline, reading: reading, tabID: arguments.tab, cap: cap, goal: goal, maxSections: maxSections)
             return .message(text)
         }
+    }
+
+    private static func normalizedGoal(_ raw: String?) -> String? {
+        raw?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    private static func snapshotReading(
+        arguments: Reading, sessionID: UUID, cap: Int, goal: String?
+    ) -> BrowserAgentPageScript.Reading {
+        // When semantic pruning is requested (outside changes mode), capture
+        // enough of the outline to rank sections across the page before capping.
+        let captureCap = (goal != nil && arguments.changes != true) ? max(cap, 250_000) : cap
+        return BrowserAgentPageScript.Reading(
+            reader: sessionID.uuidString, depth: arguments.depth.map { Int(min(max($0, 0), 10_000)) },
+            filter: arguments.filter?.nilIfEmpty, find: arguments.find?.nilIfEmpty, maxChars: captureCap,
+            uid: arguments.uid?.nilIfEmpty, after: arguments.after?.nilIfEmpty,
+            skeleton: arguments.skeleton == true, changes: arguments.changes == true)
+    }
+
+    private func formatSnapshotOutline(
+        _ outline: Outline,
+        reading: BrowserAgentPageScript.Reading,
+        tabID: UUID,
+        cap: Int,
+        goal: String?,
+        maxSections: Int
+    ) async -> String {
+        var body = outline.outline ?? ""
+        var elementCount = outline.elements ?? 0
+        var wasTruncated = outline.truncated == true
+        var goalNote: String?
+        if let goal, !reading.changes, !body.isEmpty {
+            let pruned = await BrowserAgentSnapshotPruner.prune(
+                outline: body, goal: goal, maxSections: maxSections, maxChars: cap)
+            body = pruned.outline
+            elementCount = pruned.keptElements
+            wasTruncated = pruned.truncated
+            goalNote =
+                "Pruned to \(pruned.keptSections) of \(pruned.totalSections) sections for goal \"\(goal)\" "
+                + "(full-document changes baseline kept)."
+        }
+        let within = reading.uid.map { " · inside \($0)" } ?? ""
+        var text =
+            "page: \(outline.title) · \(outline.url)\(within) · \(elementCount) elements · \(body.count) chars"
+        if reading.skeleton { text += "\n\(Self.skeletonNote)" }
+        if let goalNote { text += "\n\(goalNote)" }
+        if let changes = outline.changes { text += "\n\(changes.heading)" }
+        if let find = reading.find { text += "\n\(outline.matches ?? 0) matches for \"\(find)\"" }
+        if !body.isEmpty { text += "\n\n\(body)" }
+        if wasTruncated {
+            let cut =
+                reading.changes
+                ? "(Changes were cut at max_chars \(cap). The earlier read is kept; repeat take_snapshot with changes and a larger max_chars.)"
+                : Self.cutNote(at: cap, after: outline.last)
+            text += "\n\n\(cut)"
+        }
+        if (outline.otherSites ?? 0) > 0 { text += "\n\n\(Self.otherSitesNote)" }
+        if awaitsPerson(tabID) { text += "\n\n\(Self.downloadNote)" }
+        return text
     }
 
     func readPageText(_ call: BrowserAgentCall) async throws(BrowserAgentFailure) -> AgentToolResult {

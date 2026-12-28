@@ -52,6 +52,7 @@ struct BrowserCommandPaletteCommandRegistry {
     private let addressInSpaceOpener: ((URL, UUID) -> Bool)?
     private let tabSetRestoredHandler: ((UUID, [UUID], Int) -> Void)?
     private let tabSetArchivedHandler: ((UUID, [UUID], [UUID]) -> Void)?
+    private let pageExtractor: ((PaletteExtractFormat, String) -> Bool)?
     private let copier: ((String) -> Void)?
     private let inlineCopier: ((String) -> Bool)?
     /// Reports a successful card copy without exposing its query or value.
@@ -86,6 +87,7 @@ struct BrowserCommandPaletteCommandRegistry {
         openAddressInSpace: ((URL, UUID) -> Bool)? = nil,
         didRestoreTabSet: ((UUID, [UUID], Int) -> Void)? = nil,
         didArchiveTabSet: ((UUID, [UUID], [UUID]) -> Void)? = nil,
+        extractPage: ((PaletteExtractFormat, String) -> Bool)? = nil,
         copy: ((String) -> Void)? = nil,
         copyInline: ((String) -> Bool)? = nil,
         didCopyCard: @escaping (PaletteCardKind) -> Void = { _ in },
@@ -118,6 +120,7 @@ struct BrowserCommandPaletteCommandRegistry {
         addressInSpaceOpener = openAddressInSpace
         tabSetRestoredHandler = didRestoreTabSet
         tabSetArchivedHandler = didArchiveTabSet
+        pageExtractor = extractPage
         copier = copy
         inlineCopier = copyInline
         self.didCopyCard = didCopyCard
@@ -224,6 +227,10 @@ struct BrowserCommandPaletteCommandRegistry {
 
     func didArchiveTabSet(in spaceID: UUID, tabIDs: [UUID], previousOrder: [UUID]) {
         tabSetArchivedHandler?(spaceID, tabIDs, previousOrder)
+    }
+
+    func extractPage(_ format: PaletteExtractFormat, focus: String) -> Bool {
+        pageExtractor?(format, focus) ?? false
     }
 
     /// Existing Return activations may report through the window's notice.

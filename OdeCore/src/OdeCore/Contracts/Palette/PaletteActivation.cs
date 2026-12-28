@@ -38,10 +38,14 @@ public sealed class PaletteActivation {
     /// Archives the open tabs named by `BatchAction`, keeping durable tabs intact.
     public static readonly PaletteActivation ArchivesTabSet = new(name: "archivesTabSet", closesPalette: true,
         opensWhereKeysChoose: false);
+    /// Extracts structured content from the active page or visible Split View
+    /// panes in `ExtractFormat` and copies the result privately.
+    public static readonly PaletteActivation ExtractsPage = new(name: "extractsPage", closesPalette: true,
+        opensWhereKeysChoose: false);
 
     public static IReadOnlyList<PaletteActivation> All { get; } = [SwitchesToTab, OpensAddress, Searches, RunsCommand, OpensSettingsPage,
         ShowsSpace, ReopensArchivedTab, CopiesAnswer, EntersScope, RunsAnswer, RunsCard, OpensAddressInSpace, RestoresTabSet,
-        ArchivesTabSet];
+        ArchivesTabSet, ExtractsPage];
 
     #endregion
 

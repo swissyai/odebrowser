@@ -1,4 +1,5 @@
 import Foundation
+import FoundationModels
 
 /// Proposes folders for a Space's open tabs, on request. The configured
 /// provider names the groups; the code decides what it accepts from the
@@ -66,11 +67,29 @@ struct BrowserTidyToday {
         let groups: [Group]
     }
 
+    @Generable
+    struct GenerableGroup {
+        @Guide(description: "Short folder name, one to three words. Never use Other, Misc, or Duplicates.")
+        var name: String
+        @Guide(description: "Zero-based indices of tabs from the numbered list belonging to this folder.")
+        var tabs: [Int]
+    }
+
+    @Generable
+    struct GenerableProposal {
+        @Guide(description: "Two to six groups of related browser tabs, each tab placed at most once.")
+        var groups: [GenerableGroup]
+    }
+
     // MARK: - Static Variables
 
     static let instructions = """
         You group browser tabs. Reply with JSON only: {"groups":[{"name":"...","tabs":[numbers]}]}. \
         Make two to six groups of related tabs, each name one to three words. Put every tab in exactly one group.
+        """
+    static let structuredInstructions = """
+        You group browser tabs into two to six topical folders. Each folder name is one to three words, \
+        never a catch-all like Other or Misc. Put every tab in at most one group using its zero-based index.
         """
     static let tabLimit = 60
     static let groupLimit = 6
@@ -112,14 +131,31 @@ struct BrowserTidyToday {
             }
             return Proposal(groups: [], duplicates: duplicates, reason: nil)
         }
-        let reply: String
-        do {
-            reply = try await provider.complete(instructions: Self.instructions, prompt: Self.prompt(for: candidates))
-        } catch {
-            return Proposal(groups: [], duplicates: duplicates, reason: await Self.reason(afterFailureOf: provider))
-        }
-        guard let groups = try? Self.groups(from: reply, of: candidates) else {
-            return Proposal(groups: [], duplicates: duplicates, reason: Failure.unreadableReply.localizedDescription)
+        let groups: [Group]
+        if let onDevice = provider as? OnDeviceIntelligenceProvider {
+            do {
+                let proposal = try await onDevice.complete(
+                    instructions: Self.structuredInstructions,
+                    prompt: Self.prompt(for: candidates),
+                    generating: GenerableProposal.self)
+                let entries = proposal.groups.map { Reply.Group(name: $0.name, tabs: $0.tabs) }
+                groups = Self.validatedGroups(from: entries, of: candidates)
+            } catch {
+                return Proposal(groups: [], duplicates: duplicates, reason: await Self.reason(afterFailureOf: provider))
+            }
+        } else {
+            let reply: String
+            do {
+                reply = try await provider.complete(
+                    instructions: Self.instructions, prompt: Self.prompt(for: candidates))
+            } catch {
+                return Proposal(groups: [], duplicates: duplicates, reason: await Self.reason(afterFailureOf: provider))
+            }
+            guard let parsed = try? Self.groups(from: reply, of: candidates) else {
+                return Proposal(
+                    groups: [], duplicates: duplicates, reason: Failure.unreadableReply.localizedDescription)
+            }
+            groups = parsed
         }
         guard !groups.isEmpty || !duplicates.isEmpty else {
             return .empty(String(localized: "The model didn’t suggest any groups."))
@@ -155,9 +191,13 @@ struct BrowserTidyToday {
         guard let start = reply.firstIndex(of: "{"), let end = reply.lastIndex(of: "}"), start < end,
             let decoded = try? JSONDecoder().decode(Reply.self, from: Data(reply[start...end].utf8))
         else { throw Failure.unreadableReply }
+        return validatedGroups(from: decoded.groups, of: tabs)
+    }
+
+    private static func validatedGroups(from proposedGroups: [Reply.Group], of tabs: [Tab]) -> [Group] {
         var placed = Set<Int>()
         var groups: [Group] = []
-        for proposed in decoded.groups {
+        for proposed in proposedGroups {
             guard groups.count < groupLimit else { break }
             guard let name = acceptedName(proposed.name) else { continue }
             var indices: [Int] = []
