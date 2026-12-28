@@ -161,8 +161,13 @@ final class BrowserPasskeyAccessTests: XCTestCase {
     }
 }
 
-private struct PasskeyLocalAuthenticatorStub: BrowserDeviceAuthenticating {
+@MainActor
+private final class PasskeyLocalAuthenticatorStub: BrowserDeviceAuthenticating {
     let allowsAccess: Bool
+
+    init(allowsAccess: Bool) {
+        self.allowsAccess = allowsAccess
+    }
 
     func authenticate(reason: String) async -> Bool {
         allowsAccess

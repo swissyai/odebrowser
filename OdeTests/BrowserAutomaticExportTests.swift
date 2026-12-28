@@ -130,8 +130,8 @@ final class BrowserAutomaticExportTests: XCTestCase {
         remoteSeed.spaces[0].tabs.append(
             TabState.Seed(
                 title: "Remote Synced Bookmark",
-                url: "https://remote-synced.example/",
-                savedURL: "https://remote-synced.example/",
+                url: URL(string: "https://remote-synced.example/"),
+                savedURL: URL(string: "https://remote-synced.example/"),
                 symbol: "star",
                 placement: .saved
             )
@@ -151,7 +151,7 @@ final class BrowserAutomaticExportTests: XCTestCase {
         localSeed.spaces[0].tabs.append(
             TabState.Seed(
                 title: "Local Open Tab",
-                url: "https://local-open.example/",
+                url: URL(string: "https://local-open.example/"),
                 savedURL: nil,
                 symbol: "globe",
                 placement: .current

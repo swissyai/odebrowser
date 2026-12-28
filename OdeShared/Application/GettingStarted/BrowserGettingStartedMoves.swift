@@ -120,9 +120,9 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
             [
                 String(
                     localized:
-                        "Open two pages, then drag one tab from the sidebar onto the other page, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window."
+                        "Open two pages, then drag one tab from the sidebar onto the left or right half of the page for columns, onto the top or bottom edge band for stacked rows, Option-click a sidebar tab, saved tab, or pinned tab, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split."
                 ),
-                String(localized: "Click a side to choose which page the keyboard and address bar use."),
+                String(localized: "Click any pane to choose which page the keyboard and address bar use."),
             ]
         case .peek:
             [
@@ -139,7 +139,7 @@ enum BrowserGettingStartedMove: String, CaseIterable, Identifiable, Sendable {
         case .boost:
             [
                 String(localized: "Open the site and choose Page > Style This Site."),
-                String(localized: "Use the Style bar over the page: Colors, Font, Hide or CSS."),
+                String(localized: "Use the Style bar over the page: Colors, Font, Hide, CSS or JS."),
                 String(
                     localized:
                         "Click Done. Ode saves it and applies it every time you visit the site in this Space."),

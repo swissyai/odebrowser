@@ -39,6 +39,20 @@ Favorites are pinned tabs, Arc's pinned tabs are saved tabs, and Today tabs are 
 
 To bring everything over, see [Move to Ode](../move-to-ode/).
 
+## What works differently in Ode
+
+### Live Folders {#arc-live-folders}
+
+Right-click any folder in the sidebar and choose Live Feed… to attach an RSS, Atom, or GitHub feed. Live Folders refresh locally when you open them, with no cloud relay.
+
+### The same pinned tabs in every Space {#shared-pins}
+
+Sub-Spaces inside a Space group share one profile and can share the same pinned tabs. Separate Spaces keep isolated sign-ins and their own pinned tabs.
+
+### A tab switcher you hold Control-Tab for {#tab-switcher-panel}
+
+Hold Control-Tab to open the recent tab switcher panel and cycle through recent tabs. Tap Control-Tab once to jump straight back to the tab you used last.
+
 ## What Ode doesn't have yet
 
 ### Easels {#arc-easels}
@@ -49,10 +63,6 @@ Ode doesn't have Easels yet, and Arc's Easels don't come over in the import. To 
 
 Ode doesn't have notes yet, and Arc's notes don't come over in the import. Copy Page Link as Markdown is handy for saving a page to the notes app you use.
 
-### Live Folders {#arc-live-folders}
-
-Right-click any folder in the sidebar and choose Live Feed… to attach an RSS, Atom, or GitHub feed. Live Folders refresh locally when you open them, with no cloud relay.
-
 ### Arc Max, Ask on Page and AI previews {#arc-max}
 
 Ode can't summarize or chat about a page, and doesn't rename downloads. With intelligence on, it can tidy tab titles and suggest folders for open tabs. To ask an AI something, type chatgpt or claude in the Command Bar and press Tab.
@@ -61,12 +71,4 @@ Ode can't summarize or chat about a page, and doesn't rename downloads. With int
 
 Arc's Boosts don't come over in the import. Make them again with Page > Style This Site. Colors, fonts, hiding and CSS work much as they did in Arc.
 
-### The same pinned tabs in every Space {#shared-pins}
-
-Sub-Spaces inside a Space group share one profile and can share the same pinned tabs. Separate Spaces keep isolated sign-ins and their own pinned tabs.
-
-### A tab switcher you hold Control-Tab for {#tab-switcher-panel}
-
-Hold Control-Tab to open the recent tab switcher panel and cycle through recent tabs. Tap Control-Tab once to jump straight back to the tab you used last.
-
-Sync between Macs and an iPhone app aren't available yet either. See [Sync and iPhone](../sync-across-devices/).
+Built-in CloudKit sync and an iPhone app aren't available yet, though you can sync Spaces, folders, pinned and saved tabs, and Boosts between Macs through a shared folder such as iCloud Drive. See [Sync and iPhone](../sync-across-devices/).

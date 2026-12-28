@@ -163,7 +163,12 @@ final class BrowserQuickWindowGeometryHostView: NSView {
                 fallback: rememberedSize ?? defaultSize,
                 frameWidth: chromeFrameWidth
             )
-            return fitted(size, centeredOn: referenceFrame, in: visibleFrame)
+            return fitted(
+                size,
+                centeredOn: referenceFrame,
+                in: visibleFrame,
+                enforcesMinimumSize: false
+            )
         }
         let centeredSize = BrowserTransientCardArrangement.centeredWindowContentFrame(in: referenceFrame).size
         let base = rememberedSize ?? centeredSize
@@ -190,10 +195,17 @@ final class BrowserQuickWindowGeometryHostView: NSView {
     /// `size`, no smaller than the window's smallest and no larger than
     /// `visibleFrame`, centred on `reference` and moved only as far as keeps
     /// it inside `visibleFrame`.
-    private static func fitted(_ size: CGSize, centeredOn reference: CGRect, in visibleFrame: CGRect) -> CGRect {
+    private static func fitted(
+        _ size: CGSize,
+        centeredOn reference: CGRect,
+        in visibleFrame: CGRect,
+        enforcesMinimumSize: Bool = true
+    ) -> CGRect {
+        let minWidth = enforcesMinimumSize ? BrowserQuickWindowLayout.minimumWidth : 0
+        let minHeight = enforcesMinimumSize ? BrowserQuickWindowLayout.minimumHeight : 0
         let size = CGSize(
-            width: min(max(size.width, BrowserQuickWindowLayout.minimumWidth), visibleFrame.width),
-            height: min(max(size.height, BrowserQuickWindowLayout.minimumHeight), visibleFrame.height))
+            width: min(max(size.width, minWidth), visibleFrame.width),
+            height: min(max(size.height, minHeight), visibleFrame.height))
         let x = min(max(reference.midX - size.width / 2, visibleFrame.minX), visibleFrame.maxX - size.width)
         let y = min(max(reference.midY - size.height / 2, visibleFrame.minY), visibleFrame.maxY - size.height)
         return CGRect(x: x, y: y, width: size.width, height: size.height)

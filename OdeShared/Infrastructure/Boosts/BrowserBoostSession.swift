@@ -45,12 +45,14 @@ final class BrowserBoostSession {
 
     @ObservationIgnored private let approvalStore: BrowserBoostScriptApprovalStore
     @ObservationIgnored private var document: (any BrowserBoostDocument)?
+    @ObservationIgnored private var hasPreparedDocument = false
     @ObservationIgnored private var preparedStyles: [String: String] = [:]
     @ObservationIgnored private var preparedKeepsScript = false
     /// The CSS the page's main document wears now, as far as this session put it there.
     @ObservationIgnored private var appliedCSS = ""
     /// The approved script already injected into the current document.
     @ObservationIgnored private var executedScriptKey: BrowserBoostScriptApprovalStore.Key?
+    @ObservationIgnored private var pendingScriptTask: Task<Void, Never>?
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
     /// The site the page shows, or nil for a page without one.
@@ -101,8 +103,10 @@ final class BrowserBoostSession {
     /// Runs the page's Boosts through `document`, the page's engine's, or
     /// none for an engine that runs no Boost script.
     func attach(_ document: (any BrowserBoostDocument)?) {
+        cancelPendingScript()
         self.document?.close()
         self.document = document
+        hasPreparedDocument = false
         preparedStyles = [:]
         preparedKeepsScript = false
         appliedCSS = ""
@@ -112,9 +116,11 @@ final class BrowserBoostSession {
 
     /// Lets go of the page's engine, keeping what the person edits.
     func detach() {
+        cancelPendingScript()
         stopHiding()
         document?.close()
         document = nil
+        hasPreparedDocument = false
     }
 
     // MARK: - Actions - Following the Space
@@ -129,7 +135,10 @@ final class BrowserBoostSession {
     /// Follows the Boosts `spaceID` keeps now.
     func follow(_ boosts: SpaceBoosts?, in spaceID: UUID) {
         guard boosts != self.boosts || spaceID != self.spaceID else { return }
-        if self.spaceID != spaceID { executedScriptKey = nil }
+        if self.spaceID != spaceID {
+            cancelPendingScript()
+            executedScriptKey = nil
+        }
         self.spaceID = spaceID
         self.boosts = boosts
         refresh()
@@ -198,6 +207,7 @@ final class BrowserBoostSession {
     /// Forgets the site's Boost and stops editing it.
     func removeBoost() {
         guard let site = draft?.site ?? site else { return }
+        cancelPendingScript()
         stopHiding()
         pendingSave?.cancel()
         pendingSave = nil
@@ -248,6 +258,7 @@ final class BrowserBoostSession {
     /// Revokes local execution approval for the current site's script.
     func revokeCurrentScriptApproval() {
         guard let spaceID, let site = shown?.site ?? site else { return }
+        cancelPendingScript()
         approvalStore.revoke(spaceID: spaceID, site: site)
         executedScriptKey = nil
         isShowingScriptApproval = false
@@ -279,6 +290,7 @@ final class BrowserBoostSession {
             self.draft = boosts?.boost(forSite: site) ?? SiteBoost(blankFor: site)
         }
         documentSite = site
+        cancelPendingScript()
         executedScriptKey = nil
         let css = styles[site] ?? ""
         if !css.isEmpty { run(BrowserBoostContentBridge.applyBody, ["site": site, "css": css]) }
@@ -348,8 +360,9 @@ final class BrowserBoostSession {
         guard let document else { return }
         let styles = styles
         let keepsScript = isEditing || hasApprovedCustomScript
-        if styles != preparedStyles || keepsScript != preparedKeepsScript {
+        if !hasPreparedDocument || styles != preparedStyles || keepsScript != preparedKeepsScript {
             document.prepare(styles: styles, keepsScript: keepsScript)
+            hasPreparedDocument = true
             preparedStyles = styles
             preparedKeepsScript = keepsScript
         }
@@ -366,21 +379,37 @@ final class BrowserBoostSession {
         guard let document, let spaceID, let boost = boostForRunning(on: site),
             boost.isEnabled, boost.hasCustomScript
         else {
+            cancelPendingScript()
             executedScriptKey = nil
             return
         }
         let key = BrowserBoostScriptApprovalStore.Key(
             spaceID: spaceID, site: boost.site, script: boost.customJs)
         guard approvalStore.isApproved(key) else {
+            cancelPendingScript()
             executedScriptKey = nil
             return
         }
         guard executedScriptKey != key else { return }
+        cancelPendingScript()
         executedScriptKey = key
         let source = boost.customJs
-        Task { @MainActor in
+        pendingScriptTask = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, let self,
+                self.document != nil,
+                self.site == site,
+                self.executedScriptKey == key,
+                self.approvalStore.isApproved(key),
+                let active = self.boostForRunning(on: site),
+                active.isEnabled, active.customJs == source
+            else { return }
             await document.runCustomScript(source, forSite: site)
         }
+    }
+
+    private func cancelPendingScript() {
+        pendingScriptTask?.cancel()
+        pendingScriptTask = nil
     }
 
     private func run(_ body: String, _ arguments: [String: Any]) {

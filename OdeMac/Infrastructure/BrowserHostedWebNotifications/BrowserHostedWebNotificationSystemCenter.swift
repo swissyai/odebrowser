@@ -47,6 +47,15 @@ final class BrowserHostedWebNotificationSystemCenter:
             let granted = try await center.requestAuthorization(options: [.alert, .sound])
             return granted ? .authorized : .denied
         } catch {
+            #if ODE_REVIEW_BUILD
+                if ProcessInfo.processInfo.environment["ODE_NOTIFICATION_DIAGNOSTICS"] == "1" {
+                    let nsError = error as NSError
+                    let message =
+                        "Notification authorization failed: \(nsError.domain) (\(nsError.code)): "
+                        + "\(nsError.localizedDescription)\n"
+                    FileHandle.standardError.write(Data(message.utf8))
+                }
+            #endif
             return await currentAuthorization()
         }
     }

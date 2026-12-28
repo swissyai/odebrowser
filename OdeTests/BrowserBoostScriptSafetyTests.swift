@@ -196,6 +196,55 @@ final class BrowserBoostScriptSafetyTests: XCTestCase {
         XCTAssertEqual(document.executedScripts.count, 2, "Removing the Boost revokes prior local script approval.")
     }
 
+    func testImmediateRevocationDisableDetachOrRemovalCancelsQueuedScriptExecution() async {
+        let storage = InMemoryBoostScriptApprovalStorage()
+        let store = BrowserBoostScriptApprovalStore(storage: storage)
+        let session = BrowserBoostSession(approvalStore: store)
+        let document = RecordingBoostDocument()
+        let spaceID = UUID()
+        let site = "example.com"
+        let script = "window.__queuedBoost = true;"
+        session.siteURL = { URL(string: "https://example.com/") }
+        session.save = { [weak session] saved in
+            session?.follow(SpaceBoosts(sites: [saved]), in: spaceID)
+        }
+        session.remove = { [weak session] _ in
+            session?.follow(SpaceBoosts(sites: []), in: spaceID)
+        }
+        session.attach(document)
+
+        var boost = SiteBoost(blankFor: site)
+        boost.isEnabled = true
+        boost.customJs = script
+        session.follow(SpaceBoosts(sites: [boost]), in: spaceID)
+
+        // Same-turn revoke before the scheduled Task executes must block execution.
+        session.approveCurrentScript()
+        session.revokeCurrentScriptApproval()
+        await settleScriptTasks()
+        XCTAssertTrue(document.executedScripts.isEmpty, "Revoking immediately must cancel queued script execution.")
+
+        // Same-turn disable must block execution.
+        session.approveCurrentScript()
+        session.setEnabled(false)
+        await settleScriptTasks()
+        XCTAssertTrue(document.executedScripts.isEmpty, "Disabling immediately must cancel queued script execution.")
+
+        // Same-turn removal must block execution and clear approval.
+        session.setEnabled(true)
+        session.removeBoost()
+        await settleScriptTasks()
+        XCTAssertTrue(document.executedScripts.isEmpty, "Removing immediately must cancel queued script execution.")
+        XCTAssertFalse(store.isApproved(spaceID: spaceID, site: site, script: script))
+
+        // Same-turn detach must block execution.
+        session.follow(SpaceBoosts(sites: [boost]), in: spaceID)
+        session.approveCurrentScript()
+        session.detach()
+        await settleScriptTasks()
+        XCTAssertTrue(document.executedScripts.isEmpty, "Detaching immediately must cancel queued script execution.")
+    }
+
     // MARK: - Actions - Keychain & Engine Document
 
     func testKeychainStorageUsesDeviceOnlyNonSynchronizableAttributesAndPersistsRoundTrip() {

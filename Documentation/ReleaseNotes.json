@@ -1783,6 +1783,10 @@
     "fullscreen-top-address-bar-sidebar-spacing": {
       "category": "fixed",
       "message": "Remove the empty title-bar gap above pinned tabs and top tabs when entering full screen with the address bar at the top."
+    },
+    "workspace-import-boost-revocation-and-runtime-fixes": {
+      "category": "fixed",
+      "message": "Improve workspace import validation, credential routing isolation, Boost script revocation, whole-word highlight links, Quick Window geometry, and migration guides."
     }
   }
 }

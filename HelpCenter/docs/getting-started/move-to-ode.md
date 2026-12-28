@@ -23,7 +23,7 @@ Passkeys are not included in browser imports or password CSV files. They stay wi
 
 ## Where my Arc favorites, pinned tabs and Today tabs went {#arc-import-mapping}
 
-Arc's favorites became pinned tabs at the top. Past 12, the rest went into a saved folder called Imported Pinned Tabs. Arc's pinned tabs became saved tabs, in the same folders. Today tabs became open tabs, and Arc's archive is in Archive.
+Arc's favorites became pinned tabs at the top. Past 24, the rest went into a saved folder called Imported Pinned Tabs. Arc's pinned tabs became saved tabs, in the same folders. Today tabs became open tabs, and Arc's archive is in Archive.
 
 ## What each browser brings
 

@@ -356,7 +356,11 @@ final class BrowserPagePool:
 
     func bindRuntimeRouting(_ runtime: BrowserTabRuntime, tabID: UUID) {
         for page in runtime.allPages {
+            let pageSpaceID = page.spaceID
             page.setPrivateBrowsing(browsingMode.isPrivate)
+            page.setSpaceCredentialAccessCheck { [weak browser, pageSpaceID] in
+                browser?.spaceModel(pageSpaceID)?.settings.credentialPreferences.isEnabled ?? false
+            }
             page.host = self
             page.windowRouting?.pool = self
             page.downloadCenter = downloadCenter

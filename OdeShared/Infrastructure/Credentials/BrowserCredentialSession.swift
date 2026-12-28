@@ -13,7 +13,7 @@ final class BrowserCredentialSession {
     let state: BrowserCredentialPageState<FillTarget>
     private(set) var isEnabled: Bool
     @ObservationIgnored private let supportsAccess: Bool
-    @ObservationIgnored private let isAllowedBySpace: @MainActor () -> Bool
+    @ObservationIgnored private var isAllowedBySpace: @MainActor () -> Bool
     @ObservationIgnored private let httpAuthentication: BrowserHTTPAuthenticationSession
 
     var isEffectiveEnabled: Bool { supportsAccess && isEnabled && isAllowedBySpace() }
@@ -41,6 +41,11 @@ final class BrowserCredentialSession {
         if !resolvedValue {
             state.reset()
         }
+    }
+
+    func setSpaceAccessCheck(_ check: @escaping @MainActor () -> Bool) {
+        isAllowedBySpace = check
+        _ = synchronizeEnabledState()
     }
 
     private func synchronizeEnabledState() -> Bool {

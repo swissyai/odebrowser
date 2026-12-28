@@ -1016,6 +1016,11 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         syncCredentialBridgeEnabled()
     }
 
+    func setSpaceCredentialAccessCheck(_ check: @escaping @MainActor () -> Bool) {
+        credentialSession.setSpaceAccessCheck(check)
+        syncCredentialBridgeEnabled()
+    }
+
     func syncCredentialBridgeEnabled() {
         let enabled = isCredentialBridgeActive
         let script = "return globalThis.__crestCredentialBridge?.setEnabled(enabled) === true;"

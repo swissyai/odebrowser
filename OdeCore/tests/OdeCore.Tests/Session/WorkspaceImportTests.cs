@@ -520,4 +520,254 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(StoredSessionCodec.Encode(preview.Session).ToJsonString(), StoredSessionCodec.Encode(device.Authority.Current).ToJsonString());
         Assert.Equal([TabId(space["tabs"]![1]!)], preview.Imported.Select(tab => tab.SourceTabId));
     }
+
+    /// Writes a synthetic Arc `StorableSidebar.json` with shared default-profile
+    /// Spaces and an unshared custom-profile Space, each holding `favoriteCount`
+    /// favorites on its profile plus Space-owned saved and open tabs.
+    private static string WriteSyntheticArcSidebar(BrowserDataFolder folder, int favoriteCount, string[] sharedNames,
+        string? unsharedName = null, string? subSpaceOwnSavedUrlMatchingFav = null) {
+        JsonArray items = [];
+        void AddItem(string id, JsonObject body) {
+            items.Add((JsonNode)id);
+            items.Add((JsonNode)body);
+        }
+        void AddTab(string id, string title, string url) => AddItem(id, new JsonObject {
+            ["id"] = id,
+            ["data"] = new JsonObject {
+                ["tab"] = new JsonObject {
+                    ["savedTitle"] = title,
+                    ["savedURL"] = url,
+                    ["timeLastActiveAt"] = 812486952
+                }
+            }
+        });
+        void AddContainer(string id, IEnumerable<string> children) => AddItem(id, new JsonObject {
+            ["id"] = id,
+            ["childrenIds"] = new JsonArray([.. children.Select(child => (JsonNode)child)]),
+            ["data"] = new JsonObject { ["itemContainer"] = new JsonObject() }
+        });
+
+        var sharedFavIds = Enumerable.Range(1, favoriteCount).Select(index => $"shared-fav-{index:D2}").ToArray();
+        for (int index = 1; index <= favoriteCount; index++)
+            AddTab(sharedFavIds[index - 1], $"Shared Fav {index:D2}", $"https://fav{index:D2}.work.example/");
+        AddContainer("fav-root-default", sharedFavIds);
+
+        JsonArray spaces = [];
+        JsonArray topApps = [new JsonObject { ["default"] = true }, (JsonNode)"fav-root-default"];
+
+        for (int index = 0; index < sharedNames.Length; index++) {
+            string name = sharedNames[index];
+            string slug = $"shared-{index}";
+            string savedId = $"{slug}-saved";
+            string openId = $"{slug}-open";
+            AddTab(savedId, $"{name} Saved", $"https://{slug}.saved.example/");
+            AddTab(openId, $"{name} Open", $"https://{slug}.open.example/");
+            List<string> pinnedChildren = [savedId];
+            if (index == 1 && subSpaceOwnSavedUrlMatchingFav is not null) {
+                string notesTab = $"{slug}-notes-tab";
+                string notesFolder = $"{slug}-notes-folder";
+                AddTab(notesTab, $"{name} Notes Copy", subSpaceOwnSavedUrlMatchingFav);
+                AddItem(notesFolder, new JsonObject {
+                    ["id"] = notesFolder,
+                    ["title"] = NativeWorkspaceImport.OverflowFolderTitle,
+                    ["childrenIds"] = new JsonArray((JsonNode)notesTab),
+                    ["data"] = new JsonObject { ["list"] = new JsonObject() }
+                });
+                pinnedChildren.Add(notesFolder);
+            }
+            AddContainer($"{slug}-pinned", pinnedChildren);
+            AddContainer($"{slug}-unpinned", [openId]);
+            spaces.Add((JsonNode)$"{slug}-space");
+            spaces.Add((JsonNode)new JsonObject {
+                ["id"] = $"{slug}-space",
+                ["title"] = name,
+                ["containerIDs"] = new JsonArray("pinned", $"{slug}-pinned", "unpinned", $"{slug}-unpinned"),
+                ["profile"] = new JsonObject { ["default"] = true }
+            });
+        }
+
+        if (unsharedName is not null) {
+            var unsharedFavIds = Enumerable.Range(1, favoriteCount).Select(index => $"unshared-fav-{index:D2}").ToArray();
+            for (int index = 1; index <= favoriteCount; index++)
+                AddTab(unsharedFavIds[index - 1], $"Personal Fav {index:D2}", $"https://pfav{index:D2}.personal.example/");
+            AddContainer("fav-root-p1", unsharedFavIds);
+            AddTab("p1-saved", $"{unsharedName} Saved", "https://personal.saved.example/");
+            AddTab("p1-open", $"{unsharedName} Open", "https://personal.open.example/");
+            AddContainer("p1-pinned", ["p1-saved"]);
+            AddContainer("p1-unpinned", ["p1-open"]);
+            JsonObject customProfile() => new() {
+                ["custom"] = new JsonObject {
+                    ["_0"] = new JsonObject { ["machineID"] = "m1", ["directoryBasename"] = "Profile 1" }
+                }
+            };
+            topApps.Add((JsonNode)customProfile());
+            topApps.Add((JsonNode)"fav-root-p1");
+            spaces.Add((JsonNode)"personal-space");
+            spaces.Add((JsonNode)new JsonObject {
+                ["id"] = "personal-space",
+                ["title"] = unsharedName,
+                ["containerIDs"] = new JsonArray("pinned", "p1-pinned", "unpinned", "p1-unpinned"),
+                ["profile"] = customProfile()
+            });
+        }
+
+        var sidebar = new JsonObject {
+            ["sidebar"] = new JsonObject {
+                ["containers"] = new JsonArray(new JsonObject {
+                    ["items"] = items,
+                    ["spaces"] = spaces,
+                    ["topAppsContainerIDs"] = topApps
+                })
+            }
+        };
+        return folder.Write("StorableSidebar.json", sidebar.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(24)]
+    [InlineData(25)]
+    [InlineData(40)]
+    public void ArcSharedSubSpacesDoNotDuplicateOverflowFavoritesPastCapacity(int favoriteCount) {
+        using var folder = new BrowserDataFolder();
+        string sidebar = WriteSyntheticArcSidebar(folder, favoriteCount, ["Work", "SubWork", "SubWorkTwo"], unsharedName: "Personal");
+        var seed = SavedSession().Document["session"]!;
+        using var device = new TestDevice(seed);
+        var window = device.Showing(seed);
+
+        var read = device.Query(new ReadImport(ImportSource.Arc, [new("arc", "Arc", null, sidebar)]));
+        device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser));
+        device.Send(new OfferImportSources([ImportSource.Arc]));
+        device.Send(new ContinueImport());
+        device.Send(new ReviewImport(ImportSource.Arc, read.Spaces, [], read.Extensions, read.LeftOut, Profiles: read.Profiles));
+        device.Send(new BeginImportCommit());
+        device.Send(new ImportReviewedSpaces(device.Workspace, window));
+
+        var session = device.Authority.Current;
+        var work = session.Spaces.Single(space => space.Settings.Name == "Work");
+        var subWork = session.Spaces.Single(space => space.Settings.Name == "SubWork");
+        var subWorkTwo = session.Spaces.Single(space => space.Settings.Name == "SubWorkTwo");
+        var personal = session.Spaces.Single(space => space.Settings.Name == "Personal");
+        int expectedOverflow = Math.Max(0, favoriteCount - TabPlacement.PinnedCapacity);
+        var expectedWorkFavorites = Enumerable.Range(1, favoriteCount).Select(index => $"https://fav{index:D2}.work.example/").ToArray();
+
+        // Primary Work holds all favorites without data loss: 24 pinned plus any overflow in "Imported Pinned Tabs".
+        Assert.Equal(TabPlacement.PinnedCapacity, work.Tabs.Count(tab => tab.Placement == TabPlacement.Pinned));
+        var workOverflow = work.Folders.SingleOrDefault(candidate => candidate.Title == NativeWorkspaceImport.OverflowFolderTitle);
+        if (expectedOverflow == 0) {
+            Assert.Null(workOverflow);
+        } else {
+            Assert.NotNull(workOverflow);
+            Assert.Equal(expectedOverflow, work.Tabs.Count(tab => tab.FolderId == workOverflow!.Id));
+        }
+        var workFavoriteUrls = work.Tabs
+            .Where(tab => tab.Placement == TabPlacement.Pinned || (workOverflow is not null && tab.FolderId == workOverflow.Id))
+            .Select(tab => tab.Url)
+            .ToArray();
+        Assert.Equal(expectedWorkFavorites, workFavoriteUrls);
+        Assert.Contains(work.Tabs, tab => tab.Url == "https://shared-0.saved.example/" && tab.Placement == TabPlacement.Saved);
+        Assert.Contains(work.Tabs, tab => tab.Url == "https://shared-0.open.example/" && tab.Placement == TabPlacement.Current);
+
+        // Shared Sub-Spaces carry zero duplicate pinned or overflow favorites and no empty overflow folder.
+        foreach (var (member, slug) in new[] { (subWork, "shared-1"), (subWorkTwo, "shared-2") }) {
+            Assert.Equal((work.Id, work.ProfileId), (member.Membership!.PrimaryId, member.ProfileId));
+            Assert.DoesNotContain(member.Tabs, tab => tab.Placement == TabPlacement.Pinned);
+            Assert.DoesNotContain(member.Folders, candidate => candidate.Title == NativeWorkspaceImport.OverflowFolderTitle);
+            Assert.DoesNotContain(member.Tabs, tab => expectedWorkFavorites.Contains(tab.Url));
+            Assert.Equal(
+                [($"https://{slug}.saved.example/", TabPlacement.Saved), ($"https://{slug}.open.example/", TabPlacement.Current)],
+                member.Tabs.Select(tab => (tab.Url, tab.Placement)));
+        }
+
+        // Unshared Personal Space preserves its own 24 pinned + overflow behavior unchanged.
+        Assert.Null(personal.Membership);
+        Assert.NotEqual(work.ProfileId, personal.ProfileId);
+        Assert.Equal(TabPlacement.PinnedCapacity, personal.Tabs.Count(tab => tab.Placement == TabPlacement.Pinned));
+        var personalOverflow = personal.Folders.SingleOrDefault(candidate => candidate.Title == NativeWorkspaceImport.OverflowFolderTitle);
+        if (expectedOverflow == 0) {
+            Assert.Null(personalOverflow);
+        } else {
+            Assert.NotNull(personalOverflow);
+            Assert.Equal(expectedOverflow, personal.Tabs.Count(tab => tab.FolderId == personalOverflow!.Id));
+        }
+        Assert.Contains(personal.Tabs, tab => tab.Url == "https://personal.saved.example/" && tab.Placement == TabPlacement.Saved);
+        Assert.Contains(personal.Tabs, tab => tab.Url == "https://personal.open.example/" && tab.Placement == TabPlacement.Current);
+    }
+
+    [Fact]
+    public void ArcSharedSubSpaceOverflowFavoritesKeepNoDataLossWhenSeparatedExcludedOrUncheckedOnPrimary() {
+        using var folder = new BrowserDataFolder();
+        string fav25Url = "https://fav25.work.example/";
+        string fav26Url = "https://fav26.work.example/";
+        string sidebar = WriteSyntheticArcSidebar(folder, favoriteCount: 26, ["Work", "SubWork", "Separated"],
+            subSpaceOwnSavedUrlMatchingFav: fav26Url);
+
+        // Case 1: Separated Sub-Space keeps all 26 favorites; shared SubWork keeps a favorite omitted from Work
+        // and keeps a manual copy of a shared URL in a folder with the overflow title.
+        var seed = SavedSession().Document["session"]!;
+        using (var device = new TestDevice(seed)) {
+            var window = device.Showing(seed);
+            var read = device.Query(new ReadImport(ImportSource.Arc, [new("arc", "Arc", null, sidebar)]));
+            var workSource = read.Spaces.Single(space => space.Settings.Name == "Work");
+            var separatedSource = read.Spaces.Single(space => space.Settings.Name == "Separated");
+            var workFav25 = workSource.Tabs.Single(tab => tab.Url == fav25Url);
+
+            device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser));
+            device.Send(new OfferImportSources([ImportSource.Arc]));
+            device.Send(new ContinueImport());
+            device.Send(new ReviewImport(ImportSource.Arc, read.Spaces, [], read.Extensions, read.LeftOut, Profiles: read.Profiles));
+            device.Send(new SeparateImportSpace(separatedSource.Id));
+            device.Send(new IncludeImportTabs(workSource.Id, [workFav25.Id], Included: false));
+            device.Send(new BeginImportCommit());
+            device.Send(new ImportReviewedSpaces(device.Workspace, window));
+
+            var session = device.Authority.Current;
+            var work = session.Spaces.Single(space => space.Settings.Name == "Work");
+            var subWork = session.Spaces.Single(space => space.Settings.Name == "SubWork");
+            var separated = session.Spaces.Single(space => space.Settings.Name == "Separated");
+
+            // Separated Space stays unshared and keeps 24 pinned + 2 overflow favorites.
+            Assert.Null(separated.Membership);
+            Assert.Equal(TabPlacement.PinnedCapacity, separated.Tabs.Count(tab => tab.Placement == TabPlacement.Pinned));
+            var separatedOverflow = Assert.Single(separated.Folders, candidate => candidate.Title == NativeWorkspaceImport.OverflowFolderTitle);
+            Assert.Equal([fav25Url, fav26Url], separated.Tabs.Where(tab => tab.FolderId == separatedOverflow.Id).Select(tab => tab.Url));
+
+            // SubWork drops fav26 (present in Work's overflow) but keeps fav25 (excluded from Work) and its own saved copy.
+            Assert.Equal(work.Id, subWork.Membership!.PrimaryId);
+            Assert.DoesNotContain(subWork.Tabs, tab => tab.Placement == TabPlacement.Pinned);
+            Assert.Single(subWork.Tabs, tab => tab.Url == fav26Url);
+            var subOverflow = Assert.Single(subWork.Folders, candidate => candidate.Symbol == NativeWorkspaceImport.OverflowFolderSymbol);
+            Assert.Equal([fav25Url], subWork.Tabs.Where(tab => tab.FolderId == subOverflow.Id).Select(tab => tab.Url));
+            var notes = Assert.Single(subWork.Folders, candidate => candidate.Id != subOverflow.Id
+                && candidate.Title == NativeWorkspaceImport.OverflowFolderTitle);
+            Assert.Equal([fav26Url], subWork.Tabs.Where(tab => tab.FolderId == notes.Id).Select(tab => tab.Url));
+        }
+
+        // Case 2: Excluding primary Work promotes SubWork to leader with all 26 favorites intact.
+        using (var device = new TestDevice(seed)) {
+            var window = device.Showing(seed);
+            var read = device.Query(new ReadImport(ImportSource.Arc, [new("arc", "Arc", null, sidebar)]));
+            var workSource = read.Spaces.Single(space => space.Settings.Name == "Work");
+
+            device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser));
+            device.Send(new OfferImportSources([ImportSource.Arc]));
+            device.Send(new ContinueImport());
+            device.Send(new ReviewImport(ImportSource.Arc, read.Spaces, [], read.Extensions, read.LeftOut, Profiles: read.Profiles));
+            device.Send(new IncludeImportSpace(workSource.Id, Included: false));
+            device.Send(new BeginImportCommit());
+            device.Send(new ImportReviewedSpaces(device.Workspace, window));
+
+            var session = device.Authority.Current;
+            var subWork = session.Spaces.Single(space => space.Settings.Name == "SubWork");
+            var separated = session.Spaces.Single(space => space.Settings.Name == "Separated");
+
+            Assert.Null(subWork.Membership);
+            Assert.Equal(TabPlacement.PinnedCapacity, subWork.Tabs.Count(tab => tab.Placement == TabPlacement.Pinned));
+            var subOverflow = Assert.Single(subWork.Folders, candidate => candidate.Symbol == NativeWorkspaceImport.OverflowFolderSymbol);
+            Assert.Equal([fav25Url, fav26Url], subWork.Tabs.Where(tab => tab.FolderId == subOverflow.Id).Select(tab => tab.Url));
+            // Separated remained in the group and now joins SubWork with zero duplicate overflow favorites.
+            Assert.Equal(subWork.Id, separated.Membership!.PrimaryId);
+            Assert.DoesNotContain(separated.Tabs, tab => tab.Placement == TabPlacement.Pinned);
+            Assert.DoesNotContain(separated.Folders, candidate => candidate.Title == NativeWorkspaceImport.OverflowFolderTitle);
+        }
+    }
 }

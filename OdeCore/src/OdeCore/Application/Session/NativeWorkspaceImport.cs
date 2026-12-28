@@ -260,26 +260,66 @@ internal sealed class NativeWorkspaceImport {
                 ? spaces.FirstOrDefault(s => s.Id == destination.State.PrimaryId) ?? destination
                 : leaders.GetValueOrDefault(space.SourceGroupId);
             if (leader is null) leaders[space.SourceGroupId] = input;
-            else input.State = Joining(input.State, leader.State, now);
+            else input.State = Joining(input.State, leader.State, review.Source == ImportSource.Arc, now);
         }
     }
 
     /// `space` as a Sub-Space of `primary` from `now`: it takes the group's
     /// shared settings, and while the group shows its primary's pinned tabs
-    /// it leaves a pinned tab the primary also holds to the primary alone and
-    /// keeps one the primary lacks as a saved tab.
-    private SpaceState Joining(SpaceState space, SpaceState primary, DateTimeOffset now) {
+    /// it leaves pinned tabs and overflowed favorites the primary already
+    /// holds to the primary alone, drops any overflow folder left empty, and
+    /// keeps any pinned tab the primary lacks as a saved tab.
+    private SpaceState Joining(SpaceState space, SpaceState primary, bool arc, DateTimeOffset now) {
         var settings = GroupSetting.All.Aggregate(space.Settings, (value, setting) => setting.Copied(primary.Settings, value));
         var joined = space.Configured(settings) with { Membership = SpaceMembership.Joining(primary, now) };
         if (settings.SeparatesPinnedTabs) return joined;
-        var shared = primary.Tabs.Where(tab => tab.IsPinned).Select(tab => tab.SavedAddress ?? tab.Url).OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
-        return joined with {
-            Tabs = [.. space.Tabs
-                .Where(tab => !tab.IsPinned || (tab.SavedAddress ?? tab.Url) is not { } address || !shared.Contains(address))
-                .Select(tab => tab.IsPinned ? Copied(tab, tab with { Placement = TabPlacement.Pinned.OverflowsTo! }) : tab)]
-        };
+        var shared = SharedFavoriteAddresses(primary, arc);
+        var spaceOverflow = OverflowFolderIds(space, arc);
+        TabState[] tabs = [.. space.Tabs
+            .Where(tab => !IsSharedFavorite(tab, spaceOverflow, shared))
+            .Select(tab => tab.IsPinned ? Copied(tab, tab with { Placement = TabPlacement.Pinned.OverflowsTo! }) : tab)];
+        var folders = PrunedOverflowFolders(joined.Folders, spaceOverflow, tabs);
+        var splits = joined.SplitGroups.Count == 0 || tabs.Length == space.Tabs.Count ? joined.SplitGroups
+            : [.. joined.SplitGroups.Where(split => tabs.Any(tab => tab.SplitGroupId == split.Id))];
+        return joined with { Folders = folders, Tabs = tabs, SplitGroups = splits };
     }
+
+    /// SessionDraft imports ordinary Arc folders with the default symbol, even
+    /// if the user named a folder after the generated overflow folder. Never
+    /// discard a saved tab based on the folder title alone.
+    private static bool IsOverflowFolder(FolderState folder) =>
+        folder.ParentId is null && folder.Location == TabPlacement.Saved && folder.Symbol == OverflowFolderSymbol
+        && string.Equals(folder.Title, OverflowFolderTitle, StringComparison.OrdinalIgnoreCase);
+
+    private static HashSet<Guid> OverflowFolderIds(SpaceState space, bool arc) =>
+        !arc ? [] : space.Folders.Where(IsOverflowFolder).Select(folder => folder.Id).ToHashSet();
+
+    /// Addresses of the pinned tabs and imported-pinned overflow tabs `primary`
+    /// already holds for its group.
+    private static HashSet<string> SharedFavoriteAddresses(SpaceState primary, bool arc) {
+        var overflow = OverflowFolderIds(primary, arc);
+        return primary.Tabs
+            .Where(tab => tab.IsPinned || (tab.FolderId is { } folderId && overflow.Contains(folderId)))
+            .Select(tab => tab.SavedAddress ?? tab.Url)
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// Whether `tab` is a pinned or overflowed-favorite duplicate of an address
+    /// the group's primary already holds.
+    private static bool IsSharedFavorite(TabState tab, HashSet<Guid> overflowFolders, HashSet<string> shared) =>
+        (tab.IsPinned || (tab.SplitGroupId is null && tab.FolderId is { } folderId && overflowFolders.Contains(folderId)))
+        && (tab.SavedAddress ?? tab.Url) is { } address
+        && shared.Contains(address);
+
+    /// `folders` without any import overflow folder left with no tabs or child
+    /// folders after deduplicating shared favorites.
+    private static IReadOnlyList<FolderState> PrunedOverflowFolders(IReadOnlyList<FolderState> folders,
+        HashSet<Guid> overflowFolders, TabState[] keptTabs) =>
+        overflowFolders.Count == 0 ? folders
+            : [.. folders.Where(folder => !overflowFolders.Contains(folder.Id)
+                || keptTabs.Any(tab => tab.FolderId == folder.Id)
+                || folders.Any(child => child.ParentId == folder.Id))];
 
     /// Removes a first launch's disposable Spaces, which an import takes the
     /// place of. Throws `Rejected` with `SpaceBeingDeleted` while one is going
@@ -312,7 +352,7 @@ internal sealed class NativeWorkspaceImport {
         var mapping = CopiedFolders(sourceFolders, byId, RequiredFolders(additions.Where(Kept), byId), folders, ids);
         var existing = isNew ? [] : destination.State.Tabs;
         var overflow = new ImportOverflow(existing.Select(tab => tab.Placement),
-            folders.FirstOrDefault(f => string.Equals(f.Title, OverflowFolderTitle, StringComparison.OrdinalIgnoreCase))?.Id,
+            folders.FirstOrDefault(IsOverflowFolder)?.Id,
             spill => AddOverflowFolder(folders, spill, ids));
         var edited = additions.Select(tab => {
             var (placement, spilled, overflowFolder) = overflow.Place(PlacementFor(tab));
@@ -372,7 +412,8 @@ internal sealed class NativeWorkspaceImport {
             var original = byId[folder.Id];
             Guid? parent = folder.ParentId is { } p && mapping.TryGetValue(p, out var mapped) ? mapped : null;
             var match = folders.FirstOrDefault(f => f.ParentId == parent && f.Location == original.Location
-                && FolderState.MatchKey(f.Title) == FolderState.MatchKey(original.Title));
+                && FolderState.MatchKey(f.Title) == FolderState.MatchKey(original.Title)
+                && IsOverflowFolder(f) == IsOverflowFolder(original));
             if (match is not null) { mapping[folder.Id] = match.Id; continue; }
             if (folders.Count >= MaximumFolders) continue;
             var identity = folder.Id;

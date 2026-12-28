@@ -149,15 +149,32 @@ final class BrowserDownloadTransferTests: XCTestCase {
     }
 
     @MainActor
+    private final class DestinationBarrier {
+        var waiting: [(filename: String, resume: CheckedContinuation<URL, Never>)] = []
+
+        func releaseAll(in root: URL) {
+            let pending = waiting
+            waiting.removeAll()
+            for entry in pending {
+                entry.resume.resume(returning: root.appending(path: entry.filename))
+            }
+        }
+    }
+
+    @MainActor
     private func downloadingPage(
-        destination: @escaping @MainActor (String) -> URL
-    ) async throws -> (browser: BrowserStore, page: BrowserPage, kept: [AnyObject], download: () async throws -> Void) {
+        destination: @escaping @MainActor (String) async -> URL
+    ) async throws -> (
+        browser: BrowserStore, page: BrowserPage, kept: [AnyObject], download: (String) async throws -> Void
+    ) {
         let space = try XCTUnwrap(SessionState.Seed.preview.spaces.first)
         let browser = BrowserStore.hostingPages(SessionState.Seed(spaces: [space]))
         let permissions = BrowserSitePermissionCenter(core: browser.core)
         let prompts = BrowserDownloadPrompts(
             core: browser.core, approve: { _, _ in false },
-            resolveDestination: { filename, _, _ in .destination(destination(filename), securityScopedURL: nil) })
+            resolveDestination: { filename, _, _ in
+                .destination(await destination(filename), securityScopedURL: nil)
+            })
         let opened = try XCTUnwrap(browser.openWebKitPage(in: space.id, for: nil))
         let page = BrowserPage(
             corePage: opened.core, webKitPage: opened.webKit, dialogPresenter: BrowserDialogPresenter(),
@@ -169,9 +186,9 @@ final class BrowserDownloadTransferTests: XCTestCase {
             URLRequest(url: url),
             responseHTML: """
                 <title>Downloads</title><script>
-                window.download = () => {
+                window.download = (payload = 'aGVsbG8=') => {
                   const link = document.createElement('a');
-                  link.href = 'data:text/plain;base64,aGVsbG8=';
+                  link.href = 'data:text/plain;base64,' + payload;
                   link.download = 'hello.txt';
                   link.click();
                 };
@@ -182,9 +199,9 @@ final class BrowserDownloadTransferTests: XCTestCase {
             .grantPersistently, for: .automaticDownloads, origin: try XCTUnwrap(SiteOrigin(url: url)), in: space.id)
         return (
             browser, page, [prompts, permissions],
-            {
+            { payload in
                 _ = try await web.callAsyncJavaScript(
-                    "window.download();", arguments: [:], in: nil, contentWorld: .page)
+                    "window.download(payload);", arguments: ["payload": payload], in: nil, contentWorld: .page)
             }
         )
     }
@@ -194,16 +211,32 @@ final class BrowserDownloadTransferTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appending(path: "crest-download-collision-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        // Both files are settled on the same name, as two downloads of one
-        // name are when neither has landed yet.
-        let (browser, page, kept, download) = try await downloadingPage { root.appending(path: $0) }
+        // Hold both downloads at destination resolution so WebKit's main frame
+        // has promoted the first click into a WKDownload before the second
+        // click fires, and both real transfers overlap while settling on the
+        // exact same filename before either writes or lands.
+        let barrier = DestinationBarrier()
+        let (browser, page, kept, download) = try await downloadingPage { filename in
+            await withCheckedContinuation { continuation in
+                barrier.waiting.append((filename, continuation))
+            }
+        }
         defer {
+            barrier.releaseAll(in: root)
             page.release(keepingState: false)
             withExtendedLifetime(kept) {}
         }
 
-        try await download()
-        try await download()
+        try await download(Data("first".utf8).base64EncodedString())
+        try await waitUntil(timeout: .seconds(5)) { barrier.waiting.count == 1 }
+        try await download(Data("second".utf8).base64EncodedString())
+        try await waitUntil(timeout: .seconds(5)) { barrier.waiting.count == 2 }
+
+        XCTAssertEqual(browser.core.state.downloads.count, 2)
+        XCTAssertTrue(browser.core.state.downloads.allSatisfy { $0.phase == .preparing })
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+
+        barrier.releaseAll(in: root)
         try await waitUntil(timeout: .seconds(5)) {
             browser.core.state.downloads.filter { $0.phase == .finished }.count == 2
         }
@@ -212,8 +245,11 @@ final class BrowserDownloadTransferTests: XCTestCase {
         XCTAssertEqual(
             Set(downloads.compactMap(\.destinationURL).map(\.lastPathComponent)), ["hello.txt", "hello 1.txt"])
         XCTAssertEqual(Set(downloads.map(\.filename)), ["hello.txt", "hello 1.txt"])
-        XCTAssertEqual(try Data(contentsOf: root.appending(path: "hello.txt")), Data("hello".utf8))
-        XCTAssertEqual(try Data(contentsOf: root.appending(path: "hello 1.txt")), Data("hello".utf8))
+        let landed = Set([
+            try Data(contentsOf: root.appending(path: "hello.txt")),
+            try Data(contentsOf: root.appending(path: "hello 1.txt")),
+        ])
+        XCTAssertEqual(landed, [Data("first".utf8), Data("second".utf8)])
     }
 
     @MainActor
@@ -232,7 +268,7 @@ final class BrowserDownloadTransferTests: XCTestCase {
             withExtendedLifetime(kept) {}
         }
 
-        try await download()
+        try await download(Data("hello".utf8).base64EncodedString())
         try await waitUntil(timeout: .seconds(5)) { browser.core.state.downloads.contains { $0.phase == .failed } }
 
         let failed = try XCTUnwrap(browser.core.state.downloads.first { $0.phase == .failed })

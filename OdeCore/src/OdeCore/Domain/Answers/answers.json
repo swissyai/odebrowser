@@ -2471,8 +2471,8 @@
         "screen"
       ],
       "steps": [
-        "Open two pages, then drag one tab from the sidebar onto the other page, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split window.",
-        "Click a side to choose which page the keyboard and address bar use."
+        "Open two pages, then drag one tab from the sidebar onto the left or right half of the page for columns, onto the top or bottom edge band for stacked rows, Option-click a sidebar tab, saved tab, or pinned tab, right-click a tab in the sidebar and choose Split with Current Tab, or press Command-T and type split.",
+        "Click any pane to choose which page the keyboard and address bar use."
       ],
       "action": {
         "command": "splitWithNextTab"
@@ -2641,7 +2641,7 @@
         "bigger"
       ],
       "steps": [
-        "Drag the line between the two pages left or right."
+        "Drag any vertical or horizontal divider between panes in columns, rows, or 2×2 grid layouts."
       ],
       "help": "/split-view/#split-view-resize",
       "related": [
@@ -2707,8 +2707,8 @@
         "split"
       ],
       "steps": [
-        "Click the page you want to take out.",
-        "Choose Tabs > Remove Tab From Split. The other tabs stay together."
+        "Hold Shift-Command and drag a pane out of the Split View over the sidebar until \"Detach to Sidebar\" appears, then release.",
+        "Or click the page you want to take out and choose Tabs > Remove Tab From Split. The other tabs stay together."
       ],
       "action": {
         "command": "removeTabFromSplit"
@@ -5282,7 +5282,7 @@
       ],
       "steps": [
         "Open the site and choose Page > Style This Site.",
-        "Use the Style bar over the page: Colors, Font, Hide or CSS.",
+        "Use the Style bar over the page: Colors, Font, Hide, CSS or JS.",
         "Click Done. Ode saves it and applies it every time you visit the site in this Space."
       ],
       "action": {
@@ -5848,8 +5848,8 @@
         "upload"
       ],
       "steps": [
-        "Show your downloads, or find the file at the bottom of the sidebar.",
-        "Drag the finished file into Finder, Mail, Messages or a page's upload box."
+        "Show your downloads, or find the finished file at the bottom of the sidebar.",
+        "Drag the finished file into Finder, Mail, Slack, Messages or a web page's upload box or dropzone."
       ],
       "action": {
         "command": "showDownloads"
@@ -6690,7 +6690,7 @@
         "import"
       ],
       "steps": [
-        "Arc's favorites became pinned tabs at the top. Past 12, the rest went into a saved folder called Imported Pinned Tabs.",
+        "Arc's favorites became pinned tabs at the top. Past 24, the rest went into a saved folder called Imported Pinned Tabs.",
         "Arc's pinned tabs became saved tabs, in the same folders.",
         "Today tabs became open tabs, and Arc's archive is in Archive."
       ],
@@ -6878,7 +6878,7 @@
       ],
       "steps": [
         "Choose Ode > Settings, click the Space, then click Passwords.",
-        "Turn off Use Ode Passwords. Saved passwords stay until you delete them."
+        "Turn off Use Ode Passwords. This immediately stops Ode's save and fill prompts in that Space so a password manager extension like 1Password or Bitwarden can handle sign-ins cleanly. Saved passwords stay until you delete them, and you can still unlock and export them with Touch ID or your Mac password."
       ],
       "action": {
         "space": "passwords"
@@ -7073,7 +7073,7 @@
     {
       "id": "passkeys",
       "status": "live",
-      "kind": "missing",
+      "kind": "explain",
       "topic": "passwords",
       "title": "Sign in with passkeys",
       "questions": [
@@ -7094,8 +7094,8 @@
         "touch id"
       ],
       "steps": [
-        "Ode for Mac can't use the passkeys saved on your Mac yet. It's waiting for Apple's approval.",
-        "Sign in with a password for now. Check the status in Settings > Privacy & Permissions > Passkeys."
+        "Touch ID and Ode profile passkeys (saved locally in your Mac profile or a hardware security key) work directly in Ode for Mac.",
+        "Access to Apple's system iCloud Passkeys across apps is still waiting for Apple's managed browser approval. Check the status in Settings > Privacy & Permissions > Passkeys."
       ],
       "action": {
         "settings": "privacy"
@@ -8954,7 +8954,7 @@
     {
       "id": "sync-between-macs",
       "status": "live",
-      "kind": "missing",
+      "kind": "task",
       "topic": "arc",
       "title": "Sync tabs between Macs",
       "questions": [
@@ -8978,8 +8978,9 @@
         "desktop"
       ],
       "steps": [
-        "Sync isn't available in Ode yet. It's waiting for Apple to approve Ode's iCloud access.",
-        "To move your setup to another Mac, use Export Now and Import Browser Data… in Settings > Advanced."
+        "Choose Ode > Settings > Sync (or Settings > Advanced).",
+        "Choose a shared folder in iCloud Drive (for example, iCloud Drive/Ode Export).",
+        "Turn on Watch folder and merge changes on each Mac."
       ],
       "help": "/sync-across-devices/#sync-between-macs",
       "related": [

@@ -86,14 +86,7 @@ final class BrowserSplitGroupSessionTests: XCTestCase {
         let regular = makeTab("Regular")
         let saved = makeTab("Saved", placement: .saved)
         let pinned = makeTab("Pinned", placement: .pinned)
-        let startPage = TabState.Seed(
-            title: "Start Page",
-            url: nil,
-            placement: .current,
-            folderID: nil,
-            splitGroupID: nil,
-            lastActivatedAt: Date(timeIntervalSince1970: 0)
-        )
+        let startPage = TabState.Seed.startPage(lastActivatedAt: Date(timeIntervalSince1970: 0))
         let space = makeSpace(tabs: [active, regular, saved, pinned, startPage])
         let assignment = BrowserSpaceRuntimeAssignment(space: space)
         let store = makeStore(space: space, selectedTabID: active.id)
@@ -119,7 +112,7 @@ final class BrowserSplitGroupSessionTests: XCTestCase {
 
         // Full 4-pane split refuses another tab.
         let fifth = makeTab("Fifth")
-        let fullSpace = makeSpace(tabs: store.shownSpace!.tabs.models.map(\.seed) + [fifth])
+        let fullSpace = makeSpace(tabs: store.shownSpace!.tabs.models.map(\.value.seed) + [fifth])
         let fullAssignment = BrowserSpaceRuntimeAssignment(space: fullSpace)
         let fullStore = makeStore(space: fullSpace, selectedTabID: active.id)
         XCTAssertFalse(fullStore.canOpenTabInSplitWithSelectedTab(fifth.id, matching: fullAssignment))

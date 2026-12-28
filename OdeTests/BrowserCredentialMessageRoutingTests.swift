@@ -9,6 +9,13 @@ import XCTest
 /// attributing — another web view's messages.
 @MainActor
 final class BrowserCredentialMessageRoutingTests: XCTestCase {
+    private var retainedPools: [BrowserPagePool] = []
+
+    override func tearDown() {
+        retainedPools.removeAll()
+        super.tearDown()
+    }
+
     func testCredentialMessagesFromAWebViewSharingTheBridgeAreIgnored() async throws {
         let page = try makePage()
         page.webView.loadSimulatedRequest(
@@ -257,6 +264,111 @@ final class BrowserCredentialMessageRoutingTests: XCTestCase {
         }
     }
 
+    func testOrphanedPageFailsClosedWhenItsOwningStoreDeallocates() async throws {
+        let orphanedPage: BrowserPage = try {
+            let tab = TabState.Seed.startPage()
+            let space = SpaceState.Seed(
+                name: "Orphaned",
+                symbol: "circle",
+                accent: .indigo,
+                folders: [],
+                tabs: [tab]
+            )
+            let pool = BrowserPagePool(browser: .hostingPages(SessionState.Seed(spaces: [space])))
+            pool.present(tab: tab.id, in: space.id)
+            return try XCTUnwrap(pool.activePage)
+        }()
+
+        XCTAssertFalse(
+            orphanedPage.isCredentialAccessEnabled,
+            "A page whose owning BrowserStore has deallocated must fail closed, never open."
+        )
+        orphanedPage.webView.loadSimulatedRequest(
+            URLRequest(url: try XCTUnwrap(URL(string: "https://login.crest.test/orphaned"))),
+            responseHTML: Self.loginDocument
+        )
+        try await waitUntil { orphanedPage.completedNavigationCount == 1 }
+
+        _ = try await orphanedPage.webView.callAsyncJavaScript(
+            "return globalThis.__crestCredentialBridge?.focusForTesting(selector) === true;",
+            arguments: ["selector": "input[type=password]"],
+            in: nil,
+            contentWorld: BrowserCredentialContentBridge.contentWorld
+        )
+        _ = try await orphanedPage.webView.callAsyncJavaScript(
+            "return globalThis.__crestCredentialBridge?.captureForTesting(selector) === true;",
+            arguments: ["selector": "#popup-login"],
+            in: nil,
+            contentWorld: BrowserCredentialContentBridge.contentWorld
+        )
+        try await Task.sleep(for: .milliseconds(150))
+
+        XCTAssertNil(orphanedPage.credentialFillRequest)
+        XCTAssertNil(orphanedPage.credentialSaveCandidate)
+    }
+
+    func testTransferredTabRebindsCredentialAccessToDestinationWindowAndFailsClosedWhenDisabled() async throws {
+        let tab = TabState.Seed.startPage()
+        let space = SpaceState.Seed(
+            name: "Transferred",
+            symbol: "circle",
+            accent: .indigo,
+            folders: [],
+            tabs: [tab]
+        )
+        let spaceAssignment = BrowserSpaceRuntimeAssignment(space: space)
+        var source: BrowserPagePool? = BrowserPagePool(
+            browser: .hostingPages(SessionState.Seed(spaces: [space]))
+        )
+        let destination = BrowserPagePool(
+            browser: try XCTUnwrap(source?.browser.makeTemporaryWindowStore(in: spaceAssignment))
+        )
+        defer { destination.closeWindowWorkspace() }
+
+        source?.present(tab: tab.id, in: space.id)
+        let page = try XCTUnwrap(source?.activePage)
+        let tabAssignment = BrowserTabRuntimeAssignment(
+            tabID: tab.id, spaceID: space.id, profileID: space.profileID
+        )
+        XCTAssertTrue(
+            source?.browser.transferTab(tab.id, matching: spaceAssignment, to: destination.browser, in: spaceAssignment)
+                == true
+        )
+        let destinationSpace = try XCTUnwrap(destination.browser.spaceModel(space.id))
+        let destinationTab = try XCTUnwrap(destinationSpace.tabs.model(tab.id))
+        XCTAssertTrue(
+            destination.transferTabRuntime(
+                from: try XCTUnwrap(source),
+                matching: tabAssignment,
+                as: BrowserPageTab(destinationTab, images: destination.browser.core.state.favicons),
+                in: destinationSpace
+            )
+        )
+
+        // Close/deallocate the originating window pool; destination must now govern credential access.
+        source = nil
+        XCTAssertTrue(page.isCredentialAccessEnabled)
+
+        page.webView.loadSimulatedRequest(
+            URLRequest(url: try XCTUnwrap(URL(string: "https://login.crest.test/transferred"))),
+            responseHTML: Self.loginDocument
+        )
+        try await waitUntil { page.completedNavigationCount == 1 }
+        _ = try await focusPassword(in: page)
+        XCTAssertNotNil(page.credentialFillRequest)
+
+        destination.browser.updateCredentialPreferences(
+            CredentialPreferences(
+                isEnabled: false,
+                syncsOdePasswordsWithICloud: false,
+                alsoOffersSaveToSystemPasswords: false
+            ),
+            in: space.id
+        )
+        XCTAssertFalse(page.isCredentialAccessEnabled)
+        XCTAssertNil(page.credentialFillRequest)
+    }
+
     private func focusPassword(in page: BrowserPage) async throws -> BrowserCredentialFillRequest {
         let previousRequestID = page.credentialFillRequest?.id
         let focused = try await page.webView.callAsyncJavaScript(
@@ -298,6 +410,7 @@ final class BrowserCredentialMessageRoutingTests: XCTestCase {
         )
         let pool = BrowserPagePool(browser: .hostingPages(SessionState.Seed(spaces: [space])))
         pool.present(tab: tab.id, in: space.id)
+        retainedPools.append(pool)
         return try XCTUnwrap(pool.activePage)
     }
 }

@@ -383,7 +383,7 @@ final class BrowserMacApplication {
     private static func configureCore(
         _ core: OdeCore,
         defaultEngine: (any NativeEngineBinding)?,
-        legacyLinkPreferences: LinkPreferences,
+        legacyLinkPreferences: Data?,
         usesIsolatedLaunch: Bool,
         usesEphemeralProfileStorage: Bool
     ) -> BrowserCloudSyncController {

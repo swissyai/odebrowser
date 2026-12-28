@@ -291,10 +291,29 @@ enum BrowserFindAndReplaceScript {
           }
         }
 
-        let remainingEditableMatches = 0;
-        for (const target of targets) {
-          remainingEditableMatches += findMatches(readTargetText(target), query).length;
-        }
+        let remainingEditableMatches = (() => {
+          const activeCursor = !isAll && replacedCount > 0 ? globalThis.__odeFindReplaceCursor : null;
+          if (activeCursor && activeCursor.element) {
+            const cursorIdx = targets.indexOf(activeCursor.element);
+            if (cursorIdx !== -1) {
+              let count = 0;
+              for (let i = cursorIdx; i < targets.length; i++) {
+                const matches = findMatches(readTargetText(targets[i]), query);
+                if (i === cursorIdx) {
+                  count += matches.filter((m) => m.start >= activeCursor.offset).length;
+                } else {
+                  count += matches.length;
+                }
+              }
+              return count;
+            }
+          }
+          let count = 0;
+          for (const target of targets) {
+            count += findMatches(readTargetText(target), query).length;
+          }
+          return count;
+        })();
         return { replacedCount, remainingEditableMatches };
         """#
 

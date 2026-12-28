@@ -5,7 +5,7 @@ import SwiftUI
 /// (`.columns`, `.rows`, and `.grid`), including multi-axis divider resizes and
 /// sidebar edge-drop targeting.
 enum BrowserSplitArrangementLayout {
-    enum DividerKind: Equatable, Sendable {
+    enum DividerKind: Hashable, Sendable {
         case column(Int)
         case row(Int)
         case gridTopColumn

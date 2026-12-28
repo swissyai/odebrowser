@@ -55,7 +55,7 @@ Ode reads Chrome-style, Safari, Firefox and Bitwarden CSV files.
 
 ## Sign in with passkeys {#passkeys}
 
-Touch ID and Ode profile passkeys (saved locally in your Mac profile or a hardware security key) work directly in Ode for Mac. Access to Apple's system **iCloud Passkeys** across apps is still waiting for Apple's managed browser approval. Check the status in **Settings > Privacy & Permissions > Passkeys**.
+Touch ID and Ode profile passkeys (saved locally in your Mac profile or a hardware security key) work directly in Ode for Mac. Access to Apple's system iCloud Passkeys across apps is still waiting for Apple's managed browser approval. Check the status in Settings > Privacy & Permissions > Passkeys.
 
 ### Moving from another browser
 

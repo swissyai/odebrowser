@@ -51,7 +51,7 @@ struct BrowserTextFragmentLink {
             rawString.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
             .map(String.init) ?? rawString
 
-        let expanded = expandWholeWords(selection)
+        let expanded = expandWholeWords(selection, in: documentText)
         let paragraphs = normalizedParagraphs(in: expanded.text)
         guard !paragraphs.isEmpty else { return nil }
 
@@ -69,10 +69,14 @@ struct BrowserTextFragmentLink {
 
     // MARK: - Actions - Word boundaries and terms
 
-    private static func expandWholeWords(_ selection: BrowserTextFragmentSelection) -> BrowserTextFragmentSelection {
+    private static func expandWholeWords(
+        _ selection: BrowserTextFragmentSelection,
+        in documentText: String?
+    ) -> BrowserTextFragmentSelection {
         var text = selection.text
         var preceding = selection.precedingText ?? ""
         var following = selection.followingText ?? ""
+        let normalizedDoc = documentText.map { collapseWhitespace($0).lowercased() }
 
         if let first = text.first, isWordCharacter(first) {
             var boundary = preceding.endIndex
@@ -82,8 +86,12 @@ struct BrowserTextFragmentLink {
                 boundary = prev
             }
             if boundary < preceding.endIndex {
-                text = String(preceding[boundary...]) + text
-                preceding = String(preceding[..<boundary])
+                let lead = String(preceding[boundary...])
+                let joinedLead = (lead + leadingWord(of: text)).lowercased()
+                if normalizedDoc == nil || normalizedDoc!.contains(joinedLead) {
+                    text = lead + text
+                    preceding = String(preceding[..<boundary])
+                }
             }
         }
 
@@ -94,8 +102,12 @@ struct BrowserTextFragmentLink {
                 boundary = following.index(after: boundary)
             }
             if boundary > following.startIndex {
-                text += String(following[..<boundary])
-                following = String(following[boundary...])
+                let trail = String(following[..<boundary])
+                let joinedTrail = (trailingWord(of: text) + trail).lowercased()
+                if normalizedDoc == nil || normalizedDoc!.contains(joinedTrail) {
+                    text += trail
+                    following = String(following[boundary...])
+                }
             }
         }
 
@@ -106,6 +118,20 @@ struct BrowserTextFragmentLink {
             precedingText: selection.precedingText == nil ? nil : preceding,
             followingText: selection.followingText == nil ? nil : following
         )
+    }
+
+    private static func leadingWord(of text: String) -> String {
+        String(text.prefix { isWordCharacter($0) })
+    }
+
+    private static func trailingWord(of text: String) -> String {
+        var boundary = text.endIndex
+        while boundary > text.startIndex {
+            let prev = text.index(before: boundary)
+            guard isWordCharacter(text[prev]) else { break }
+            boundary = prev
+        }
+        return String(text[boundary...])
     }
 
     private static func splitTerms(from paragraphs: [String]) -> (textStart: String, textEnd: String?) {
