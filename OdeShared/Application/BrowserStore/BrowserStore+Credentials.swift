@@ -215,13 +215,13 @@ extension BrowserStore {
 
         for vault in credentialSpaceIDs(of: spaceID) {
             try await credentialVault.setSynchronizable(isSynchronizable, in: vault)
+            try await autofillVault.setSynchronizable(isSynchronizable, in: vault)
         }
         guard let current = spaceModel(matching: assignment)?.settings.credentialPreferences else {
             throw CredentialVaultError.missingSpace
         }
-        let preferences = CredentialPreferences(
-            isEnabled: current.isEnabled, syncsOdePasswordsWithICloud: isSynchronizable,
-            alsoOffersSaveToSystemPasswords: current.alsoOffersSaveToSystemPasswords)
+        var preferences = current
+        preferences.syncsOdePasswordsWithICloud = isSynchronizable
         // The native credential operation completed for this profile. Persist
         // its corresponding policy through the same session authority.
         let sent = SetCredentialPreferences(workspaceID: family.workspaceID, spaceID: spaceID, preferences: preferences)

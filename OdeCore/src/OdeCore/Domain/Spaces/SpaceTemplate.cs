@@ -31,13 +31,13 @@ public sealed class SpaceTemplate {
         SearchSuggestionsEnabled: false, FollowsDefaultSearch: true, FollowsDefaultSuggestions: true, CurrentTabCleanup.After12Hours,
         ContentBlockingPolicy.Balanced, KeepsEverything);
 
-    /// A Space that offers to save passwords and sync Ode's with iCloud.
+    /// A Space that offers to save passwords, addresses and payment cards, and sync Ode's with iCloud.
     private static readonly CredentialPreferences SavesPasswords = new(IsEnabled: true, SyncsOdePasswordsWithICloud: true,
-        AlsoOffersSaveToSystemPasswords: false);
+        AlsoOffersSaveToSystemPasswords: false, AutofillsAddresses: true, AutofillsPaymentCards: true);
 
-    /// A Space that never offers to save or sync passwords.
+    /// A Space that never offers to save or fill passwords, addresses or payment cards.
     private static readonly CredentialPreferences NoPasswords = new(IsEnabled: false, SyncsOdePasswordsWithICloud: false,
-        AlsoOffersSaveToSystemPasswords: false);
+        AlsoOffersSaveToSystemPasswords: false, AutofillsAddresses: false, AutofillsPaymentCards: false);
 
     public static readonly SpaceTemplate Ordinary = new(isPrivate: false, name: number => $"Space {number}",
         symbol: "square.grid.2x2.fill", accent: number => SpaceAccent.All[(number - 1) % SpaceAccent.All.Count],

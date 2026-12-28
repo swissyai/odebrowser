@@ -1795,6 +1795,10 @@
     "dual-engine-coding-agents-and-ad-filter-surrogates": {
       "category": "new",
       "message": "Support coding-agent page tools across both Chromium and WebKit with pre-request origin approval, and serve non-base64 ad-blocker surrogate responses cleanly without page reload loops."
+    },
+    "per-space-address-and-touch-id-card-autofill": {
+      "category": "new",
+      "message": "Save addresses and payment cards per Space in the Keychain, require Touch ID or your Mac password before filling or viewing cards, and step aside automatically when external password managers are active."
     }
   }
 }

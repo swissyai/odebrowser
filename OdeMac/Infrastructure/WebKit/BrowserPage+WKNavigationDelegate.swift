@@ -49,6 +49,7 @@ extension BrowserPage: WKNavigationDelegate {
         consumeAppInitiatedURL()
         pendingServerTrustIdentity = nil
         credentialState.didStartNavigation()
+        autofillSession.didStartNavigation()
         readerModeSession?.invalidate()
         faviconSession?.invalidate()
         webKitAdapter?.reporter?.started(webView.url)
@@ -254,6 +255,7 @@ extension BrowserPage: WKNavigationDelegate {
         mediaSessionCoordinator?.webContentProcessDidTerminate()
         pictureInPicture?.invalidate()
         credentialState.webContentProcessDidTerminate()
+        autofillSession.webContentProcessDidTerminate()
         httpAuthenticationSession.authenticationFailed()
         reportWebContentProcessStopped()
     }

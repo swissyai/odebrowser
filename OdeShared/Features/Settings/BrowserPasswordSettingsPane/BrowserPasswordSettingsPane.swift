@@ -25,12 +25,15 @@ struct BrowserPasswordSettingsPane: View {
     let pendingOperationChanged: ((Bool) -> Void)?
 
     @State private var credentials: BrowserCredentialSpaceStore
+    @State private var autofill: BrowserAutofillSpaceStore
     @State private var pickedSpaceID: UUID?
     private var selectedSpaceID: UUID? { fixedSpaceID ?? pickedSpaceID }
     private var selectedSpaceBinding: Binding<UUID?> {
         Binding(get: { selectedSpaceID }, set: { if fixedSpaceID == nil { pickedSpaceID = $0 } })
     }
     @State private var credentialPendingDeletion: CredentialDescriptor?
+    @State private var addressPendingDeletion: AutofillAddressDescriptor?
+    @State private var paymentCardPendingDeletion: PaymentCardDescriptor?
     @State private var confirmsPlaintextExport = false
     @State private var isExporting = false
     @State private var isChoosingImportFile = false
@@ -59,6 +62,9 @@ struct BrowserPasswordSettingsPane: View {
         self.pendingOperationChanged = pendingOperationChanged
         _credentials = State(
             initialValue: BrowserCredentialSpaceStore(browser: browser)
+        )
+        _autofill = State(
+            initialValue: BrowserAutofillSpaceStore(browser: browser)
         )
     }
 
@@ -147,6 +153,7 @@ struct BrowserPasswordSettingsPane: View {
             )
             .onAppear(perform: credentials.importReviewDidAppear)
         }
+        .modifier(autofillPresentationModifier)
         .fileImporter(
             isPresented: $isChoosingImportFile,
             allowedContentTypes: [.commaSeparatedText, .plainText],
@@ -262,6 +269,8 @@ struct BrowserPasswordSettingsPane: View {
                             .foregroundStyle(OdeColor.danger)
                     }
                 }
+
+                autofillSections(for: space)
             } else {
                 BrowserSettingsPrivateSpaceAccessSection(
                     space: space,
@@ -408,11 +417,37 @@ struct BrowserPasswordSettingsPane: View {
 
     // MARK: - Derived state
 
+    private var autofillPresentationModifier: BrowserAutofillSettingsPresentationModifier {
+        BrowserAutofillSettingsPresentationModifier(
+            browser: browser,
+            spaceAccess: spaceAccess,
+            autofill: autofill,
+            selectedSpaceID: selectedSpaceID,
+            addressPendingDeletion: $addressPendingDeletion,
+            paymentCardPendingDeletion: $paymentCardPendingDeletion
+        )
+    }
+
+    private func autofillSections(for space: SpaceModel) -> BrowserAutofillSettingsSections {
+        BrowserAutofillSettingsSections(
+            browser: browser,
+            space: space,
+            spaceAccess: spaceAccess,
+            layout: layout,
+            autofill: autofill,
+            searchText: searchText,
+            requestDeleteAddress: { addressPendingDeletion = $0 },
+            requestDeleteCard: { paymentCardPendingDeletion = $0 }
+        )
+    }
+
     private var hasPendingOperation: Bool {
         credentialPendingDeletion != nil
+            || addressPendingDeletion != nil || paymentCardPendingDeletion != nil
             || confirmsPlaintextExport || isExporting || isChoosingImportFile
             || isSelectingCredentials || confirmsSelectionDeletion || confirmsUnreadableRemoval
-            || isPreparingCredentialAction || credentials.hasPendingOperation || passkeyAccess?.isRequesting == true
+            || isPreparingCredentialAction || credentials.hasPendingOperation || autofill.hasPendingOperation
+            || passkeyAccess?.isRequesting == true
             || space.map { spaceAccess.isAuthenticating($0) } == true
     }
 
@@ -475,7 +510,9 @@ struct BrowserPasswordSettingsPane: View {
     }
 
     private func loadSelectedCredentials() async {
-        await credentials.load(in: selectedSpaceID, accessController: spaceAccess)
+        async let loadPasswords: Void = credentials.load(in: selectedSpaceID, accessController: spaceAccess)
+        async let loadAutofill: Void = autofill.load(in: selectedSpaceID, accessController: spaceAccess)
+        _ = await (loadPasswords, loadAutofill)
     }
 
     private func prepareExport() {
@@ -503,6 +540,8 @@ struct BrowserPasswordSettingsPane: View {
 
     private func clearSensitivePresentation() {
         credentialPendingDeletion = nil
+        addressPendingDeletion = nil
+        paymentCardPendingDeletion = nil
         credentials.credentialDetailRequest = nil
         confirmsPlaintextExport = false
         isExporting = false
@@ -512,6 +551,7 @@ struct BrowserPasswordSettingsPane: View {
         confirmsSelectionDeletion = false
         confirmsUnreadableRemoval = false
         credentials.clearSensitiveData()
+        autofill.clearSensitiveData()
     }
 
     private func openImportResult(_ result: Result<[URL], any Error>) {

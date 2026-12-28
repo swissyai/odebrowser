@@ -95,6 +95,36 @@ final class BrowserAgentPageScriptTests: XCTestCase {
         }
     }
 
+    func testHeuristicPaymentCardFieldsWithoutAutocompleteAreRedactedAndRefused() async throws {
+        let page = try await load("fields.html")
+        _ = try await page.webView.evaluateJavaScript(
+            """
+            const holder = document.createElement("div");
+            holder.innerHTML = `
+              <input id="raw-card" name="cardnumber" type="text" value="5555444433332222" />
+              <input id="raw-cvv" name="cvv" type="text" value="987" />
+              <input id="raw-exp" placeholder="Expiry" aria-label="Exp-date" type="text" value="11/28" />
+              <input id="raw-sec" id="security-code" name="security-code" type="text" value="654" />
+            `;
+            document.body.append(holder);
+            """
+        )
+        let outline = try await read(page)
+        for secret in ["5555444433332222", "987", "11/28", "654"] {
+            XCTAssertFalse(outline.text.contains(secret), "Heuristic card value \(secret) must never leak.")
+        }
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "cardnumber"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "card-number"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "ccnum"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "cvv"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "cvc"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "csc"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "security-code"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "exp-date"))
+        XCTAssertNotNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "expiry"))
+        XCTAssertNil(BrowserAgentFillRefusal.protecting(type: "text", autocomplete: "", hints: "shipping-city"))
+    }
+
     // MARK: - Changes
 
     func testChangesSinceTheLastReadListWhatWasAddedChangedAndRemoved() async throws {

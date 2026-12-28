@@ -73,10 +73,13 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     var isContentBlockingActive: Bool { contentRuleSession.isActive }
     private(set) var isRequestingDesktopSite = false
     var isCredentialAccessEnabled: Bool { credentialSession.isEffectiveEnabled }
+    var isAddressAutofillActive: Bool { autofillSession.isAddressAutofillActive }
+    var isPaymentCardAutofillActive: Bool { autofillSession.isPaymentCardAutofillActive }
     /// True once iOS reclaimed this page's web-content process while it was off
     /// screen. Selecting the tab again is what brings the page back.
     var credentialFillRequest: BrowserCredentialFillRequest? { credentialState.fillRequest }
     var credentialSaveCandidate: BrowserCredentialSaveCandidate? { credentialState.saveCandidate }
+    var autofillFillRequest: BrowserAutofillFillRequest? { autofillSession.fillRequest }
 
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private let pullToRefreshControl = UIRefreshControl()
@@ -135,11 +138,13 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     /// The reporter that tells the core what the page's engine shows.
     var navigationReporter: EnginePageReporter? { reporter }
     @ObservationIgnored private let credentialSession: BrowserCredentialSession
+    @ObservationIgnored let autofillSession: BrowserAutofillSession
     var credentialState: BrowserCredentialPageState<BrowserCredentialSession.FillTarget> {
         credentialSession.state
     }
     @ObservationIgnored private var typedTextMessageProxy: BrowserTypedTextScriptMessageProxy?
     @ObservationIgnored private var credentialMessageProxy: BrowserScriptMessageProxy?
+    @ObservationIgnored private var autofillMessageProxy: BrowserScriptMessageProxy?
     @ObservationIgnored private var cosmeticFilterMessageProxy: BrowserScriptMessageProxy?
     /// Answers the page's cosmetic bridge, once it first posts.
     @ObservationIgnored private var cosmeticFilters: BrowserCosmeticFilterSession?
@@ -265,21 +270,13 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         let normalizedDefaultPageZoom = BrowserDefaultPageZoomStore.normalized(defaultPageZoom)
         self.defaultPageZoom = normalizedDefaultPageZoom
         pageZoom = normalizedDefaultPageZoom
-        let httpAuthenticationSession = BrowserHTTPAuthenticationSession(
-            spaceID: space.id,
-            allowsCredentialSaving: allowsCredentialAccess
-                && isCredentialAccessEnabled,
-            loadCredential: loadHTTPAuthenticationCredential,
-            saveCredential: saveHTTPAuthenticationCredential
-        )
-        self.httpAuthenticationSession = httpAuthenticationSession
-        credentialSession = BrowserCredentialSession(
-            spaceID: space.id,
-            core: downloadCenter.core,
-            supportsAccess: allowsCredentialAccess,
-            isEnabled: isCredentialAccessEnabled,
-            httpAuthentication: httpAuthenticationSession
-        )
+        let credentials = Self.makeCredentialComponents(
+            space: space, core: downloadCenter.core, allowsCredentialAccess: allowsCredentialAccess,
+            isCredentialAccessEnabled: isCredentialAccessEnabled,
+            loadCredential: loadHTTPAuthenticationCredential, saveCredential: saveHTTPAuthenticationCredential)
+        httpAuthenticationSession = credentials.httpAuthentication
+        credentialSession = credentials.session
+        autofillSession = credentials.autofill
 
         // A popup's configuration is the one WebKit derived from its opener's,
         // which shares the opener's user content controller, so its scripts,
@@ -390,6 +387,13 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
                 in: webView.configuration.userContentController, enabled: isCredentialAccessEnabled
             ) { [weak self] message in
                 self?.receiveCredentialMessage(message)
+            }
+            autofillMessageProxy = BrowserAutofillContentBridge.install(
+                in: webView.configuration.userContentController,
+                addressesEnabled: isAddressAutofillActive,
+                paymentCardsEnabled: isPaymentCardAutofillActive
+            ) { [weak self] message in
+                self?.receiveAutofillMessage(message)
             }
         }
         if ownsUserContentController {
@@ -593,84 +597,107 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         guard ownsUserContentController else {
             // A popup shares its opener's content controller. Removing handlers
             // here would silence them for the opener too.
-            credentialMessageProxy = nil
-            linkActivationMessageProxy = nil
-            userActivityMessageProxy = nil
-            geolocationMessageProxy = nil
-            blockedPopupMessageProxy = nil
-            mediaSessionMessageProxy = nil
-            cosmeticFilterMessageProxy = nil
-            mediaSessionCoordinator = nil
-            geolocationCoordinator = nil
-            userActivityHandler = nil
+            clearBridgeReferences()
             return
         }
-        if typedTextMessageProxy != nil {
-            webView.configuration.userContentController.removeScriptMessageHandler(
-                forName: BrowserTypedTextContentBridge.messageHandlerName,
-                contentWorld: BrowserTypedTextContentBridge.contentWorld)
-        }
+        removeOwnedBridgeHandlers(from: webView.configuration.userContentController)
+        clearBridgeReferences()
+    }
+
+    private static func makeCredentialComponents(
+        space: SpaceModel,
+        core: OdeCore,
+        allowsCredentialAccess: Bool,
+        isCredentialAccessEnabled: Bool,
+        loadCredential: @escaping BrowserHTTPAuthenticationSession.LoadCredential,
+        saveCredential: @escaping BrowserHTTPAuthenticationSession.SaveCredential
+    ) -> (
+        httpAuthentication: BrowserHTTPAuthenticationSession,
+        session: BrowserCredentialSession,
+        autofill: BrowserAutofillSession
+    ) {
+        let httpAuthentication = BrowserHTTPAuthenticationSession(
+            spaceID: space.id,
+            allowsCredentialSaving: allowsCredentialAccess && isCredentialAccessEnabled,
+            loadCredential: loadCredential,
+            saveCredential: saveCredential
+        )
+        let session = BrowserCredentialSession(
+            spaceID: space.id,
+            core: core,
+            supportsAccess: allowsCredentialAccess,
+            isEnabled: isCredentialAccessEnabled,
+            httpAuthentication: httpAuthentication
+        )
+        let autofill = BrowserAutofillSession(
+            spaceID: space.id,
+            core: core,
+            supportsAccess: allowsCredentialAccess,
+            isCredentialAccessEnabled: isCredentialAccessEnabled,
+            allowsAddresses: space.settings.credentialPreferences.autofillsAddresses,
+            allowsPaymentCards: space.settings.credentialPreferences.autofillsPaymentCards
+        )
+        return (httpAuthentication, session, autofill)
+    }
+
+    private func clearBridgeReferences() {
         typedTextMessageProxy = nil
-        if credentialMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: BrowserCredentialContentBridge.messageHandlerName,
-                    contentWorld: BrowserCredentialContentBridge.contentWorld
-                )
-        }
         credentialMessageProxy = nil
-        if linkActivationMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: MobileLinkActivationContentBridge.messageHandlerName,
-                    contentWorld: MobileLinkActivationContentBridge.contentWorld
-                )
-        }
+        autofillMessageProxy = nil
         linkActivationMessageProxy?.receive = { _ in }
         linkActivationMessageProxy = nil
-        if userActivityMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: BrowserUserActivityBridge.messageHandlerName,
-                    contentWorld: BrowserUserActivityBridge.contentWorld
-                )
-        }
         userActivityMessageProxy = nil
-        if geolocationMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: BrowserGeolocationContentBridge.messageHandlerName,
-                    contentWorld: BrowserGeolocationContentBridge.contentWorld
-                )
-        }
         geolocationMessageProxy = nil
-        if blockedPopupMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: BrowserBlockedPopupContentBridge.messageHandlerName,
-                    contentWorld: BrowserBlockedPopupContentBridge.contentWorld
-                )
-        }
         blockedPopupMessageProxy = nil
-        if mediaSessionMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: BrowserMediaSessionContentBridge.messageHandlerName,
-                    contentWorld: BrowserMediaSessionContentBridge.contentWorld
-                )
-        }
         mediaSessionMessageProxy = nil
-        if cosmeticFilterMessageProxy != nil {
-            webView.configuration.userContentController
-                .removeScriptMessageHandler(
-                    forName: BrowserCosmeticFilterContentBridge.messageHandlerName,
-                    contentWorld: BrowserCosmeticFilterContentBridge.contentWorld
-                )
-        }
         cosmeticFilterMessageProxy = nil
         mediaSessionCoordinator = nil
         geolocationCoordinator = nil
         userActivityHandler = nil
+    }
+
+    private func removeOwnedBridgeHandlers(from controller: WKUserContentController) {
+        let entries: [(AnyObject?, String, WKContentWorld)] = [
+            (
+                typedTextMessageProxy, BrowserTypedTextContentBridge.messageHandlerName,
+                BrowserTypedTextContentBridge.contentWorld
+            ),
+            (
+                credentialMessageProxy, BrowserCredentialContentBridge.messageHandlerName,
+                BrowserCredentialContentBridge.contentWorld
+            ),
+            (
+                autofillMessageProxy, BrowserAutofillContentBridge.messageHandlerName,
+                BrowserAutofillContentBridge.contentWorld
+            ),
+            (
+                linkActivationMessageProxy, MobileLinkActivationContentBridge.messageHandlerName,
+                MobileLinkActivationContentBridge.contentWorld
+            ),
+            (
+                userActivityMessageProxy, BrowserUserActivityBridge.messageHandlerName,
+                BrowserUserActivityBridge.contentWorld
+            ),
+            (
+                geolocationMessageProxy, BrowserGeolocationContentBridge.messageHandlerName,
+                BrowserGeolocationContentBridge.contentWorld
+            ),
+            (
+                blockedPopupMessageProxy, BrowserBlockedPopupContentBridge.messageHandlerName,
+                BrowserBlockedPopupContentBridge.contentWorld
+            ),
+            (
+                mediaSessionMessageProxy, BrowserMediaSessionContentBridge.messageHandlerName,
+                BrowserMediaSessionContentBridge.contentWorld
+            ),
+            (
+                cosmeticFilterMessageProxy, BrowserCosmeticFilterContentBridge.messageHandlerName,
+                BrowserCosmeticFilterContentBridge.contentWorld
+            ),
+        ]
+        for (proxy, name, world) in entries where proxy != nil {
+            controller.removeScriptMessageHandler(forName: name, contentWorld: world)
+        }
     }
 
     func reloadOrStop() {
@@ -861,24 +888,45 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         credentialState.dismissFillRequest()
     }
 
+    func dismissAutofillFillRequest() {
+        autofillSession.dismissFillRequest()
+    }
+
     func dismissCredentialSaveCandidate() {
         credentialState.dismissSaveCandidate()
     }
 
     func setCredentialAccessEnabled(_ isEnabled: Bool) {
         credentialSession.setEnabled(isEnabled)
+        autofillSession.setCredentialAccessEnabled(isEnabled)
+        syncCredentialBridgeEnabled()
+    }
+
+    func setCredentialPreferences(_ preferences: CredentialPreferences) {
+        credentialSession.setEnabled(preferences.isEnabled)
+        autofillSession.setPreferences(preferences)
         syncCredentialBridgeEnabled()
     }
 
     func syncCredentialBridgeEnabled() {
         let enabled = isCredentialAccessEnabled
+        let addressesEnabled = isAddressAutofillActive
+        let paymentCardsEnabled = isPaymentCardAutofillActive
         let script = "return globalThis.__crestCredentialBridge?.setEnabled(enabled) === true;"
+        let autofillScript =
+            "return globalThis.__crestAutofillBridge?.setConfig({ addresses: addresses, paymentCards: paymentCards }) === true;"
         Task { @MainActor [weak webView] in
             _ = try? await webView?.callAsyncJavaScript(
                 script,
                 arguments: ["enabled": enabled],
                 in: nil,
                 contentWorld: BrowserCredentialContentBridge.contentWorld
+            )
+            _ = try? await webView?.callAsyncJavaScript(
+                autofillScript,
+                arguments: ["addresses": addressesEnabled, "paymentCards": paymentCardsEnabled],
+                in: nil,
+                contentWorld: BrowserAutofillContentBridge.contentWorld
             )
         }
     }
@@ -889,6 +937,14 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
 
     func fillGeneratedPassword(_ password: String, for requestID: UUID) async throws {
         try await credentialSession.fillGeneratedPassword(password, for: requestID, in: webView)
+    }
+
+    func fillAddress(_ address: AutofillAddressDescriptor, for requestID: UUID) async throws {
+        try await autofillSession.fillAddress(address, for: requestID, in: webView)
+    }
+
+    func fillPaymentCard(_ card: BrowserPaymentCard, for requestID: UUID) async throws {
+        try await autofillSession.fillPaymentCard(card, for: requestID, in: webView)
     }
 
     private func installObservations() {
@@ -1038,6 +1094,7 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     /// core brings such a page back once a window shows it.
     func recordWebContentTermination() {
         credentialState.webContentProcessDidTerminate()
+        autofillSession.webContentProcessDidTerminate()
         reportWebContentProcessStopped()
     }
 
@@ -1141,6 +1198,14 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
             return
         }
         credentialSession.receive(scriptMessage, in: webView)
+    }
+
+    func receiveAutofillMessage(_ scriptMessage: WKScriptMessage) {
+        if let source = scriptMessage.webView, source !== webView {
+            webKitPage.binding?.page(showing: source)?.host?.receiveAutofillMessage(scriptMessage)
+            return
+        }
+        autofillSession.receive(scriptMessage, in: webView)
     }
 
     /// Answers the cosmetic bridge of this page's web view, or hands a popup's

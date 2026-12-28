@@ -65,6 +65,16 @@ If you want to change password managers, use their supported passkey transfer fl
 
 If a passkey cannot be transferred, keep the original browser or device available. Use the website’s account settings to add another sign-in method, and test it before removing the old one.
 
-## Fill in addresses and credit cards {#autofill-cards-addresses}
+## Fill in addresses and payment cards {#autofill-cards-addresses}
 
-Ode doesn't fill in addresses or payment cards, and doesn't offer Apple Pay on websites yet. A password manager extension that fills cards works on Chromium pages.
+Ode stores saved addresses and payment cards per Space (and across the Spaces of a [Sub-Space](../sub-spaces/) group) in your device's Keychain, never in Ode's session exports.
+
+1. Choose Ode > Settings, click the Space, then click Passwords.
+2. Under Addresses or Payment Cards, add entries or turn autofill on or off for that Space.
+3. Click into an address or payment card field on an HTTPS page (including embedded HTTPS checkout frames) to pick a saved entry from the inline suggestion panel.
+
+Ode always requires Touch ID or your device password before filling, viewing, copying, or editing a payment card. Revealed card numbers hide again after 30 seconds, and copied numbers clear from the clipboard after 60 seconds.
+
+Turning off Use Ode Passwords for a Space, or running a password manager extension such as 1Password or Bitwarden on Chromium pages, immediately suppresses Ode's address and payment card prompts so extensions work without conflict.
+
+Private Spaces disable address and payment card autofill by default and never save new entries. Apple Pay on websites is not offered yet.

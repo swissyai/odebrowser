@@ -97,16 +97,7 @@ struct MobileBrowserDetailView: View {
         .background(safeAreaProbe)
         .safeAreaInset(edge: .top, spacing: 0) {
             if let page {
-                BrowserCredentialChrome(
-                    presentation: BrowserCredentialChromePresentation.resolve(
-                        saveCandidate: page.credentialSaveCandidate,
-                        fillRequest: page.credentialFillRequest
-                    ),
-                    fillPort: credentialFillPort(for: page),
-                    savePort: credentialSavePort(for: page),
-                    browser: browser,
-                    capabilities: capabilities
-                )
+                credentialAndAutofillChrome(for: page)
             }
         }
         .overlay(alignment: .bottom) {
@@ -415,6 +406,47 @@ struct MobileBrowserDetailView: View {
                 try await page.fillGeneratedPassword(password, for: requestID)
             },
             dismiss: page.dismissCredentialFillRequest
+        )
+    }
+
+    @ViewBuilder
+    private func credentialAndAutofillChrome(for page: MobileBrowserPage) -> some View {
+        let presentation = BrowserCredentialChromePresentation.resolve(
+            saveCandidate: page.credentialSaveCandidate,
+            fillRequest: page.credentialFillRequest
+        )
+        BrowserCredentialChrome(
+            presentation: presentation,
+            fillPort: credentialFillPort(for: page),
+            savePort: credentialSavePort(for: page),
+            browser: browser,
+            capabilities: capabilities
+        )
+        if presentation == .none, page.autofillFillRequest != nil {
+            BrowserAutofillChrome(
+                request: page.autofillFillRequest,
+                port: autofillFillPort(for: page),
+                browser: browser,
+                capabilities: capabilities
+            )
+        }
+    }
+
+    private func autofillFillPort(
+        for page: MobileBrowserPage
+    ) -> BrowserAutofillFillPort {
+        BrowserAutofillFillPort(
+            spaceID: page.spaceID,
+            profileID: page.profileID,
+            contentScale: page.pageZoom,
+            currentRequest: { page.autofillFillRequest },
+            fillAddress: { address, requestID in
+                try await page.fillAddress(address, for: requestID)
+            },
+            fillPaymentCard: { card, requestID in
+                try await page.fillPaymentCard(card, for: requestID)
+            },
+            dismiss: page.dismissAutofillFillRequest
         )
     }
 

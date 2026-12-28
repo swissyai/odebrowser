@@ -137,6 +137,7 @@ struct BrowserWebContentView: View {
                 page.isFindPresented
                 || page.credentialFillRequest != nil
                 || page.credentialSaveCandidate != nil
+                || page.autofillFillRequest != nil
                 || page.isRegionCapturePresented
                 || page.boost.isShowingScriptApproval
                 || page.live.failure != nil

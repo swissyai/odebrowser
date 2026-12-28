@@ -88,6 +88,15 @@ extension BrowserPage {
         credentialSession.receive(scriptMessage, in: webView)
     }
 
+    func receiveAutofillMessage(_ scriptMessage: WKScriptMessage) {
+        guard let webView = webKitView else { return }
+        if let source = scriptMessage.webView, source !== webView {
+            webKitEnginePage?.binding?.page(showing: source)?.host?.receiveAutofillMessage(scriptMessage)
+            return
+        }
+        autofillSession.receive(scriptMessage, in: webView)
+    }
+
     /// Only this page's view may contribute draft metadata; a popup that
     /// shares the user content controller cannot clear or protect its opener.
     func receiveTypedTextMessage(_ scriptMessage: WKScriptMessage) {

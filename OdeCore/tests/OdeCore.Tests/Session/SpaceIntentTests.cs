@@ -53,7 +53,7 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(("Private 2", "eyeglasses", BuiltInSearchProvider.DuckDuckGo, CurrentTabCleanup.Never),
             (added.Settings.Name, added.Settings.Symbol, added.Settings.BrowsingPreferences.SelectedBuiltInEngine,
                 added.Settings.BrowsingPreferences.CurrentTabCleanup));
-        Assert.Equal(new CredentialPreferences(false, false, false), added.Settings.CredentialPreferences);
+        Assert.Equal(new CredentialPreferences(false, false, false, false, false), added.Settings.CredentialPreferences);
         device.Send(new BeginDeletingSpace(device.Workspace, window, added.Id, Guid.NewGuid()));
 
         device.Send(new ResetPrivateBrowsing(device.Workspace, window));

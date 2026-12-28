@@ -50,6 +50,7 @@ extension MobileBrowserPage: WKNavigationDelegate {
         pendingServerTrustIdentity = nil
         linkActivationSourceStore.removeAll()
         credentialState.didStartNavigation()
+        autofillSession.didStartNavigation()
         readerModeSession.invalidate()
         faviconSession.invalidate()
         reporter.started(webView.url)

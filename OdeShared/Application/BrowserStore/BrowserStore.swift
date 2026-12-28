@@ -36,6 +36,7 @@ final class BrowserStore {
     /// The process's core, which every window of every browsing mode shares.
     @ObservationIgnored let core: OdeCore
     @ObservationIgnored let credentialVault: any CredentialVault
+    @ObservationIgnored let autofillVault: any AutofillVault
     @ObservationIgnored var credentialSaveOperations: [BrowserCredentialSaveKey: BrowserCredentialSaveOperation] = [:]
     @ObservationIgnored let linkPreferences: BrowserLinkPreferenceStore
     @ObservationIgnored var pendingMovedTabActivation: BrowserTabRuntimeAssignment?
@@ -221,6 +222,7 @@ final class BrowserStore {
         showing spaceID: UUID? = nil,
         tabs: [UUID: UUID] = [:],
         credentialVault: any CredentialVault = InMemoryCredentialVault(),
+        autofillVault: any AutofillVault = InMemoryAutofillVault(),
         browsingMode: BrowserBrowsingMode = .standard,
         linkPreferences: BrowserLinkPreferenceStore? = nil,
         core: OdeCore = OdeCore()
@@ -228,6 +230,7 @@ final class BrowserStore {
         self.init(
             opening: BrowserWindowOpening(showingSpaceID: spaceID, showingTabs: tabs, restoresTabs: spaceID == nil),
             credentialVault: credentialVault,
+            autofillVault: autofillVault,
             browsingMode: browsingMode,
             family: BrowserStoreFamily(seed: seed, images: images, browsingMode: browsingMode, core: core),
             linkPreferences: linkPreferences,
@@ -240,6 +243,7 @@ final class BrowserStore {
     init(
         opening: BrowserWindowOpening = BrowserWindowOpening(),
         credentialVault: any CredentialVault,
+        autofillVault: any AutofillVault = InMemoryAutofillVault(),
         browsingMode: BrowserBrowsingMode,
         family: BrowserStoreFamily,
         linkPreferences: BrowserLinkPreferenceStore? = nil,
@@ -249,6 +253,7 @@ final class BrowserStore {
         self.linkPreferences = linkPreferences ?? BrowserLinkPreferenceStore(core: core)
         self.core = core
         self.credentialVault = credentialVault
+        self.autofillVault = autofillVault
         self.browsingMode = browsingMode
         self.family = family
         localSyncErrorDescription = nil
@@ -318,6 +323,7 @@ extension BrowserStore {
         let store = BrowserStore(
             opening: opening,
             credentialVault: credentialVault,
+            autofillVault: autofillVault,
             browsingMode: browsingMode,
             family: family,
             linkPreferences: linkPreferences,

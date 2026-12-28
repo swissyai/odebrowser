@@ -331,7 +331,7 @@ final class BrowserPagePool:
         runtimeStore.install(runtime, for: tab.id, from: self)
         let resolvedSpace = browser.spaceModel(space.id) ?? space
         for page in runtime.allPages {
-            page.setCredentialAccessEnabled(resolvedSpace.settings.credentialPreferences.isEnabled)
+            page.setCredentialPreferences(resolvedSpace.settings.credentialPreferences)
             page.updateNavigationContext(tab: tab)
         }
         residencyRevision &+= 1
@@ -1371,8 +1371,8 @@ final class BrowserPagePool:
             if host.serves(existingPage, tabID: tab.id, spaceID: space.id, profileID: space.profileID) {
                 let page = existingPage
                 let currentSpace = browser.spaceModel(space.id) ?? space
-                page.setCredentialAccessEnabled(
-                    currentSpace.settings.credentialPreferences.isEnabled
+                page.setCredentialPreferences(
+                    currentSpace.settings.credentialPreferences
                 )
                 page.updateNavigationContext(tab: tab)
                 return page
@@ -1441,8 +1441,15 @@ final class BrowserPagePool:
             allowsCredentialAccess: !browsingMode.isPrivate,
             isCredentialAccessEnabled:
                 currentSpace.settings.credentialPreferences.isEnabled,
+            allowsAddressAutofill:
+                currentSpace.settings.credentialPreferences.autofillsAddresses,
+            allowsPaymentCardAutofill:
+                currentSpace.settings.credentialPreferences.autofillsPaymentCards,
             isSpaceCredentialAccessEnabled: { [weak browser, spaceID = currentSpace.id] in
                 browser?.spaceModel(spaceID)?.settings.credentialPreferences.isEnabled ?? false
+            },
+            spaceCredentialPreferences: { [weak browser, spaceID = currentSpace.id] in
+                browser?.spaceModel(spaceID)?.settings.credentialPreferences
             },
             defaultPageZoom: pageZoomPreferences.defaultZoom,
             loadHTTPAuthenticationCredential: { [weak routing] protectionSpace in

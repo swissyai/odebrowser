@@ -173,8 +173,11 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     private(set) var developerCaptureFeedbackRevision = 0
     var isCredentialAccessEnabled: Bool { credentialSession.isEffectiveEnabled }
     var isCredentialBridgeActive: Bool { isCredentialAccessEnabled && engineAdapter.passwordExtension == nil }
+    var isAddressAutofillActive: Bool { autofillSession.isAddressAutofillActive }
+    var isPaymentCardAutofillActive: Bool { autofillSession.isPaymentCardAutofillActive }
     var credentialFillRequest: BrowserCredentialFillRequest? { credentialState.fillRequest }
     var credentialSaveCandidate: BrowserCredentialSaveCandidate? { credentialState.saveCandidate }
+    var autofillFillRequest: BrowserAutofillFillRequest? { autofillSession.fillRequest }
     /// The pool that owns this page. Weak because the pool owns the page.
     @ObservationIgnored weak var host: BrowserPagePool?
     @ObservationIgnored var windowRouting: BrowserPageWindowRouting?
@@ -266,6 +269,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
     /// report, or when it cannot install the bridge. This is live metadata only.
     @ObservationIgnored private(set) var hasReportedTypedText = false
     @ObservationIgnored let credentialSession: BrowserCredentialSession
+    @ObservationIgnored let autofillSession: BrowserAutofillSession
     var credentialState: BrowserCredentialPageState<BrowserCredentialSession.FillTarget> {
         credentialSession.state
     }
@@ -339,7 +343,10 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         spaceName: String,
         allowsCredentialAccess: Bool = true,
         isCredentialAccessEnabled: Bool = true,
+        allowsAddressAutofill: Bool = true,
+        allowsPaymentCardAutofill: Bool = true,
         isSpaceCredentialAccessEnabled: @escaping @MainActor () -> Bool = { true },
+        spaceCredentialPreferences: @escaping @MainActor () -> CredentialPreferences? = { nil },
         defaultPageZoom: CGFloat = BrowserDefaultPageZoomStore.defaultLevel,
         loadHTTPAuthenticationCredential: @escaping BrowserHTTPAuthenticationSession.LoadCredential = { _ in nil },
         saveHTTPAuthenticationCredential: @escaping BrowserHTTPAuthenticationSession.SaveCredential = { _ in },
@@ -380,10 +387,14 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         self.linkDestinationHost = linkDestinationHost
         let credentials = Self.makeCredentialComponents(
             spaceID: spaceID, core: downloadCenter.core, allowsCredentialAccess: allowsCredentialAccess,
-            isEnabled: isCredentialAccessEnabled, isAllowedBySpace: isSpaceCredentialAccessEnabled,
+            isEnabled: isCredentialAccessEnabled, allowsAddresses: allowsAddressAutofill,
+            allowsPaymentCards: allowsPaymentCardAutofill, isAllowedBySpace: isSpaceCredentialAccessEnabled,
+            spacePreferences: spaceCredentialPreferences,
+            isSuppressedByExtension: { [weak engineAdapter] in engineAdapter?.passwordExtension != nil },
             loadCredential: loadHTTPAuthenticationCredential, saveCredential: saveHTTPAuthenticationCredential)
         httpAuthenticationSession = credentials.httpAuthentication
         credentialSession = credentials.session
+        autofillSession = credentials.autofill
         navigationDecider = BrowserNavigationDecider()
         externalSchemeCoordinator = Self.makeExternalSchemeCoordinator(
             spaceID: spaceID, spaceName: spaceName, permissionCenter: permissionCenter,
@@ -398,10 +409,18 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         core: OdeCore,
         allowsCredentialAccess: Bool,
         isEnabled: Bool,
+        allowsAddresses: Bool,
+        allowsPaymentCards: Bool,
         isAllowedBySpace: @escaping @MainActor () -> Bool,
+        spacePreferences: @escaping @MainActor () -> CredentialPreferences?,
+        isSuppressedByExtension: @escaping @MainActor () -> Bool,
         loadCredential: @escaping BrowserHTTPAuthenticationSession.LoadCredential,
         saveCredential: @escaping BrowserHTTPAuthenticationSession.SaveCredential
-    ) -> (httpAuthentication: BrowserHTTPAuthenticationSession, session: BrowserCredentialSession) {
+    ) -> (
+        httpAuthentication: BrowserHTTPAuthenticationSession,
+        session: BrowserCredentialSession,
+        autofill: BrowserAutofillSession
+    ) {
         let httpAuthentication = BrowserHTTPAuthenticationSession(
             spaceID: spaceID,
             allowsCredentialSaving: allowsCredentialAccess && isEnabled && isAllowedBySpace(),
@@ -416,7 +435,18 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
             isAllowedBySpace: isAllowedBySpace,
             httpAuthentication: httpAuthentication
         )
-        return (httpAuthentication, session)
+        let autofill = BrowserAutofillSession(
+            spaceID: spaceID,
+            core: core,
+            supportsAccess: allowsCredentialAccess,
+            isCredentialAccessEnabled: isEnabled,
+            allowsAddresses: allowsAddresses,
+            allowsPaymentCards: allowsPaymentCards,
+            isAllowedBySpace: isAllowedBySpace,
+            spacePreferences: spacePreferences,
+            isSuppressedByExtension: isSuppressedByExtension
+        )
+        return (httpAuthentication, session, autofill)
     }
 
     private static func makeExternalSchemeCoordinator(
@@ -488,19 +518,7 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
             }
         }
         if allowsCredentialAccess, let scripting = pageEngine.contentScripting {
-            _ = scripting.install(
-                BrowserContentScript(
-                    source: BrowserCredentialContentBridge.source(enabled: isCredentialBridgeActive),
-                    handlerName: BrowserCredentialContentBridge.messageHandlerName,
-                    mainFrameOnly: false
-                )
-            ) { [weak self] message in
-                // A password manager on in the Space fills and saves here
-                // instead, so Ode offers nothing over its menus.
-                guard let self, self.engineAdapter.passwordExtension == nil else { return }
-                self.credentialSession.receive(
-                    message.body, from: message.frame, topLevelURL: self.pageEngine.currentURL)
-            }
+            installCredentialAndAutofillBridges(on: scripting)
         }
         if let scripting = pageEngine.contentScripting {
             cosmeticFilters = BrowserCosmeticFilterSession(
@@ -523,6 +541,36 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
                 guard let self, let engine, self.pageEngine === engine else { return }
                 self.receivePageSelectionMessage(message.body, isMainFrame: message.frame.isMainFrame)
             }
+        }
+    }
+
+    private func installCredentialAndAutofillBridges(on scripting: any BrowserPageContentScripting) {
+        _ = scripting.install(
+            BrowserContentScript(
+                source: BrowserCredentialContentBridge.source(enabled: isCredentialBridgeActive),
+                handlerName: BrowserCredentialContentBridge.messageHandlerName,
+                mainFrameOnly: false
+            )
+        ) { [weak self] message in
+            // A password manager on in the Space fills and saves here
+            // instead, so Ode offers nothing over its menus.
+            guard let self, self.engineAdapter.passwordExtension == nil else { return }
+            self.credentialSession.receive(
+                message.body, from: message.frame, topLevelURL: self.pageEngine.currentURL)
+        }
+        _ = scripting.install(
+            BrowserContentScript(
+                source: BrowserAutofillContentBridge.source(
+                    addressesEnabled: isAddressAutofillActive,
+                    paymentCardsEnabled: isPaymentCardAutofillActive
+                ),
+                handlerName: BrowserAutofillContentBridge.messageHandlerName,
+                mainFrameOnly: false
+            )
+        ) { [weak self] message in
+            guard let self, self.engineAdapter.passwordExtension == nil else { return }
+            self.autofillSession.receive(
+                message.body, from: message.frame, topLevelURL: self.pageEngine.currentURL)
         }
     }
 
@@ -1011,32 +1059,58 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         credentialState.dismissFillRequest()
     }
 
+    func dismissAutofillFillRequest() {
+        autofillSession.dismissFillRequest()
+    }
+
     func setCredentialAccessEnabled(_ isEnabled: Bool) {
         credentialSession.setEnabled(isEnabled)
+        autofillSession.setCredentialAccessEnabled(isEnabled)
+        syncCredentialBridgeEnabled()
+    }
+
+    func setCredentialPreferences(_ preferences: CredentialPreferences) {
+        credentialSession.setEnabled(preferences.isEnabled)
+        autofillSession.setPreferences(preferences)
         syncCredentialBridgeEnabled()
     }
 
     func setSpaceCredentialAccessCheck(_ check: @escaping @MainActor () -> Bool) {
         credentialSession.setSpaceAccessCheck(check)
+        autofillSession.setSpaceAccessCheck(check)
         syncCredentialBridgeEnabled()
     }
 
     func syncCredentialBridgeEnabled() {
         let enabled = isCredentialBridgeActive
-        let script = "return globalThis.__crestCredentialBridge?.setEnabled(enabled) === true;"
+        let addressesEnabled = isAddressAutofillActive
+        let paymentCardsEnabled = isPaymentCardAutofillActive
+        let credentialScript = "return globalThis.__crestCredentialBridge?.setEnabled(enabled) === true;"
+        let autofillScript =
+            "return globalThis.__crestAutofillBridge?.setConfig({ addresses: addresses, paymentCards: paymentCards }) === true;"
         Task { @MainActor [weak self] in
             guard let self else { return }
             if let scripting = self.pageEngine.contentScripting {
                 _ = try? await scripting.callAsyncJavaScriptInMainFrame(
-                    script,
+                    credentialScript,
                     arguments: ["enabled": enabled]
+                )
+                _ = try? await scripting.callAsyncJavaScriptInMainFrame(
+                    autofillScript,
+                    arguments: ["addresses": addressesEnabled, "paymentCards": paymentCardsEnabled]
                 )
             } else if let webView = self.webKitView {
                 _ = try? await webView.callAsyncJavaScript(
-                    script,
+                    credentialScript,
                     arguments: ["enabled": enabled],
                     in: nil,
                     contentWorld: BrowserCredentialContentBridge.contentWorld
+                )
+                _ = try? await webView.callAsyncJavaScript(
+                    autofillScript,
+                    arguments: ["addresses": addressesEnabled, "paymentCards": paymentCardsEnabled],
+                    in: nil,
+                    contentWorld: BrowserAutofillContentBridge.contentWorld
                 )
             }
         }
@@ -1056,9 +1130,26 @@ final class BrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         try await credentialSession.fillGeneratedPassword(password, for: requestID, evaluate: evaluate)
     }
 
+    func fillAddress(_ address: AutofillAddressDescriptor, for requestID: UUID) async throws {
+        guard let evaluate = autofillEvaluator else { throw AutofillVaultError.autofillDisabled }
+        try await autofillSession.fillAddress(address, for: requestID, evaluate: evaluate)
+    }
+
+    func fillPaymentCard(_ card: BrowserPaymentCard, for requestID: UUID) async throws {
+        guard let evaluate = autofillEvaluator else { throw AutofillVaultError.autofillDisabled }
+        try await autofillSession.fillPaymentCard(card, for: requestID, evaluate: evaluate)
+    }
+
     /// Fills go back through the channel the credential bridge came in on.
     private var credentialEvaluator: BrowserCredentialSession.Evaluate? {
         guard let scripting = pageEngine.contentScripting else { return engineAdapter.credentialEvaluator }
+        return { body, arguments, frame in
+            try await scripting.callAsyncJavaScript(body, arguments: arguments, in: frame)
+        }
+    }
+
+    private var autofillEvaluator: BrowserAutofillSession.Evaluate? {
+        guard let scripting = pageEngine.contentScripting else { return engineAdapter.autofillEvaluator }
         return { body, arguments, frame in
             try await scripting.callAsyncJavaScript(body, arguments: arguments, in: frame)
         }

@@ -151,6 +151,10 @@ final class BrowserTransientPageLease {
         page?.setCredentialAccessEnabled(isEnabled)
     }
 
+    func setCredentialPreferences(_ preferences: CredentialPreferences) {
+        page?.setCredentialPreferences(preferences)
+    }
+
     func relinquishPage() -> BrowserPlatformPage? {
         guard let page else { return nil }
         isInvalidated = true

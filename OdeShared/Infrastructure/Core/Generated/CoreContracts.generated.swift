@@ -1378,6 +1378,26 @@ struct AuthenticationSourceLabel: Equatable, Sendable {
     let label: String?
 }
 
+struct AutofillFormFacts: Equatable, Sendable {
+    var kind: AutofillKind
+    var frameOrigin: CredentialOrigin
+    var topLevelOrigin: CredentialOrigin
+    var isMainFrame: Bool
+    var isTrusted: Bool
+}
+
+struct AutofillOffer: Query, Equatable, Sendable {
+    typealias Answer = AutofillOfferDecision
+
+    let facts: AutofillFormFacts
+}
+
+struct AutofillOfferDecision: Equatable, Sendable {
+    let allowed: Bool
+    let requiresDeviceAuthentication: Bool
+    let isCrossOriginFrame: Bool
+}
+
 struct AutomaticDownloadCheck: Query, Equatable, Sendable {
     typealias Answer = AutomaticDownloadVerdict
 
@@ -2205,6 +2225,8 @@ struct CredentialPreferences: Equatable, Sendable {
     var isEnabled: Bool
     var syncsOdePasswordsWithICloud: Bool
     var alsoOffersSaveToSystemPasswords: Bool
+    var autofillsAddresses: Bool
+    var autofillsPaymentCards: Bool
 }
 
 struct CredentialRecord: Equatable, Sendable, Identifiable {
@@ -9163,6 +9185,63 @@ struct AuthenticationMethod: Hashable, Sendable {
         init(name: String, promptsForCredentials: Bool) {
             self.name = name
             self.promptsForCredentials = promptsForCredentials
+        }
+    }
+}
+
+/// The members of the core's `AutofillKind`. A member's wire tag is its index in `all`.
+struct AutofillKind: Hashable, Sendable {
+    let tag: Int
+    var name: String { facts.name }
+    var requiresDeviceAuthentication: Bool { facts.requiresDeviceAuthentication }
+    var requiresSecureContext: Bool { facts.requiresSecureContext }
+    private let facts: Facts
+
+    private init(tag: Int, name: String, requiresDeviceAuthentication: Bool, requiresSecureContext: Bool) {
+        self.tag = tag
+        facts = Facts(
+            name: name,
+            requiresDeviceAuthentication: requiresDeviceAuthentication,
+            requiresSecureContext: requiresSecureContext
+        )
+    }
+
+    static let address = AutofillKind(
+        tag: 0,
+        name: "address",
+        requiresDeviceAuthentication: false,
+        requiresSecureContext: true
+    )
+    static let paymentCard = AutofillKind(
+        tag: 1,
+        name: "payment_card",
+        requiresDeviceAuthentication: true,
+        requiresSecureContext: true
+    )
+
+    static let all: [AutofillKind] = [address, paymentCard]
+
+    static func named(_ name: String?) -> AutofillKind? {
+        all.first { $0.name == name }
+    }
+
+    static func == (lhs: AutofillKind, rhs: AutofillKind) -> Bool {
+        lhs.tag == rhs.tag
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(tag)
+    }
+
+    private final class Facts: Sendable {
+        let name: String
+        let requiresDeviceAuthentication: Bool
+        let requiresSecureContext: Bool
+
+        init(name: String, requiresDeviceAuthentication: Bool, requiresSecureContext: Bool) {
+            self.name = name
+            self.requiresDeviceAuthentication = requiresDeviceAuthentication
+            self.requiresSecureContext = requiresSecureContext
         }
     }
 }

@@ -9,6 +9,7 @@ struct BrowserPageContentProcessTerminated: BrowserPageEngineEvent {
         // is gone.
         page.hasCommittedNavigationAwaitingCompletion = false
         page.credentialState.webContentProcessDidTerminate()
+        page.autofillSession.webContentProcessDidTerminate()
         page.mediaSessionCoordinator?.webContentProcessDidTerminate()
     }
 }

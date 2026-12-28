@@ -186,19 +186,26 @@ final class BrowserPageHost {
     /// passwords" preference: a background tab can hold a pending save offer,
     /// and a Peek runs a page with no tab of its own.
     func reconcileCredentialAccess(in workspace: WorkspaceModel?) {
-        let enabledBySpaceID = Dictionary(
+        let disabled = CredentialPreferences(
+            isEnabled: false,
+            syncsOdePasswordsWithICloud: false,
+            alsoOffersSaveToSystemPasswords: false,
+            autofillsAddresses: false,
+            autofillsPaymentCards: false
+        )
+        let preferencesBySpaceID = Dictionary(
             uniqueKeysWithValues: (workspace?.spaces.models ?? []).map {
-                ($0.id, $0.settings.credentialPreferences.isEnabled)
+                ($0.id, $0.settings.credentialPreferences)
             })
         for page in runtimes.values.lazy.map(\.page) {
-            page.setCredentialAccessEnabled(enabledBySpaceID[page.spaceID] ?? false)
+            page.setCredentialPreferences(preferencesBySpaceID[page.spaceID] ?? disabled)
         }
         pruneTransientLeases()
         for lease in transientLeases.values.compactMap(\.value) {
-            lease.setCredentialAccessEnabled(enabledBySpaceID[lease.spaceID] ?? false)
+            lease.setCredentialPreferences(preferencesBySpaceID[lease.spaceID] ?? disabled)
         }
         for page in popupWindowPages.values {
-            page.setCredentialAccessEnabled(enabledBySpaceID[page.spaceID] ?? false)
+            page.setCredentialPreferences(preferencesBySpaceID[page.spaceID] ?? disabled)
         }
     }
 

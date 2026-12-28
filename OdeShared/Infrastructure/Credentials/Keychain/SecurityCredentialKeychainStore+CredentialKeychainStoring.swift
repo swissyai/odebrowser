@@ -67,7 +67,7 @@ extension SecurityCredentialKeychainStore: CredentialKeychainStoring {
         let attributes: [CFString: Any] = [
             kSecAttrGeneric: item.metadata,
             kSecValueData: item.secret,
-            kSecAttrLabel: Self.itemLabel,
+            kSecAttrLabel: CredentialKeychainNamespace.itemLabel(forService: service),
             kSecAttrSynchronizable: item.isSynchronizable,
         ]
         let status = client.update(baseQuery(service: service, account: item.account), attributes: attributes)
@@ -99,7 +99,7 @@ extension SecurityCredentialKeychainStore: CredentialKeychainStoring {
         var attributes = baseQuery(service: service, account: item.account)
         attributes[kSecAttrGeneric] = item.metadata
         attributes[kSecValueData] = item.secret
-        attributes[kSecAttrLabel] = Self.itemLabel
+        attributes[kSecAttrLabel] = CredentialKeychainNamespace.itemLabel(forService: service)
         attributes[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlocked
         attributes[kSecAttrSynchronizable] = item.isSynchronizable
 

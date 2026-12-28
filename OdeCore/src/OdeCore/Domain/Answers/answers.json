@@ -7108,9 +7108,9 @@
     {
       "id": "autofill-cards-addresses",
       "status": "live",
-      "kind": "missing",
+      "kind": "task",
       "topic": "passwords",
-      "title": "Fill in addresses and credit cards",
+      "title": "Fill in addresses and payment cards",
       "questions": [
         "autofill address",
         "save credit card",
@@ -7131,9 +7131,14 @@
         "form"
       ],
       "steps": [
-        "Ode doesn't fill in addresses or payment cards, and doesn't offer Apple Pay on websites yet.",
-        "A password manager extension that fills cards works on Chromium pages."
+        "Choose Ode > Settings, click the Space, then click Passwords.",
+        "Under Addresses or Payment Cards, add entries or turn autofill on or off for that Space.",
+        "Click into an address or payment card field on an HTTPS page (including embedded HTTPS checkout frames) to pick a saved entry from the inline suggestion panel."
       ],
+      "note": "Private Spaces disable address and payment card autofill by default and never save new entries. Apple Pay on websites is not offered yet.",
+      "action": {
+        "space": "passwords"
+      },
       "help": "/ode-passwords-per-space/#autofill-cards-addresses",
       "related": [
         "password-manager-extension"

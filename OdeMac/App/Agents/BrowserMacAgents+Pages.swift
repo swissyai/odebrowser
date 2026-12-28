@@ -857,10 +857,12 @@ extension BrowserMacAgents {
     private func refuseProtected(_ uid: String?, value: String, on page: PageAccess, _ call: BrowserAgentCall)
         async throws(BrowserAgentFailure)
     {
-        let field = try await run(BrowserAgentPageScript.field(uid), on: page, call).decoded(Field.self)
+        let field = try await run(BrowserAgentPageScript.field(uid), on: page, call)
+            .decoded(BrowserAgentFillRefusal.FieldProbe.self)
         let refusal =
             BrowserAgentFillRefusal.named(field.error)
-            ?? BrowserAgentFillRefusal.protecting(type: field.type ?? "", autocomplete: field.autocomplete ?? "")
+            ?? BrowserAgentFillRefusal.protecting(
+                type: field.type ?? "", autocomplete: field.autocomplete ?? "", hints: field.hints ?? "")
         if let refusal { throw refusal.failure(uid: uid ?? "", value: value) }
     }
 

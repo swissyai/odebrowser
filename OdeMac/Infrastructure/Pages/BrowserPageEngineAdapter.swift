@@ -30,6 +30,9 @@ protocol BrowserPageEngineAdapter: EngineHostedPage {
     /// Evaluates a credential fill in the document that asked for it, for an
     /// engine whose bridges are not installed through `contentScripting`.
     var credentialEvaluator: BrowserCredentialSession.Evaluate? { get }
+    /// Evaluates an address or payment card fill in the document that asked for
+    /// it, for an engine whose bridges are not installed through `contentScripting`.
+    var autofillEvaluator: BrowserAutofillSession.Evaluate? { get }
     /// The page's main document as whole-page translation rewrites it, or
     /// nil for an engine that does not translate whole pages.
     var translationDocument: BrowserTranslationDocument? { get }
@@ -97,6 +100,7 @@ protocol BrowserPageEngineAdapter: EngineHostedPage {
 }
 
 extension BrowserPageEngineAdapter {
+    var autofillEvaluator: BrowserAutofillSession.Evaluate? { nil }
     func needsVisitedLinkResync(spaceID: UUID, historyEpoch: UInt64) -> Bool { false }
     func styleVisitedLinksFull(
         snapshot: BrowserVisitedLinkSnapshot,

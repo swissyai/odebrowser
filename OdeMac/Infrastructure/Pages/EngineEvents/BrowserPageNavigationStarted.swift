@@ -10,6 +10,7 @@ struct BrowserPageNavigationStarted: BrowserPageEngineEvent {
         page.linkDrag?.beginNavigation()
         page.linkHover?.beginNavigation()
         page.credentialState.didStartNavigation()
+        page.autofillSession.didStartNavigation()
         page.beginBlockedPopupNavigation()
         // A prompt the engine withdrew with its document has no one to answer.
         page.sitePermissionRequests.cancelAll()

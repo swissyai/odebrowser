@@ -18,7 +18,10 @@ extension BrowserStore {
         let favicons: any BrowserFaviconStoring = BrowserFaviconFileStore.production() ?? InMemoryBrowserFaviconStore()
         let stored = try migratedStorage(core: core, legacy: .installed, favicons: favicons, seed: nil)
         return production(
-            stored: stored, core: core, favicons: favicons, credentialVault: KeychainCredentialVault(core: core))
+            stored: stored, core: core, favicons: favicons,
+            credentialVault: KeychainCredentialVault(core: core),
+            autofillVault: KeychainAutofillVault()
+        )
     }
 
     /// The store over the session the core keeps in its file, which `stored`
@@ -27,10 +30,12 @@ extension BrowserStore {
     /// journal through the core alone.
     static func production(
         stored: BrowserCoreSessionAuthority, core: OdeCore, favicons: any BrowserFaviconStoring,
-        credentialVault: any CredentialVault
+        credentialVault: any CredentialVault,
+        autofillVault: any AutofillVault = InMemoryAutofillVault()
     ) -> BrowserStore {
         BrowserStore(
             credentialVault: credentialVault,
+            autofillVault: autofillVault,
             browsingMode: .standard,
             family: BrowserStoreFamily(stored: stored, storage: core, favicons: favicons),
             core: core
@@ -86,9 +91,15 @@ extension BrowserStore {
             launchEnvironment.usesInMemoryCredentialVault
             ? InMemoryCredentialVault()
             : KeychainCredentialVault(core: core, servicePrefix: namespace)
+        let autofillVault: any AutofillVault =
+            launchEnvironment.usesInMemoryCredentialVault
+            ? InMemoryAutofillVault()
+            : KeychainAutofillVault(servicePrefix: namespace)
         return production(
             stored: stored, core: core, favicons: favicons,
-            credentialVault: credentialVault)
+            credentialVault: credentialVault,
+            autofillVault: autofillVault
+        )
     }
 
     /// Where the core keeps this launch's session file: the installed app's
@@ -198,6 +209,7 @@ extension BrowserStore {
     static func privateBrowsing(core: OdeCore = OdeCore()) -> BrowserStore {
         BrowserStore(
             credentialVault: PrivateBrowsingCredentialVault(),
+            autofillVault: PrivateBrowsingAutofillVault(),
             browsingMode: .privateBrowsing,
             family: BrowserStoreFamily(privateIn: core),
             core: core

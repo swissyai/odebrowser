@@ -42,9 +42,20 @@ struct BrowserAgentPageScript {
         /// values an outline never shows.
         let protectedTokens = BrowserAgentFillRefusal.protectedTokens.sorted()
         let protectedPrefix = BrowserAgentFillRefusal.protectedPrefix
+        let protectedCardHintPattern = BrowserAgentFillRefusal.protectedCardHintPattern
     }
 
     // MARK: - Static Variables
+
+    private static let fieldHintsHelperJS =
+        #"const fieldHints = (node) => ["name", "id", "placeholder", "aria-label"].map((attr) => dom.attribute(node, attr) ?? "").filter(Boolean).join(" ").toLowerCase();"#
+
+    private static let snapshotFieldProtectionJS =
+        #"const protectedTokens = new Set(options.protectedTokens); const protectedCardHint = new RegExp(options.protectedCardHintPattern, "i"); "#
+        + fieldHintsHelperJS
+
+    private static let isProtectedCardFieldJS =
+        #"(["INPUT", "TEXTAREA", "SELECT"].includes(tag) && protectedCardHint.test(fieldHints(node)))"#
 
     /// What every script shares: the elements outlines named, by uid, and
     /// each reader's last read, which a new document starts without; and,
@@ -254,7 +265,7 @@ struct BrowserAgentPageScript {
                 const skeletal = new Set(["banner", "navigation", "main", "complementary", "contentinfo", "region", "form", "dialog",
                   "heading", "iframe"]);
                 const valued = new Set(["textbox", "searchbox", "combobox", "spinbutton", "slider"]);
-                const protectedTokens = new Set(options.protectedTokens);
+                \#(snapshotFieldProtectionJS)
                 const labelable = new Set(["INPUT", "SELECT", "TEXTAREA", "BUTTON", "METER", "OUTPUT", "PROGRESS"]);
                 const skipped = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD", "META", "LINK"]);
                 const inline = new Set(["A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DATA", "DEL", "DFN", "EM", "FONT", "I", "INS",
@@ -325,7 +336,7 @@ struct BrowserAgentPageScript {
                   }
                   const autocomplete = (dom.attribute(node, "autocomplete") ?? "").toLowerCase().split(/\s+/);
                   if (tag === "INPUT" && String(node.type).toLowerCase() === "password") parts.push("[password]");
-                  else if (autocomplete.some((token) => protectedTokens.has(token) || token.startsWith(options.protectedPrefix)))
+                  else if (autocomplete.some((token) => protectedTokens.has(token) || token.startsWith(options.protectedPrefix)) || \#(isProtectedCardFieldJS))
                     parts.push("[protected]");
                   else if (valued.has(role)) {
                     const value = ["INPUT", "TEXTAREA", "SELECT"].includes(tag) ? node.value
@@ -784,8 +795,13 @@ struct BrowserAgentPageScript {
                 const target = found.target;
                 if (uid !== null && !target) return { error: "unknown" };
                 if (found.elsewhere) return { error: "unseen" };
+                const hints = target && ["INPUT", "TEXTAREA", "SELECT"].includes(tagOf(target))
+                  ? ["name", "id", "placeholder", "aria-label"]
+                    .map((attr) => dom.attribute(target, attr) ?? "").filter(Boolean).join(" ").toLowerCase()
+                  : "";
                 return { type: target && tagOf(target) === "INPUT" ? String(target.type ?? "").toLowerCase() : "",
-                  autocomplete: String((target && dom.attribute(target, "autocomplete")) ?? "").toLowerCase() };
+                  autocomplete: String((target && dom.attribute(target, "autocomplete")) ?? "").toLowerCase(),
+                  hints };
                 """)
     }
 

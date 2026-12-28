@@ -66,6 +66,12 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("OdeMac/Features/Settings/Models/BrowserSystemPermission.swift", "person.badge.key.fill"): PASSKEYS,
     ("OdeShared/Features/Credentials/BrowserPasskeyAccessView/BrowserPasskeyAccessView.swift",
      "touchid"): "Touch ID for local passkeys",
+    ("OdeShared/Features/Autofill/BrowserAutofillChrome.swift",
+     "touchid"): "Touch ID for payment card autofill",
+    ("OdeShared/Features/Settings/BrowserPasswordSettingsPane/Components/BrowserAutofillSettingsSections.swift",
+     "touchid"): "Touch ID for payment card autofill",
+    ("OdeShared/Features/Settings/BrowserPasswordSettingsPane/Components/BrowserPaymentCardEditorSheet.swift",
+     "touchid"): "Touch ID for payment card autofill",
     ("OdeMac/Infrastructure/DataPortability/BrowserExportFolderWatcher.swift", "icloud"): NOT_A_SYMBOL,
     ("OdeCore/src/OdeCore/Contracts/Portability/ImportSource.cs", "safari"): "importing from Safari",
     ("OdeShared/Infrastructure/Core/Seeds/Fixtures/SessionPreviewSeed.swift", "swift"):

@@ -56,8 +56,9 @@ public sealed record TabIconAccent(double Red, double Green, double Blue);
 
 #region Models - Preferences
 
-/// <summary>Whether a Space offers to save and fill passwords, and where it keeps them.</summary>
-public sealed record CredentialPreferences(bool IsEnabled, bool SyncsOdePasswordsWithICloud, bool AlsoOffersSaveToSystemPasswords);
+/// <summary>Whether a Space offers to save and fill passwords, addresses and payment cards, and where it keeps them.</summary>
+public sealed record CredentialPreferences(bool IsEnabled, bool SyncsOdePasswordsWithICloud,
+    bool AlsoOffersSaveToSystemPasswords, bool AutofillsAddresses = true, bool AutofillsPaymentCards = true);
 
 /// <summary>How long a Space keeps its history, archived tabs and downloads.</summary>
 public sealed record DataRetentionPreferences(DataRetention History, DataRetention Archive, DataRetention Downloads);

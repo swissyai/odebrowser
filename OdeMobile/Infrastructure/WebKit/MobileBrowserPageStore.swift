@@ -249,7 +249,7 @@ final class MobileBrowserPageStore:
         if let existing = host.page(
             matching: BrowserTabRuntimeAssignment(tabID: tab.id, spaceID: space.id, profileID: space.profileID))
         {
-            existing.setCredentialAccessEnabled(space.settings.credentialPreferences.isEnabled)
+            existing.setCredentialPreferences(space.settings.credentialPreferences)
             existing.updateNavigationContext(tab: pageTab)
             activate(existing, presenting: presented)
             return true
@@ -301,7 +301,7 @@ final class MobileBrowserPageStore:
         if let existing = host.page(
             matching: BrowserTabRuntimeAssignment(tabID: tabID, spaceID: space.id, profileID: space.profileID))
         {
-            existing.setCredentialAccessEnabled(space.settings.credentialPreferences.isEnabled)
+            existing.setCredentialPreferences(space.settings.credentialPreferences)
             existing.updateNavigationContext(tab: pageTab)
             return existing
         }

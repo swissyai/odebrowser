@@ -5,6 +5,17 @@ import Foundation
 /// field at all, from the field's type and autocomplete attribute; and what
 /// the agent hears.
 struct BrowserAgentFillRefusal: Sendable {
+    // MARK: - Types
+
+    /// What an agent's text would go into, as `BrowserAgentPageScript.field`
+    /// reports it.
+    struct FieldProbe: Decodable, Sendable {
+        let type: String?
+        let autocomplete: String?
+        let hints: String?
+        let error: String?
+    }
+
     // MARK: - Static Variables
 
     /// The page has no element by the uid the agent gave.
@@ -38,6 +49,14 @@ struct BrowserAgentFillRefusal: Sendable {
     /// never shows such a field's value.
     static let protectedTokens: Set<String> = ["current-password", "new-password", "one-time-code"]
     static let protectedPrefix = "cc-"
+    /// Heuristic attribute pattern matching payment card fields that omit
+    /// `autocomplete="cc-*"` (shared with `BrowserAgentPageScript.snapshot`).
+    static let protectedCardHintPattern =
+        #"(?:^|[\s_\-.])(?:card[\s_-]*number|cardnumber|cc[\s_-]*num(?:ber)?|ccnum|cvv2?|cvc2?|csc|security[\s_-]*code|securitycode|card[\s_-]*code|cardcode|exp[\s_-]*date|expdate|expiry|expiration|cardholder)(?:$|[\s_\-.])"#
+    private static let protectedCardHintRegex = try? NSRegularExpression(
+        pattern: protectedCardHintPattern,
+        options: [.caseInsensitive]
+    )
 
     // MARK: - Variables
 
@@ -71,16 +90,27 @@ struct BrowserAgentFillRefusal: Sendable {
         }
     }
 
-    /// The refusal for writing into a field whose input type is `type` and
-    /// whose autocomplete attribute is `autocomplete`, both lowercased, or nil
-    /// when an agent may write into it.
-    static func protecting(type: String, autocomplete: String) -> Self? {
+    /// The refusal for writing into a field whose input type is `type`,
+    /// autocomplete attribute is `autocomplete`, and name/id/placeholder/label
+    /// hints are `hints`, all lowercased, or nil when an agent may write into it.
+    static func protecting(type: String, autocomplete: String, hints: String = "") -> Self? {
         if type == "file" { return fileInput }
         if type == "password" { return protectedField(type) }
-        let token = autocomplete.split(whereSeparator: \.isWhitespace).first {
+        if let token = autocomplete.split(whereSeparator: \.isWhitespace).first(where: {
             protectedTokens.contains(String($0)) || $0.hasPrefix(protectedPrefix)
+        }) {
+            return protectedField(String(token))
         }
-        return token.map { protectedField(String($0)) }
+        if matchesProtectedCardHint(hints) {
+            return protectedField("payment card")
+        }
+        return nil
+    }
+
+    private static func matchesProtectedCardHint(_ hints: String) -> Bool {
+        guard !hints.isEmpty, let regex = protectedCardHintRegex else { return false }
+        let range = NSRange(hints.startIndex..<hints.endIndex, in: hints)
+        return regex.firstMatch(in: hints, range: range) != nil
     }
 
     /// The failure the agent hears for filling element `uid` with `value`.

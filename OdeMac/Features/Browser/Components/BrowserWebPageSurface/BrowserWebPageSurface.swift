@@ -114,16 +114,26 @@ struct BrowserWebPageSurface: View {
 
     @ViewBuilder
     private var interactiveOverlays: some View {
+        let credentialPresentation = BrowserCredentialChromePresentation.resolve(
+            saveCandidate: page.credentialSaveCandidate,
+            fillRequest: page.credentialFillRequest
+        )
         BrowserCredentialChrome(
-            presentation: BrowserCredentialChromePresentation.resolve(
-                saveCandidate: page.credentialSaveCandidate,
-                fillRequest: page.credentialFillRequest
-            ),
+            presentation: credentialPresentation,
             fillPort: credentialFillPort,
             savePort: credentialSavePort,
             browser: browser,
             capabilities: capabilities
         )
+
+        if credentialPresentation == .none, page.autofillFillRequest != nil {
+            BrowserAutofillChrome(
+                request: page.autofillFillRequest,
+                port: autofillFillPort,
+                browser: browser,
+                capabilities: capabilities
+            )
+        }
 
         if page.isRegionCapturePresented {
             BrowserRegionCaptureOverlay(page: page)
@@ -200,6 +210,22 @@ struct BrowserWebPageSurface: View {
             presentedCandidateID: { page.credentialSaveCandidate?.id },
             dismiss: page.dismissCredentialSaveCandidate,
             offerToSystemPasswords: nil
+        )
+    }
+
+    private var autofillFillPort: BrowserAutofillFillPort {
+        BrowserAutofillFillPort(
+            spaceID: page.spaceID,
+            profileID: page.profileID,
+            contentScale: page.renderedPageZoom,
+            currentRequest: { page.autofillFillRequest },
+            fillAddress: { address, requestID in
+                try await page.fillAddress(address, for: requestID)
+            },
+            fillPaymentCard: { card, requestID in
+                try await page.fillPaymentCard(card, for: requestID)
+            },
+            dismiss: page.dismissAutofillFillRequest
         )
     }
 

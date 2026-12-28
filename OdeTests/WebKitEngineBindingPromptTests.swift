@@ -90,6 +90,8 @@ private final class PromptHost: WebKitPageHosting {
 
     func receiveCredentialMessage(_ message: WKScriptMessage) {}
 
+    func receiveAutofillMessage(_ message: WKScriptMessage) {}
+
     func receiveCosmeticFilterMessage(_ message: WKScriptMessage) {}
 
     func ask(_ asked: ScriptDialogAsked, dismissal: BrowserPromptDismissal) {

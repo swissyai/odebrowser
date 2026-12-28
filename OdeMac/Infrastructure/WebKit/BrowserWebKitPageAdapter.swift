@@ -47,6 +47,7 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
     private weak var page: BrowserPage?
     private var observations: Set<AnyCancellable> = []
     private var credentialMessageProxy: BrowserScriptMessageProxy?
+    private var autofillMessageProxy: BrowserScriptMessageProxy?
     private var linkContextMessageProxy: BrowserScriptMessageProxy?
     private var userActivityMessageProxy: BrowserScriptMessageProxy?
     private var geolocationMessageProxy: BrowserScriptMessageProxy?
@@ -93,6 +94,9 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
     var isContentBlockingActive: Bool { contentRuleSession.isActive }
     var credentialEvaluator: BrowserCredentialSession.Evaluate? {
         BrowserCredentialSession.evaluator(in: webView)
+    }
+    var autofillEvaluator: BrowserAutofillSession.Evaluate? {
+        BrowserAutofillSession.evaluator(in: webView)
     }
     var translationDocument: BrowserTranslationDocument? { BrowserTranslationDocument(webView: webView) }
     var previewDocument: BrowserTabPreviewDocument? { BrowserTabPreviewDocument(webView: webView) }
@@ -208,6 +212,13 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
             ) { [weak page] message in
                 page?.receiveCredentialMessage(message)
             }
+            autofillMessageProxy = BrowserAutofillContentBridge.install(
+                in: controller,
+                addressesEnabled: page.isAddressAutofillActive,
+                paymentCardsEnabled: page.isPaymentCardAutofillActive
+            ) { [weak page] message in
+                page?.receiveAutofillMessage(message)
+            }
         }
         // Private and isolated launches split exactly like a standard one, and
         // the bridge reports a destination rather than storing anything, so the
@@ -258,68 +269,79 @@ final class BrowserWebKitPageAdapter: BrowserPageEngineAdapter {
         guard ownsUserContentController else {
             // A popup shares its opener's content controller. Removing handlers
             // here would silence them for the opener too.
-            credentialMessageProxy = nil
-            linkContextMessageProxy = nil
-            userActivityMessageProxy = nil
-            geolocationMessageProxy = nil
-            blockedPopupMessageProxy = nil
-            hostedNotificationMessageProxy = nil
-            typedTextMessageProxy = nil
-            mediaSessionMessageProxy = nil
-            paintMessageProxy = nil
-            cosmeticFilterMessageProxy = nil
-            pageSelectionMessageProxy = nil
+            clearMessageProxies()
             return
         }
-        let controller = webView.configuration.userContentController
-        func remove(_ proxy: AnyObject?, name: String, world: WKContentWorld) {
-            guard proxy != nil else { return }
+        removeOwnedScriptMessageHandlers(from: webView.configuration.userContentController)
+        clearMessageProxies()
+    }
+
+    private func clearMessageProxies() {
+        credentialMessageProxy = nil
+        autofillMessageProxy = nil
+        linkContextMessageProxy = nil
+        userActivityMessageProxy = nil
+        geolocationMessageProxy = nil
+        blockedPopupMessageProxy = nil
+        hostedNotificationMessageProxy = nil
+        typedTextMessageProxy = nil
+        mediaSessionMessageProxy = nil
+        paintMessageProxy = nil
+        cosmeticFilterMessageProxy = nil
+        pageSelectionMessageProxy = nil
+    }
+
+    private func removeOwnedScriptMessageHandlers(from controller: WKUserContentController) {
+        let entries: [(AnyObject?, String, WKContentWorld)] = [
+            (
+                credentialMessageProxy, BrowserCredentialContentBridge.messageHandlerName,
+                BrowserCredentialContentBridge.contentWorld
+            ),
+            (
+                autofillMessageProxy, BrowserAutofillContentBridge.messageHandlerName,
+                BrowserAutofillContentBridge.contentWorld
+            ),
+            (
+                linkContextMessageProxy, BrowserLinkContextContentBridge.messageHandlerName,
+                BrowserLinkContextContentBridge.contentWorld
+            ),
+            (
+                userActivityMessageProxy, BrowserUserActivityBridge.messageHandlerName,
+                BrowserUserActivityBridge.contentWorld
+            ),
+            (
+                geolocationMessageProxy, BrowserGeolocationContentBridge.messageHandlerName,
+                BrowserGeolocationContentBridge.contentWorld
+            ),
+            (
+                blockedPopupMessageProxy, BrowserBlockedPopupContentBridge.messageHandlerName,
+                BrowserBlockedPopupContentBridge.contentWorld
+            ),
+            (
+                hostedNotificationMessageProxy, BrowserHostedWebNotificationContentBridge.messageHandlerName,
+                BrowserHostedWebNotificationContentBridge.contentWorld
+            ),
+            (
+                typedTextMessageProxy, BrowserTypedTextContentBridge.messageHandlerName,
+                BrowserTypedTextContentBridge.contentWorld
+            ),
+            (
+                mediaSessionMessageProxy, BrowserMediaSessionContentBridge.messageHandlerName,
+                BrowserMediaSessionContentBridge.contentWorld
+            ),
+            (paintMessageProxy, BrowserPagePaintBridge.messageHandlerName, BrowserPagePaintBridge.contentWorld),
+            (
+                cosmeticFilterMessageProxy, BrowserCosmeticFilterContentBridge.messageHandlerName,
+                BrowserCosmeticFilterContentBridge.contentWorld
+            ),
+            (
+                pageSelectionMessageProxy, BrowserPageSelectionBridge.messageHandlerName,
+                BrowserPageSelectionBridge.contentWorld
+            ),
+        ]
+        for (proxy, name, world) in entries where proxy != nil {
             controller.removeScriptMessageHandler(forName: name, contentWorld: world)
         }
-        remove(
-            credentialMessageProxy, name: BrowserCredentialContentBridge.messageHandlerName,
-            world: BrowserCredentialContentBridge.contentWorld)
-        credentialMessageProxy = nil
-        remove(
-            linkContextMessageProxy, name: BrowserLinkContextContentBridge.messageHandlerName,
-            world: BrowserLinkContextContentBridge.contentWorld)
-        linkContextMessageProxy = nil
-        remove(
-            userActivityMessageProxy, name: BrowserUserActivityBridge.messageHandlerName,
-            world: BrowserUserActivityBridge.contentWorld)
-        userActivityMessageProxy = nil
-        remove(
-            geolocationMessageProxy, name: BrowserGeolocationContentBridge.messageHandlerName,
-            world: BrowserGeolocationContentBridge.contentWorld)
-        geolocationMessageProxy = nil
-        remove(
-            blockedPopupMessageProxy, name: BrowserBlockedPopupContentBridge.messageHandlerName,
-            world: BrowserBlockedPopupContentBridge.contentWorld)
-        blockedPopupMessageProxy = nil
-        remove(
-            hostedNotificationMessageProxy, name: BrowserHostedWebNotificationContentBridge.messageHandlerName,
-            world: BrowserHostedWebNotificationContentBridge.contentWorld)
-        hostedNotificationMessageProxy = nil
-        remove(
-            typedTextMessageProxy, name: BrowserTypedTextContentBridge.messageHandlerName,
-            world: BrowserTypedTextContentBridge.contentWorld)
-        typedTextMessageProxy = nil
-        remove(
-            mediaSessionMessageProxy, name: BrowserMediaSessionContentBridge.messageHandlerName,
-            world: BrowserMediaSessionContentBridge.contentWorld)
-        mediaSessionMessageProxy = nil
-        remove(
-            paintMessageProxy, name: BrowserPagePaintBridge.messageHandlerName,
-            world: BrowserPagePaintBridge.contentWorld)
-        paintMessageProxy = nil
-        remove(
-            cosmeticFilterMessageProxy, name: BrowserCosmeticFilterContentBridge.messageHandlerName,
-            world: BrowserCosmeticFilterContentBridge.contentWorld)
-        cosmeticFilterMessageProxy = nil
-        remove(
-            pageSelectionMessageProxy, name: BrowserPageSelectionBridge.messageHandlerName,
-            world: BrowserPageSelectionBridge.contentWorld)
-        pageSelectionMessageProxy = nil
     }
 
     // MARK: - Actions - Page services

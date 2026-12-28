@@ -15,7 +15,7 @@ internal static partial class StoredSessionCodec {
         new(DataRetention.Forever, DataRetention.Forever, DataRetention.Forever));
 
     /// What a Space that stored no credential preferences offers.
-    internal static CredentialPreferences DefaultCredentialPreferences { get; } = new(true, true, false);
+    internal static CredentialPreferences DefaultCredentialPreferences { get; } = new(true, true, false, true, true);
 
     #endregion
 
@@ -101,14 +101,25 @@ internal static partial class StoredSessionCodec {
         var value = Object(node);
         return new(Flag(value[Key.IsEnabled]) ?? DefaultCredentialPreferences.IsEnabled,
             Flag(value[Key.SyncsOdePasswordsWithICloud]) ?? DefaultCredentialPreferences.SyncsOdePasswordsWithICloud,
-            Flag(value[Key.AlsoOffersSaveToSystemPasswords]) ?? DefaultCredentialPreferences.AlsoOffersSaveToSystemPasswords);
+            Flag(value[Key.AlsoOffersSaveToSystemPasswords]) ?? DefaultCredentialPreferences.AlsoOffersSaveToSystemPasswords,
+            Flag(value[Key.AutofillsAddresses]) ?? DefaultCredentialPreferences.AutofillsAddresses,
+            Flag(value[Key.AutofillsPaymentCards]) ?? DefaultCredentialPreferences.AutofillsPaymentCards);
     }
 
-    internal static JsonObject Encode(CredentialPreferences preferences) => new() {
-        [Key.IsEnabled] = preferences.IsEnabled,
-        [Key.SyncsOdePasswordsWithICloud] = preferences.SyncsOdePasswordsWithICloud,
-        [Key.AlsoOffersSaveToSystemPasswords] = preferences.AlsoOffersSaveToSystemPasswords
-    };
+    /// Autofill flags are written only once they differ from the defaults, so a
+    /// release that never stored them reads its own document back unchanged.
+    internal static JsonObject Encode(CredentialPreferences preferences) {
+        var value = new JsonObject {
+            [Key.IsEnabled] = preferences.IsEnabled,
+            [Key.SyncsOdePasswordsWithICloud] = preferences.SyncsOdePasswordsWithICloud,
+            [Key.AlsoOffersSaveToSystemPasswords] = preferences.AlsoOffersSaveToSystemPasswords
+        };
+        if (preferences.AutofillsAddresses != DefaultCredentialPreferences.AutofillsAddresses)
+            value[Key.AutofillsAddresses] = preferences.AutofillsAddresses;
+        if (preferences.AutofillsPaymentCards != DefaultCredentialPreferences.AutofillsPaymentCards)
+            value[Key.AutofillsPaymentCards] = preferences.AutofillsPaymentCards;
+        return value;
+    }
 
     #endregion
 
