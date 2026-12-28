@@ -503,6 +503,92 @@ final class BrowserPagePoolTests: XCTestCase {
         XCTAssertTrue(pool.containsResidentPage(for: shown.id))
     }
 
+    func testMemoryPressureEvictsUnheldHiddenTabsInsideProtectedWindowOldestFirstWhilePreservingHolds() throws {
+        let suiteName = "BrowserPagePoolTests.memoryPressure.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let monitor = BrowserEfficiencyModeMonitor(
+            defaults: defaults,
+            notificationCenter: NotificationCenter(),
+            isLowPowerModeEnabled: { false })
+        let runtimeStore = BrowserPageRuntimeStore(efficiencyMode: monitor)
+        let oldest = TabState.Seed(title: "Oldest", url: nil, placement: .current)
+        let draft = TabState.Seed(title: "Draft", url: nil, placement: .current)
+        let recent = TabState.Seed(title: "Recent", url: nil, placement: .current)
+        let shown = TabState.Seed(title: "Shown", url: nil, placement: .current)
+        let space = makeSpace(tabs: [oldest, draft, recent, shown], selectedTabID: oldest.id)
+        let pool = BrowserPagePool(
+            browser: hosting(space), runtimeStore: runtimeStore, usesEphemeralWebsiteDataStores: true)
+        defer { pool.reconcile(validTabIDs: []) }
+
+        let base = Date(timeIntervalSinceReferenceDate: 900_000_000)
+        for (index, tab) in [oldest, draft, recent, shown].enumerated() {
+            present(pool, tab: tab.id, in: space.id, at: base.addingTimeInterval(Double(index) * 10))
+            let page = try XCTUnwrap(pool.activePage)
+            page.receiveTypedTextMessage(tab.id == draft.id, isMainFrame: true)
+        }
+
+        // Only 3 hidden tabs exist (inside protectedRecentCount = 5), yet
+        // memory warning immediately evicts the oldest unheld hidden tab while
+        // keeping the draft and shown tabs.
+        pool.relieveMemoryPressure(.warning)
+        XCTAssertFalse(pool.containsResidentPage(for: oldest.id), "Oldest unheld hidden tab evicts on warning.")
+        XCTAssertTrue(pool.containsResidentPage(for: draft.id), "Draft hold must survive warning pressure.")
+        XCTAssertTrue(pool.containsResidentPage(for: recent.id), "Newer hidden tab waits for escalation.")
+        XCTAssertTrue(pool.containsResidentPage(for: shown.id), "Shown tab stays resident.")
+
+        // Critical pressure evicts the remaining unheld hidden tab while still
+        // preserving the draft and shown tabs.
+        pool.relieveMemoryPressure(.critical)
+        XCTAssertFalse(pool.containsResidentPage(for: recent.id), "Remaining unheld hidden tab evicts on critical.")
+        XCTAssertTrue(pool.containsResidentPage(for: draft.id), "Draft hold must survive critical pressure.")
+        XCTAssertTrue(pool.containsResidentPage(for: shown.id), "Shown tab stays resident.")
+    }
+
+    func testSleepCheckTimerSuspendsWithoutExcessHiddenTabsAndResumesOnDemand() throws {
+        let suiteName = "BrowserPagePoolTests.sleepTimer.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let monitor = BrowserEfficiencyModeMonitor(
+            defaults: defaults,
+            notificationCenter: NotificationCenter(),
+            isLowPowerModeEnabled: { false })
+        let runtimeStore = BrowserPageRuntimeStore(efficiencyMode: monitor)
+        let tabs = (0..<7).map { TabState.Seed(title: "Tab \($0)", url: nil, placement: .current) }
+        let space = makeSpace(tabs: tabs, selectedTabID: tabs[0].id)
+        let pool = BrowserPagePool(
+            browser: hosting(space), runtimeStore: runtimeStore, usesEphemeralWebsiteDataStores: true)
+        defer { pool.reconcile(validTabIDs: []) }
+
+        XCTAssertFalse(pool.isSleepCheckTimerRunning, "No timer runs with zero resident tabs.")
+
+        // Present 1..6 tabs sequentially: up to 5 hidden tabs stay inside the
+        // normal protected budget, so no timer wakeups are needed.
+        for index in 0..<6 {
+            present(pool, tab: tabs[index].id, in: space.id)
+            try XCTUnwrap(pool.activePage).receiveTypedTextMessage(false, isMainFrame: true)
+            XCTAssertFalse(pool.isSleepCheckTimerRunning, "Timer stays suspended at \(index) hidden tab(s).")
+        }
+
+        // Presenting a 7th tab leaves 6 hidden tabs (> 5), starting the timer.
+        present(pool, tab: tabs[6].id, in: space.id)
+        try XCTUnwrap(pool.activePage).receiveTypedTextMessage(false, isMainFrame: true)
+        XCTAssertTrue(pool.isSleepCheckTimerRunning, "Timer starts once hidden tabs exceed protected budget.")
+
+        // Sleeping the excess hidden tab suspends the timer again.
+        pool.sleepUnshownTabs(at: Date().addingTimeInterval(3_600), stored: 15, efficiencyMode: false)
+        XCTAssertFalse(pool.isSleepCheckTimerRunning, "Timer suspends once hidden tabs drop back within budget.")
+
+        // Turning on Efficiency Mode lowers the budget from 5 to 1, restarting
+        // the timer immediately for the 5 remaining hidden tabs.
+        monitor.setMode(.on)
+        XCTAssertTrue(pool.isSleepCheckTimerRunning, "Efficiency Mode restarts timer for tabs above tightened budget.")
+
+        // Releasing the window cancels the timer cleanly.
+        pool.releaseWindowPresentation()
+        XCTAssertFalse(pool.isSleepCheckTimerRunning, "Closing window stops the sleep check timer.")
+    }
+
     func testNativeWhitespaceDraftSurvivesCanceledSubmitAndIdleSleepInMainAndChildFrames() async throws {
         guard !NSApp.isActive, BrowserPointerLocation.current() == BrowserPointerLocation.outsideEveryWindow else {
             XCTFail("Native input requires the isolated test host's activation and pointer protections.")

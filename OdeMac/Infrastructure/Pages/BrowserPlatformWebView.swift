@@ -24,7 +24,12 @@ struct BrowserPlatformWebView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> BrowserWebHostView {
         let host = BrowserWebHostView()
-        host.updatePresentation(presentation)
+        let throttlingAllowed = allowsOcclusionThrottling
+        host.updatePresentation(
+            presentation,
+            allowsOcclusionThrottling: throttlingAllowed,
+            backdropColor: throttlingAllowed ? page.expectedBackground(for: page.live.documentURL) : nil
+        )
         host.attach(
             page.nativeView,
             focusRestoration: page.focusRestoration,
@@ -51,7 +56,12 @@ struct BrowserPlatformWebView: NSViewRepresentable {
         )
         // After the attachment, so a page that arrives with its Space comes
         // on screen once, and with the focus the update just settled.
-        host.updatePresentation(presentation)
+        let throttlingAllowed = allowsOcclusionThrottling
+        host.updatePresentation(
+            presentation,
+            allowsOcclusionThrottling: throttlingAllowed,
+            backdropColor: throttlingAllowed ? page.expectedBackground(for: page.live.documentURL) : nil
+        )
         host.updateCornerRadius(cornerRadius, roundsTopCorners: roundsTopCorners)
         host.updateCover(page.shownPaintCover)
     }
@@ -63,5 +73,14 @@ struct BrowserPlatformWebView: NSViewRepresentable {
     private var allowsAttachment: Bool {
         guard let presentationWindowID, let owner = page.windowRouting?.pool else { return true }
         return owner.windowID == presentationWindowID
+    }
+
+    private var allowsOcclusionThrottling: Bool {
+        if let pool = page.windowRouting?.pool {
+            return pool.allowsOcclusionThrottling(for: page)
+        }
+        guard page.committedNavigationCount > 0, !page.isContentFullscreen else { return false }
+        let media = page.corePage.state?.live.media ?? []
+        return media.isEmpty && page.pictureInPicture?.protectsPageResidency != true
     }
 }

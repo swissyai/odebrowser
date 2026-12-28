@@ -363,10 +363,29 @@ final class BrowserWebHostView: NSView {
     private var titleBarTrackingArea: NSTrackingArea?
     private var focusRestorationGate = BrowserWebFocusRestorationGate.suppressed
     private var isPageActive = false
-    /// How the window shows this host's page. A Space keeps its page's view
-    /// in its host whether the window shows the Space or not, so the page
-    /// keeps its place and its Space's preview draws it as the person swipes.
+    /// How the window's content layout asked to show this host's page,
+    /// independent of window occlusion.
+    private var requestedPresentation = BrowserPagePresentation.presented
+    /// How the window shows this host's page, folding in window occlusion when
+    /// occlusion throttling is allowed. A Space keeps its page's view in its
+    /// host whether the window shows the Space or not, so the page keeps its
+    /// place and its Space's preview draws it as the person swipes.
     private(set) var presentation = BrowserPagePresentation.presented
+    /// Whether this host may report `.hidden` to its engine surface when the
+    /// window is fully occluded, minimized, or hidden with the app.
+    private var allowsOcclusionThrottling = false
+    /// Whether the host's window is currently occluded, minimized, or hidden.
+    private var isWindowOccluded = false
+    /// Fallback background kept on the host layer behind the page view while
+    /// occlusion throttling is active so an evicted backing surface never
+    /// flashes white on un-occlude.
+    private var occlusionBackdropColor: CGColor?
+    private var appliedOcclusionBackdrop = false
+    private var windowVisibilityObservers: [any NSObjectProtocol] = []
+    /// Optional override for `NSWindow.occlusionState` in headless unit tests.
+    var occlusionStateOverride: Bool? {
+        didSet { refreshWindowOcclusion() }
+    }
     private var focusRestorationAttemptGeneration = 0
     /// When this host claimed `hostedWebView`: the newest claim is the largest.
     private var claim = 0
@@ -524,6 +543,7 @@ final class BrowserWebHostView: NSView {
     /// claims it.
     func detach() {
         releaseReplacedWebView()
+        clearOcclusionBackdrop()
         guard let hostedWebView else { return }
         Self.claimants.remove(self)
         let showsHostedWebView = hostedWebView.superview === self
@@ -687,10 +707,70 @@ final class BrowserWebHostView: NSView {
     /// page's view out of and into a host, or its Space's preview settled.
     /// The view stays here all along.
     func updatePresentation(_ presentation: BrowserPagePresentation) {
-        guard presentation != self.presentation else { return }
-        self.presentation = presentation
+        requestedPresentation = presentation
+        refreshWindowOcclusion()
+    }
+
+    /// Configures whether full window occlusion, miniaturization, or app
+    /// hiding may throttle this host's effective presentation to `.hidden`.
+    /// Callers pass `false` while media, capture, Picture in Picture,
+    /// fullscreen, or an agent session is active on the page.
+    func updateOcclusionThrottling(allowed: Bool, backdropColor: CGColor? = nil) {
+        updatePresentation(
+            requestedPresentation,
+            allowsOcclusionThrottling: allowed,
+            backdropColor: backdropColor
+        )
+    }
+
+    /// Updates both requested presentation and occlusion throttling in one
+    /// step so `presentationDidChange` never fires on an intermediate state.
+    func updatePresentation(
+        _ presentation: BrowserPagePresentation,
+        allowsOcclusionThrottling: Bool,
+        backdropColor: CGColor? = nil
+    ) {
+        requestedPresentation = presentation
+        self.allowsOcclusionThrottling = allowsOcclusionThrottling
+        occlusionBackdropColor = allowsOcclusionThrottling ? backdropColor : nil
+        if !allowsOcclusionThrottling {
+            clearOcclusionBackdrop()
+        }
+        refreshWindowOcclusion()
+    }
+
+    private var effectivePresentation: BrowserPagePresentation {
+        if requestedPresentation == .hidden { return .hidden }
+        if allowsOcclusionThrottling && isWindowOccluded { return .hidden }
+        return requestedPresentation
+    }
+
+    private func reconcileEffectivePresentation() {
+        let next = effectivePresentation
+        let throttledByOcclusion =
+            requestedPresentation != .hidden && allowsOcclusionThrottling && isWindowOccluded
+        if throttledByOcclusion {
+            applyOcclusionBackdropIfAvailable()
+            titleBarTracker.release()
+            releaseReplacedWebView()
+        }
+        guard next != presentation else { return }
+        presentation = next
         guard let hostedWebView, hostedWebView.superview === self else { return }
         (hostedWebView as? any BrowserNativePageSurfaceLifecycle)?.presentationDidChange(in: self)
+    }
+
+    private func applyOcclusionBackdropIfAvailable() {
+        guard let color = occlusionBackdropColor else { return }
+        wantsLayer = true
+        layer?.backgroundColor = color
+        appliedOcclusionBackdrop = true
+    }
+
+    private func clearOcclusionBackdrop() {
+        guard appliedOcclusionBackdrop else { return }
+        appliedOcclusionBackdrop = false
+        layer?.backgroundColor = nil
     }
 
     // MARK: - Actions - Focus
@@ -807,8 +887,13 @@ final class BrowserWebHostView: NSView {
 
     // MARK: - Actions - Window
 
+    isolated deinit {
+        stopObservingWindowVisibility()
+    }
+
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow !== window {
+            stopObservingWindowVisibility()
             titleBarTracker.release()
             releaseReplacedWebView()
         }
@@ -817,10 +902,89 @@ final class BrowserWebHostView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let window { lastWindow = window }
+        if let window {
+            lastWindow = window
+            observeWindowVisibility(for: window)
+        } else {
+            stopObservingWindowVisibility()
+            isWindowOccluded = false
+            reconcileEffectivePresentation()
+        }
         trackTitleBarPointer()
         guard isPageActive else { return }
         scheduleFocusRestoration()
+    }
+
+    private func observeWindowVisibility(for window: NSWindow) {
+        stopObservingWindowVisibility()
+        let center = NotificationCenter.default
+        let notify: @Sendable (Notification) -> Void = { [weak self] _ in
+            Self.runOnMainActor { self?.refreshWindowOcclusion() }
+        }
+        let windowNotifications: [Notification.Name] = [
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification,
+            NSWindow.didBecomeKeyNotification,
+            NSWindow.didBecomeMainNotification,
+        ]
+        let windowTokens = windowNotifications.map {
+            center.addObserver(forName: $0, object: window, queue: nil, using: notify)
+        }
+        let appTokens = [
+            NSApplication.didHideNotification,
+            NSApplication.didUnhideNotification,
+        ].map {
+            center.addObserver(forName: $0, object: NSApp, queue: nil, using: notify)
+        }
+        windowVisibilityObservers = windowTokens + appTokens
+        refreshWindowOcclusion()
+    }
+
+    private func stopObservingWindowVisibility() {
+        for observer in windowVisibilityObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        windowVisibilityObservers = []
+    }
+
+    func refreshWindowOcclusion() {
+        guard let window else {
+            isWindowOccluded = false
+            reconcileEffectivePresentation()
+            return
+        }
+        let occludedState: Bool
+        if let occlusionStateOverride {
+            occludedState = occlusionStateOverride
+        } else {
+            #if DEBUG || ODE_REVIEW_BUILD
+                if BrowserMacHarness.isRunning || BrowserLaunchEnvironment.current.isXCTestRuntime {
+                    occludedState = false
+                } else {
+                    occludedState = !window.occlusionState.contains(.visible)
+                }
+            #else
+                occludedState = !window.occlusionState.contains(.visible)
+            #endif
+        }
+        isWindowOccluded = !BrowserPagePool.isWindowVisible(
+            isVisible: window.isVisible,
+            isMiniaturized: window.isMiniaturized,
+            isAppHidden: NSApp.isHidden,
+            isOccluded: occludedState
+        )
+        reconcileEffectivePresentation()
+    }
+
+    nonisolated private static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated(work)
+        } else {
+            Task { @MainActor in
+                work()
+            }
+        }
     }
 
     override func viewDidHide() {

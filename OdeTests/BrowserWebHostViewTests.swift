@@ -253,6 +253,48 @@ final class BrowserWebHostViewTests: XCTestCase {
         XCTAssertEqual(view.presentations, [.presented])
     }
 
+    func testOccludedWindowThrottlesIdleSurfaceWithoutDetachingAndPreservesActiveMediaSurface() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        defer { window.close() }
+
+        let view = BrowserNativeSurfaceProbe()
+        let host = BrowserWebHostView(frame: window.contentLayoutRect)
+        let backdrop = CGColor(srgbRed: 0.1, green: 0.1, blue: 0.12, alpha: 1)
+        window.contentView = host
+        host.attach(view)
+        host.updatePresentation(.presented, allowsOcclusionThrottling: true, backdropColor: backdrop)
+
+        // Full window occlusion transitions the hosted engine surface to
+        // `.hidden` while keeping the view attached and applying the backdrop.
+        host.occlusionStateOverride = true
+        XCTAssertEqual(host.presentation, .hidden)
+        XCTAssertEqual(view.presentations, [.hidden])
+        XCTAssertTrue(view.superview === host, "Occlusion must keep the surface attached.")
+        XCTAssertTrue(view.detachedHosts.isEmpty)
+        XCTAssertEqual(host.layer?.backgroundColor, backdrop)
+
+        // Active media/PiP/agent disables occlusion throttling immediately,
+        // waking the surface back to `.presented` even while still occluded.
+        host.updateOcclusionThrottling(allowed: false)
+        XCTAssertEqual(host.presentation, .presented)
+        XCTAssertEqual(view.presentations, [.hidden, .presented])
+        XCTAssertNil(host.layer?.backgroundColor)
+
+        // Once media stops while still occluded, throttling re-engages and
+        // un-occluding restores `.presented` once without moving the view.
+        host.updateOcclusionThrottling(allowed: true, backdropColor: backdrop)
+        XCTAssertEqual(host.presentation, .hidden)
+        host.occlusionStateOverride = false
+        XCTAssertEqual(host.presentation, .presented)
+        XCTAssertEqual(view.presentations, [.hidden, .presented, .hidden, .presented])
+        XCTAssertTrue(view.superview === host)
+    }
+
     func testFocusPolicyRequiresAPermittedOwnerAndNoCompetingPresentation() {
         let allowed = BrowserWebFocusRestorationGate(
             browserChromeOwnsFocus: false,

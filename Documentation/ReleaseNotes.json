@@ -1787,6 +1787,10 @@
     "workspace-import-boost-revocation-and-runtime-fixes": {
       "category": "fixed",
       "message": "Improve workspace import validation, credential routing isolation, Boost script revocation, whole-word highlight links, Quick Window geometry, and migration guides."
+    },
+    "efficiency-mode-tab-sleep-and-memory-eviction": {
+      "category": "improved",
+      "message": "Reclaim hidden background tabs faster in Efficiency Mode and under macOS memory pressure, suspend idle sleep timers when no hidden tabs wait, and pause background page watches while windows are occluded."
     }
   }
 }

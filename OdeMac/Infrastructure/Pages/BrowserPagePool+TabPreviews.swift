@@ -36,7 +36,9 @@ extension BrowserPagePool {
         let center = NotificationCenter.default
         let notify: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.runtimeStore.reconcileTabPreviewsActivity()
+                guard let self else { return }
+                self.runtimeStore.reconcileTabPreviewsActivity()
+                self.pausePresentedResponsivenessIfWindowHidden()
             }
         }
         let windowNotifications: [Notification.Name] = [

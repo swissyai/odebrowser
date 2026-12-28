@@ -59,8 +59,14 @@ struct BrowserTabSleepSchedule {
     /// How many of the hidden tabs shown most recently never sleep on the
     /// timer.
     static let protectedRecentCount = 5
+    /// How many of the hidden tabs shown most recently stay loaded on the
+    /// timer while Efficiency Mode is active.
+    static let efficiencyProtectedRecentCount = 1
     /// The share of the delay a tab waits when no window shows its Space.
     static let hiddenSpaceDelayShare = 0.5
+    /// The share of the delay a tab waits when no window shows its Space while
+    /// Efficiency Mode is active.
+    static let efficiencyHiddenSpaceDelayShare = 0.25
     /// Maximum sleeping-tab delay when Efficiency Mode is active.
     static let efficiencyModeMaxDelay: TimeInterval = 5 * 60
 
@@ -74,17 +80,22 @@ struct BrowserTabSleepSchedule {
     /// How many of the hidden tabs shown most recently stay loaded whatever
     /// their age.
     let protectedRecentCount: Int
+    /// The share of `delay` a tab waits when no window shows its Space.
+    let hiddenSpaceDelayShare: Double
 
     // MARK: - Initializers
 
     /// The schedule the stored preference `stored` asks for, with nil for a
     /// preference never set, over the Spaces `shownSpaceIDs` some window
-    /// shows; nil when tabs never sleep. When `efficiencyMode` is true, non-zero
-    /// delays are capped at 5 minutes while preserving an explicit Never (0).
+    /// shows; nil when tabs never sleep. When `efficiencyMode` is true,
+    /// non-zero delays are capped at 5 minutes, hidden Spaces wait a quarter
+    /// of the delay, and the default protected recent budget tightens to
+    /// `efficiencyProtectedRecentCount` while preserving an explicit Never (0)
+    /// or caller-supplied `protectedRecentCount`.
     init?(
         stored: Int?,
         shownSpaceIDs: Set<UUID>,
-        protectedRecentCount: Int = Self.protectedRecentCount,
+        protectedRecentCount: Int? = nil,
         efficiencyMode: Bool = false
     ) {
         guard let configuredDelay = SleepingTabsPreference.delay(stored ?? SleepingTabsPreference.defaultValue) else {
@@ -92,15 +103,19 @@ struct BrowserTabSleepSchedule {
         }
         self.delay = efficiencyMode ? min(configuredDelay, Self.efficiencyModeMaxDelay) : configuredDelay
         self.shownSpaceIDs = shownSpaceIDs
-        self.protectedRecentCount = protectedRecentCount
+        let defaultProtectedCount =
+            efficiencyMode ? Self.efficiencyProtectedRecentCount : Self.protectedRecentCount
+        self.protectedRecentCount = max(0, protectedRecentCount ?? defaultProtectedCount)
+        self.hiddenSpaceDelayShare =
+            efficiencyMode ? Self.efficiencyHiddenSpaceDelayShare : Self.hiddenSpaceDelayShare
     }
 
     // MARK: - Actions - Deciding
 
     /// How long `tab` stays loaded after it was last shown: the delay, or
-    /// half of it when no window shows its Space.
+    /// `hiddenSpaceDelayShare` of it when no window shows its Space.
     func delay(for tab: Tab) -> TimeInterval {
-        shownSpaceIDs.contains(tab.spaceID) ? delay : delay * Self.hiddenSpaceDelayShare
+        shownSpaceIDs.contains(tab.spaceID) ? delay : delay * hiddenSpaceDelayShare
     }
 
     /// The tabs among `tabs` whose pages sleep at `time`: those no window
@@ -108,9 +123,40 @@ struct BrowserTabSleepSchedule {
     /// longer ago than their delay.
     func tabsToSleep(among tabs: [Tab], at time: Date) -> [UUID] {
         let hidden = tabs.filter { !$0.holds.contains(.shown) }
-        let protected = Set(hidden.sorted { $0.lastShown > $1.lastShown }.prefix(protectedRecentCount).map(\.id))
+        let protected = Set(
+            hidden
+                .sorted {
+                    if $0.lastShown != $1.lastShown { return $0.lastShown > $1.lastShown }
+                    return $0.id.uuidString > $1.id.uuidString
+                }
+                .prefix(protectedRecentCount)
+                .map(\.id))
         return hidden.filter { tab in
             tab.holds.isEmpty && !protected.contains(tab.id) && time.timeIntervalSince(tab.lastShown) >= delay(for: tab)
         }.map(\.id)
+    }
+
+    /// The hidden tabs among `tabs` to evict immediately under memory pressure
+    /// `level`, ordered oldest-shown first. Memory pressure bypasses the
+    /// idle-timer `protectedRecentCount` window while preserving every
+    /// explicit `Hold` (`.shown`, `.keptLoaded`, `.agentHeld`, `.typedText`,
+    /// `.playing`, `.capturing`, `.pictureInPicture`, `.transient`).
+    static func tabsToEvictForMemoryPressure(
+        _ level: MemoryPressureLevel,
+        among tabs: [Tab],
+        efficiencyMode: Bool = false
+    ) -> [UUID] {
+        let eligible =
+            tabs
+            .filter { $0.holds.isEmpty }
+            .sorted {
+                if $0.lastShown != $1.lastShown { return $0.lastShown < $1.lastShown }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+        let evictionCount = level.hiddenTabEvictionCount(
+            eligibleCount: eligible.count,
+            aggressive: efficiencyMode
+        )
+        return Array(eligible.prefix(evictionCount).map(\.id))
     }
 }

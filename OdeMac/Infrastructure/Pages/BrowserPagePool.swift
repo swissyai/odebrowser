@@ -65,12 +65,16 @@ final class BrowserPagePool:
         didSet {
             recordPresentation(of: oldValue + presentedTabIDs)
             runtimeStore.updatePresentation(of: self)
+            reconcileSleepCheckTimersAcrossWindows()
         }
     }
     /// When this window last presented each resident tab, or when the pool
     /// first found a resident tab no window had presented. A tab leaving the
     /// window is stamped as it leaves.
     @ObservationIgnored private var lastPresentedAt: [UUID: Date] = [:]
+    /// Periodic timer running only while hidden resident tabs can become
+    /// eligible to sleep.
+    @ObservationIgnored private var sleepCheckTask: Task<Void, Never>?
     /// The tabs whose frozen page the person stopped, which show that the
     /// page was stopped until the person reloads it or the tab gets a page
     /// again.
@@ -215,13 +219,11 @@ final class BrowserPagePool:
         self.runtimeStore.register(self)
         registerCoreFollowers(on: core)
         host.showsTab = { [weak browser] spaceID, tabID in browser?.spaceModel(spaceID)?.shownTab(tabID) != nil }
-        Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: Self.sleepCheckInterval)
-                guard let self else { return }
-                self.sleepUnshownTabs()
-            }
-        }
+        observeEfficiencyMode()
+    }
+
+    isolated deinit {
+        sleepCheckTask?.cancel()
     }
 
     private func registerCoreFollowers(on core: OdeCore) {
@@ -229,7 +231,11 @@ final class BrowserPagePool:
         core.followHistoryRemovals(self) { [weak self] workspaceID, spaceID in
             self?.restyleVisitedLinksAfterRemoval(workspaceID: workspaceID, spaceID: spaceID)
         }
-        core.followUnloadedPages(self) { [weak self] in self?.host.pageUnloaded($0) }
+        core.followUnloadedPages(self) { [weak self] unloaded in
+            guard let self else { return }
+            self.host.pageUnloaded(unloaded)
+            self.reconcileSleepCheckTimersAcrossWindows()
+        }
         core.followStartedDownloads(self) { [weak self] started in
             self?.host.livePages.first { $0.corePage.id == started.pageID }?.showDownloadStarted(started)
         }
@@ -261,11 +267,13 @@ final class BrowserPagePool:
     }
 
     func releaseWindowPresentation() {
+        stopSleepCheckTimer()
         stopObservingTabPreviewWindowVisibility()
         presentationWindow = nil
         activeTabID = nil
         presentedTabIDs = []
         runtimeStore.unregister(self)
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     func isMirroringPage(for tabID: UUID) -> Bool {
@@ -648,6 +656,7 @@ final class BrowserPagePool:
             self.activeTabID = nil
         }
         pruneCards(keeping: validTabIDs)
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     /// Drops cards for tabs that no longer exist. A split whose member was
@@ -857,6 +866,7 @@ final class BrowserPagePool:
     func releaseEngineClosedPage(_ page: BrowserPage) {
         guard let tabID = tabID(for: page) else { return }
         host.unloadPage(for: tabID, preservingTabState: false)
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     // MARK: - Actions - Frozen pages
@@ -870,6 +880,7 @@ final class BrowserPagePool:
         stoppedTabIDs.insert(tabID)
         host.unloadPage(for: tabID)
         residencyRevision &+= 1
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     /// Loads the stopped tab's page again.
@@ -1084,17 +1095,124 @@ final class BrowserPagePool:
     }
 
     /// Releases what memory pressure takes back that the core does not
-    /// decide, and the tab previews this window keeps; see
+    /// decide, evicts eligible unheld hidden resident tabs (oldest-shown first,
+    /// bypassing the normal recent-tab sleep window while preserving every
+    /// `Hold`), and trims tab previews and cached snapshots; see
     /// `BrowserPageHost.relieveMemoryPressure`.
     func relieveMemoryPressure(_ level: MemoryPressureLevel) {
         let presented = presentedTabIDsAcrossWindows
         host.relieveMemoryPressure(level, presenting: Array(presented))
+        evictHiddenTabsForMemoryPressure(level)
         runtimeStore.tabPreviews.relieveMemoryPressure(level)
         runtimeStore.clearUnmirroredSnapshots()
         browser.core.state.favicons.relieveMemoryPressure(keepingPresented: presented)
     }
 
+    // MARK: - Actions - Occlusion
+
+    /// Whether `page` may be throttled as hidden while its window is fully
+    /// occluded, minimized, or hidden with the app: false before its first
+    /// committed navigation, while fullscreen, while playing or capturing
+    /// media or floating in Picture in Picture, or while an agent controls its
+    /// tab.
+    func allowsOcclusionThrottling(for page: BrowserPage) -> Bool {
+        guard page.committedNavigationCount > 0, !page.isContentFullscreen else { return false }
+        let media = page.corePage.state?.live.media ?? []
+        if !media.isEmpty || page.pictureInPicture?.protectsPageResidency == true {
+            return false
+        }
+        if let tabID = host.tabID(for: page) {
+            if browser.core.state.agentSessions.contains(where: { $0.tabIDs.contains(tabID) }) {
+                return false
+            }
+            let assignment = BrowserTabRuntimeAssignment(
+                tabID: tabID, spaceID: page.spaceID, profileID: page.profileID)
+            if mediaSession(matching: assignment) != nil {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Pauses responsiveness polling on presented tabs whenever the window is
+    /// occluded, minimized, or hidden.
+    func pausePresentedResponsivenessIfWindowHidden() {
+        guard !hasVisibleWindowForTabPreviews else { return }
+        for tabID in presentedTabIDs {
+            tabRuntimes[tabID]?.page.responsiveness.hidden()
+        }
+    }
+
     // MARK: - Actions - Sleeping tabs
+
+    /// Whether the periodic hidden-tab sleep check timer is currently active.
+    var isSleepCheckTimerRunning: Bool {
+        sleepCheckTask != nil
+    }
+
+    private func observeEfficiencyMode() {
+        runtimeStore.efficiencyMode.observe(self) { [weak self] isActive in
+            guard let self else { return }
+            if isActive {
+                self.sleepUnshownTabs()
+            }
+            self.reconcileSleepCheckTimer()
+        }
+        reconcileSleepCheckTimer()
+    }
+
+    /// Whether this pool currently routes at least one hidden resident tab and
+    /// the workspace has more hidden resident tabs than the active protected
+    /// recent budget allows to stay awake indefinitely.
+    private var needsSleepCheckTimer: Bool {
+        guard isWindowOpen, runtimeStore.registeredPools.contains(where: { $0 === self }) else { return false }
+        let protectedBudget =
+            runtimeStore.efficiencyMode.isActive
+            ? BrowserTabSleepSchedule.efficiencyProtectedRecentCount
+            : BrowserTabSleepSchedule.protectedRecentCount
+        var totalHiddenCount = 0
+        var routesHiddenTab = false
+        for (tabID, runtime) in tabRuntimes {
+            guard !runtimeStore.presentedTabIDs.contains(tabID), runtime.presentationWindowID == nil else {
+                continue
+            }
+            totalHiddenCount += 1
+            if runtime.routingWindowID == windowID || !publishesPageMetadataCentrally {
+                routesHiddenTab = true
+            }
+        }
+        return routesHiddenTab && totalHiddenCount > protectedBudget
+    }
+
+    /// Starts or suspends the periodic sleep check loop to match whether any
+    /// hidden resident tab can become sleep-eligible.
+    func reconcileSleepCheckTimer() {
+        guard needsSleepCheckTimer else {
+            stopSleepCheckTimer()
+            return
+        }
+        guard sleepCheckTask == nil else { return }
+        sleepCheckTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.sleepCheckInterval)
+                guard !Task.isCancelled, let self else { return }
+                self.sleepUnshownTabs()
+                self.reconcileSleepCheckTimer()
+            }
+        }
+    }
+
+    private func reconcileSleepCheckTimersAcrossWindows() {
+        reconcileSleepCheckTimer()
+        for pool in runtimeStore.registeredPools where pool !== self {
+            pool.reconcileSleepCheckTimer()
+        }
+    }
+
+    private func stopSleepCheckTimer() {
+        sleepCheckTask?.cancel()
+        sleepCheckTask = nil
+    }
 
     private func recordPresentation(of tabIDs: [UUID], at time: Date = .now) {
         for tabID in tabIDs { lastPresentedAt[tabID] = time }
@@ -1103,6 +1221,37 @@ final class BrowserPagePool:
     /// When any window over the workspace last presented the tab.
     private func lastPresentation(of tabID: UUID) -> Date? {
         ([self] + runtimeStore.registeredPools).compactMap { $0.lastPresentedAt[tabID] }.max()
+    }
+
+    /// Evicts eligible unheld hidden resident tabs routed by this pool under
+    /// memory pressure `level`, oldest-shown first, bypassing the normal
+    /// recent-tab sleep window while respecting every `Hold`.
+    private func evictHiddenTabsForMemoryPressure(_ level: MemoryPressureLevel) {
+        guard isWindowOpen else { return }
+        lastPresentedAt = lastPresentedAt.filter { tabRuntimes[$0.key] != nil }
+        var tabs: [BrowserTabSleepSchedule.Tab] = []
+        var routed: Set<UUID> = []
+        for (tabID, runtime) in tabRuntimes {
+            let routes = runtime.routingWindowID == windowID || !publishesPageMetadataCentrally
+            if routes { routed.insert(tabID) }
+            tabs.append(
+                BrowserTabSleepSchedule.Tab(
+                    id: tabID,
+                    spaceID: runtime.page.spaceID,
+                    lastShown: lastPresentation(of: tabID) ?? .distantPast,
+                    holds: sleepHolds(on: tabID, runtime: runtime)))
+        }
+        let toEvict = BrowserTabSleepSchedule.tabsToEvictForMemoryPressure(
+            level,
+            among: tabs,
+            efficiencyMode: runtimeStore.efficiencyMode.isActive
+        )
+        for tabID in toEvict where routed.contains(tabID) {
+            DiagnosticLog.pages.notice("Memory pressure \(level.name) evicts hidden tab \(tabID)")
+            host.unloadPage(for: tabID)
+            lastPresentedAt.removeValue(forKey: tabID)
+        }
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     /// Unloads, through the path that keeps the tab and its state, the
@@ -1118,13 +1267,15 @@ final class BrowserPagePool:
 
     /// Sleeps the tabs `sleepUnshownTabs` would at `time` for the stored
     /// preference `stored`, nil for one never set, keeping the
-    /// `protectingRecent` hidden tabs shown most recently loaded. Every tab
-    /// over the workspace ranks for recency; only the tabs this window routes
-    /// sleep here.
+    /// `protectingRecent` hidden tabs shown most recently loaded (defaulting
+    /// to `BrowserTabSleepSchedule.protectedRecentCount`, or
+    /// `BrowserTabSleepSchedule.efficiencyProtectedRecentCount` when
+    /// `efficiencyMode` is true). Every tab over the workspace ranks for
+    /// recency; only the tabs this window routes sleep here.
     func sleepUnshownTabs(
         at time: Date,
         stored: Int?,
-        protectingRecent: Int = BrowserTabSleepSchedule.protectedRecentCount,
+        protectingRecent: Int? = nil,
         efficiencyMode: Bool = false
     ) {
         guard isWindowOpen,
@@ -1156,6 +1307,7 @@ final class BrowserPagePool:
             host.unloadPage(for: tabID)
             lastPresentedAt.removeValue(forKey: tabID)
         }
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     /// The Spaces the open windows over the workspace show now.
@@ -1178,14 +1330,23 @@ final class BrowserPagePool:
             holds.insert(.transient)
         }
         if browser.core.state.agentSessions.contains(where: { $0.tabIDs.contains(tabID) }) { holds.insert(.agentHeld) }
+        if page.corePage.state?.tabID != tabID || host.leases(page) || page.isAwaitingPopupNavigation {
+            holds.insert(.transient)
+        }
+        return holds.union(mediaAndDraftSleepHolds(on: tabID, page: page))
+    }
+
+    private func mediaAndDraftSleepHolds(on tabID: UUID, page: BrowserPage) -> BrowserTabSleepSchedule.Hold {
+        var holds: BrowserTabSleepSchedule.Hold = []
         let media = page.corePage.state?.live.media ?? []
         if media.contains(.playing) { holds.insert(.playing) }
         if media.contains(.capturing) { holds.insert(.capturing) }
-        if media.contains(.pictureInPicture) { holds.insert(.pictureInPicture) }
+        if media.contains(.pictureInPicture) || page.pictureInPicture?.protectsPageResidency == true {
+            holds.insert(.pictureInPicture)
+        }
         if media.isEmpty, !page.corePage.mayUnload { holds.insert(.typedText) }
         let assignment = BrowserTabRuntimeAssignment(tabID: tabID, spaceID: page.spaceID, profileID: page.profileID)
         if mediaSession(matching: assignment) != nil { holds.insert(.playing) }
-        if page.corePage.state?.tabID != tabID || host.leases(page) { holds.insert(.transient) }
         return holds
     }
 
@@ -1316,6 +1477,7 @@ final class BrowserPagePool:
         } else {
             runtimeStore.install(BrowserTabRuntime(page: page), for: tabID, from: self)
         }
+        reconcileSleepCheckTimersAcrossWindows()
     }
 
     private func loadInitialURL(for tab: BrowserPageTab, into page: BrowserPage) {
