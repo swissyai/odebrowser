@@ -24,6 +24,9 @@ struct BrowserChromeAppearance: Equatable {
     /// The radius of the rounded corners of the window the page sits in. A
     /// full-screen window has none, and only the Mac measures its window.
     var windowCornerRadius: CGFloat?
+    /// Whether the hosting window is in macOS full screen, where AppKit hides
+    /// the titlebar window controls into the auto-hiding menu bar.
+    var isWindowFullScreen = false
     /// Where the window lists its tabs. Only the Mac offers tabs on top.
     var tabLayout = BrowserTabLayout.defaultValue
     var density = BrowserLayoutDensity.defaultValue
@@ -33,12 +36,13 @@ struct BrowserChromeAppearance: Equatable {
 
     init(
         sidebarOnRight: Bool = false, borderWidth: Double = defaultBorderWidth, windowCornerRadius: CGFloat? = nil,
-        tabLayout: BrowserTabLayout = .defaultValue, density: BrowserLayoutDensity = .defaultValue,
-        sidebarStyle: BrowserSidebarStyle = .defaultValue
+        isWindowFullScreen: Bool = false, tabLayout: BrowserTabLayout = .defaultValue,
+        density: BrowserLayoutDensity = .defaultValue, sidebarStyle: BrowserSidebarStyle = .defaultValue
     ) {
         self.sidebarOnRight = sidebarOnRight
         self.borderWidth = borderWidth
         self.windowCornerRadius = windowCornerRadius
+        self.isWindowFullScreen = isWindowFullScreen
         self.tabLayout = tabLayout
         self.density = density
         self.sidebarStyle = sidebarStyle

@@ -26,12 +26,19 @@ struct BrowserIconSidebar: View {
             let port = BrowserSidebarNavigationPort(
                 pages: model.pages, browser: model.browser, showHistory: { model.chrome.presentUtility(.history) })
             VStack(spacing: OdeSpacing.small) {
-                // The window's own controls sit in this band, which moves the
-                // window as a title bar does.
-                Color.clear
-                    .frame(height: BrowserChromeLayout.sidebarTitlebarHeight)
-                    .background { BrowserWindowTitleBarSurface() }
-                    .accessibilityHidden(true)
+                // The window's own controls sit in this band when windowed,
+                // which moves the window as a title bar does; fullscreen hides
+                // those controls so the icon column starts near the top edge.
+                if appearance.isWindowFullScreen {
+                    Color.clear
+                        .frame(height: OdeSpacing.small)
+                        .accessibilityHidden(true)
+                } else {
+                    Color.clear
+                        .frame(height: BrowserChromeLayout.sidebarTitlebarHeight)
+                        .background { BrowserWindowTitleBarSurface() }
+                        .accessibilityHidden(true)
+                }
 
                 if showsNavigation {
                     HStack(spacing: OdeSpacing.extraExtraSmall) {

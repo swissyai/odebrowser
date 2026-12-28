@@ -1779,6 +1779,10 @@
     "private-local-command-bar-intents-and-batch-tidy": {
       "category": "new",
       "message": "Find recent tabs, compare options, switch Spaces, and preview reversible batch tab archiving privately in the Command Bar with @local and natural-language local prompts."
+    },
+    "fullscreen-top-address-bar-sidebar-spacing": {
+      "category": "fixed",
+      "message": "Remove the empty title-bar gap above pinned tabs and top tabs when entering full screen with the address bar at the top."
     }
   }
 }

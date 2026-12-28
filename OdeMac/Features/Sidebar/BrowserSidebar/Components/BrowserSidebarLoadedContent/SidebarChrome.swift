@@ -16,6 +16,7 @@ struct SidebarChrome: View {
     let commandPaletteHandoff: BrowserCommandPaletteHandoff
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.browserChromeAppearance) private var appearance
 
     /// Fullscreen pages hide the independent top strip. Their optional
     /// sidebar reveal retains the original navigation and address controls.
@@ -32,10 +33,15 @@ struct SidebarChrome: View {
 
             VStack(spacing: 0) {
                 if keepsOnlyTitleBar {
-                    Color.clear
-                        .frame(height: BrowserChromeLayout.sidebarTitlebarHeight)
-                        .background { BrowserWindowTitleBarSurface() }
-                        .accessibilityHidden(true)
+                    // Fullscreen hides the macOS window controls into the
+                    // auto-hiding menu bar, so the sidebar reclaims that top
+                    // band instead of leaving an empty titlebar gap above pins.
+                    if !appearance.isWindowFullScreen {
+                        Color.clear
+                            .frame(height: BrowserChromeLayout.sidebarTitlebarHeight)
+                            .background { BrowserWindowTitleBarSurface() }
+                            .accessibilityHidden(true)
+                    }
                 } else {
                     BrowserSidebarNavigationControls(
                         port: BrowserSidebarNavigationPort(

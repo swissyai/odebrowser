@@ -45,6 +45,7 @@ struct BrowserChromeAppearancePersistence: ViewModifier {
                     sidebarOnRight: BrowserDeviceAppearanceStore.shared.sidebarOnRight,
                     borderWidth: borderWidth,
                     windowCornerRadius: isWindowFullScreen ? nil : windowCornerRadius,
+                    isWindowFullScreen: isWindowFullScreen,
                     tabLayout: tabLayoutChoice,
                     density: BrowserLayoutDensity.named(density),
                     sidebarStyle: sidebarStyleChoice

@@ -22,9 +22,12 @@ struct BrowserTopTabBar: View {
         if let space = model.browser.shownSpace {
             let items = BrowserTabStripItems(space: space)
             HStack(spacing: OdeSpacing.small) {
-                // The window's own controls sit here.
-                Color.clear.frame(width: BrowserTopBarMetrics.windowControlsWidth)
-                    .accessibilityHidden(true)
+                // The window's own controls sit here when windowed; fullscreen
+                // hides them into the menu bar.
+                Color.clear.frame(
+                    width: appearance.isWindowFullScreen ? OdeSpacing.small : BrowserTopBarMetrics.windowControlsWidth
+                )
+                .accessibilityHidden(true)
 
                 BrowserSidebarNavigationControls(
                     port: BrowserSidebarNavigationPort(
