@@ -113,6 +113,18 @@ class EngineBinding {
     // Closes the side panels the shell hosts for `extension` in `profile`'s
     // pages, or only for the tab `tab` names.
     virtual void RetractSidePanels(Profile* profile, const std::string& extension, std::optional<int> tab) = 0;
+    // Whether a top-level navigation (or popup window when `is_window` is
+    // true) to `url` from `page`, currently showing `current_url`, is allowed
+    // by any coding agent driving `page` or its opener.
+    virtual bool AdmitsAgentNavigation(const std::string& page,
+                                       bool is_window,
+                                       const GURL& url,
+                                       const GURL& current_url) = 0;
+    // Binds an adopted popup `page` to the agent approval boundary of its
+    // opener `source_page` (showing `current_url`).
+    virtual void InheritAgentSource(const std::string& page,
+                                    const std::string& source_page,
+                                    const GURL& current_url) = 0;
   };
 
   static EngineBinding& Get();
@@ -164,6 +176,16 @@ class EngineBinding {
   // Whether `contents` is a window whose link opened in Peek, which the core
   // is never offered.
   bool Withholds(content::WebContents* contents) const;
+  // Whether a coding agent driving `navigation`'s page or opener admits this
+  // top-level navigation (withholding an unadopted popup when refused). Fails
+  // closed when the shell is unavailable.
+  bool AdmitsAgentNavigation(content::NavigationHandle& navigation);
+  // Whether a coding agent driving `contents`'s opener admits opening a new
+  // popup window at `url` (including blocking empty/`about:blank` popups).
+  bool AdmitsAgentWindow(content::WebContents* contents, const GURL& url);
+  // The throttle that enforces agent navigation approval before any top-level
+  // request or redirect is sent.
+  static std::unique_ptr<content::NavigationThrottle> AgentThrottle(content::NavigationThrottleRegistry& registry);
   // The throttle that asks, for each plain click on a link in a page.
   static std::unique_ptr<content::NavigationThrottle> LinkThrottle(content::NavigationThrottleRegistry& registry);
 
@@ -250,6 +272,8 @@ class EngineBinding {
   struct OfferedPage {
     base::WeakPtr<content::WebContents> contents;
     std::string profile;
+    std::string source;
+    std::string source_url;
   };
   // A link followed in `source`, kept for a Peek's first load or for a
   // window it opened.
@@ -351,6 +375,10 @@ class EngineBinding {
   void PresentPeek(const std::string& page, uint64_t revision, uint64_t generation, engine::PeekRequested request);
   // Drops the links followed in `page`, which is going.
   void DropStagedLinksFrom(const std::string& page);
+  // Resolves the Crest page that opened a not-yet-adopted popup WebContents.
+  EnginePage* OpenerFor(content::NavigationHandle& navigation);
+  // Marks an unadopted popup WebContents as withheld and schedules its close.
+  void WithholdWindow(content::WebContents* contents);
   // Closes a withheld window once its Browser holds it; one not in a Browser
   // yet closes when it is offered.
   void CloseWithheld(base::WeakPtr<content::WebContents> contents);

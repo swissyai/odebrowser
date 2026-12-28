@@ -14,17 +14,16 @@ extension BrowserMacAgents {
     func sessionCapabilities(_ call: BrowserAgentCall) async throws(BrowserAgentFailure) -> AgentToolResult {
         let query = try call.arguments(CapabilityQuery.self)
         let reach = try reach(call)
-        var residentIsWebKit: Bool?
+        var residentSupportsBoundary: Bool?
         if let tabID = query.tab {
             guard reach.spaces.contains(where: { $0.tabs.contains { $0.tabID == tabID } }) else {
                 throw .rejected(.agentTabUnavailable(AgentTabUnavailable(tabID: tabID)))
             }
-            residentIsWebKit = application.pages.residentPage(ofTab: tabID).map { $0.webKitView != nil }
+            residentSupportsBoundary = application.pages.residentPage(ofTab: tabID).map(Self.hasAgentNavigationBoundary)
         }
-        let boundary = Self.supportsAgentPage(
-            residentIsWebKit: residentIsWebKit, engines: core.state.engines?.engines.map(\.kind) ?? [])
-        let rosterBoundary = Self.supportsAgentPage(
-            residentIsWebKit: nil, engines: core.state.engines?.engines.map(\.kind) ?? [])
+        let engines = core.state.engines?.engines.map(\.kind) ?? []
+        let boundary = Self.supportsAgentPage(residentSupportsBoundary: residentSupportsBoundary, engines: engines)
+        let rosterBoundary = Self.supportsAgentPage(residentSupportsBoundary: nil, engines: engines)
         let tools = BrowserAgentTool.all.map { tool in
             let failure = tool.refusal(
                 pageBoundary: tool.definition.targetsExistingTab ? boundary : rosterBoundary,

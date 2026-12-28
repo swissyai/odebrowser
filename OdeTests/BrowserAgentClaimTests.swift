@@ -39,9 +39,8 @@ final class BrowserAgentClaimTests: XCTestCase {
         // Advertise the roster at the same read-model boundary as an engine
         // registration. No Chromium process, network or native input is needed.
         let cases: [(engines: [EngineKind]?, resident: Bool, unsupported: Bool)] = [
-            ([.chromium], false, false), ([.webKit, .chromium], false, false),
-            ([], false, false), (nil, false, false), ([.webKit, .chromium], true, false),
-            ([.webKit], true, true),
+            ([], false, false), (nil, false, false),
+            ([.webKit], true, true), ([.webKit, .chromium], true, true),
         ]
         for (index, scenario) in cases.enumerated() {
             EnginesChanged(roster: originalRoster).apply(to: core.state)
@@ -93,8 +92,11 @@ final class BrowserAgentClaimTests: XCTestCase {
             XCTAssertEqual(capabilities.eligibilityScope, .engineAndScriptPolicy)
             XCTAssertTrue(capabilities.submittedEffectsMayContinue)
             let opening = try XCTUnwrap(capabilities.tools.first { $0.name == AgentToolDefinition.openTab.name })
+            let rosterSupported =
+                scenario.engines?.isEmpty == false
+                && scenario.engines?.allSatisfy { $0 == .webKit || $0 == .chromium } == true
             XCTAssertEqual(
-                opening.eligible, scenario.engines == [.webKit],
+                opening.eligible, rosterSupported,
                 "Opening a new tab does not use the queried resident page")
             let snapshot = try XCTUnwrap(capabilities.tools.first { $0.name == AgentToolDefinition.takeSnapshot.name })
             XCTAssertFalse(snapshot.eligible)
@@ -152,8 +154,7 @@ final class BrowserAgentClaimTests: XCTestCase {
         let privateTab = try XCTUnwrap(application.privateBrowser.openNewTab(url: blank))
         let deniedTab = try XCTUnwrap(application.browser.openNewTab(url: blank, in: space.id))
         EnginesChanged(
-            roster: EngineRoster(
-                engines: [EngineState(kind: .chromium, capabilities: [], isDefault: true)], offered: [], badged: [])
+            roster: EngineRoster(engines: [], offered: [], badged: [])
         ).apply(to: core.state)
         application.browser.updateSpaceAccessPolicy(.deviceOwnerAuthentication, in: space.id)
         let lockedCall = BrowserAgentCall(

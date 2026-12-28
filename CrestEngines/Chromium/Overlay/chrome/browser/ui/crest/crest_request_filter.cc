@@ -12,6 +12,8 @@
 #include "base/byte_size.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
+#include "base/strings/escape.h"
+#include "base/strings/string_util.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "chrome/browser/ui/crest/crest_chrome_hooks.h"
@@ -69,9 +71,19 @@ struct Verdict {
   std::string redirect;
 };
 
-// Answers `client` with `body` as a resource of `mime`, as a server would, in
-// place of a request the filter redirected.
-void Serve(network::mojom::URLLoaderClient& client, const std::string& mime, const std::string& body) {
+// The bare MIME essence of `content_type` (before any `;` parameter), in lower
+// case, defaulting to `text/plain` when omitted.
+std::string MimeEssence(std::string_view content_type) {
+  const size_t semi = content_type.find(';');
+  const std::string_view essence =
+      base::TrimWhitespaceASCII(semi == std::string_view::npos ? content_type : content_type.substr(0, semi),
+                                base::TRIM_ALL);
+  return essence.empty() ? std::string("text/plain") : base::ToLowerASCII(essence);
+}
+
+// Answers `client` with `body` as a resource of `content_type`, as a server
+// would, in place of a request the filter redirected.
+void Serve(network::mojom::URLLoaderClient& client, const std::string& content_type, const std::string& body) {
   mojo::ScopedDataPipeProducerHandle producer;
   mojo::ScopedDataPipeConsumerHandle consumer;
   if (mojo::CreateDataPipe(std::max<size_t>(body.size(), 1), producer, consumer) != MOJO_RESULT_OK) {
@@ -87,9 +99,9 @@ void Serve(network::mojom::URLLoaderClient& client, const std::string& mime, con
   producer.reset();
   auto head = network::mojom::URLResponseHead::New();
   head->headers = base::MakeRefCounted<net::HttpResponseHeaders>("HTTP/1.1 200 OK");
-  head->headers->SetHeader("Content-Type", mime);
+  head->headers->SetHeader("Content-Type", content_type);
   head->headers->SetHeader("Access-Control-Allow-Origin", "*");
-  head->mime_type = mime;
+  head->mime_type = MimeEssence(content_type);
   head->content_length = static_cast<int64_t>(body.size());
   client.OnReceiveResponse(std::move(head), std::move(consumer), std::nullopt);
   network::URLLoaderCompletionStatus status(net::OK);
@@ -97,23 +109,50 @@ void Serve(network::mojom::URLLoaderClient& client, const std::string& mime, con
   client.OnComplete(status);
 }
 
-// The type and bytes of a `data:<type>;base64,<bytes>` URL, or nothing for a
-// URL in another form.
+// The media type and decoded bytes of an RFC 2397 `data:[<mediatype>][;base64],<data>`
+// URL, or nothing for a malformed or non-`data:` URL. Supports both `;base64,`
+// and plain or percent-encoded surrogate payloads (such as empty script/HTML/text
+// surrogates), defaulting an omitted media type to `text/plain;charset=US-ASCII`.
 std::optional<std::pair<std::string, std::string>> DataURL(const std::string& url) {
-  static constexpr char kPrefix[] = "data:";
-  static constexpr char kBase64[] = ";base64,";
-  if (!url.starts_with(kPrefix)) {
+  static constexpr std::string_view kPrefix = "data:";
+  static constexpr std::string_view kBase64 = ";base64";
+  static constexpr std::string_view kDefaultMediaType = "text/plain;charset=US-ASCII";
+  if (!base::StartsWith(url, kPrefix, base::CompareCase::INSENSITIVE_ASCII)) {
     return std::nullopt;
   }
-  size_t marker = url.find(kBase64);
-  if (marker == std::string::npos) {
+  const size_t comma = url.find(',', kPrefix.size());
+  if (comma == std::string::npos) {
     return std::nullopt;
   }
-  std::string body;
-  if (!base::Base64Decode(std::string_view(url).substr(marker + sizeof(kBase64) - 1), &body)) {
+  std::string_view meta = base::TrimWhitespaceASCII(
+      std::string_view(url).substr(kPrefix.size(), comma - kPrefix.size()), base::TRIM_ALL);
+  if (meta.find_first_of("\r\n\0", 0, 3) != std::string_view::npos) {
     return std::nullopt;
   }
-  return std::make_pair(url.substr(sizeof(kPrefix) - 1, marker - (sizeof(kPrefix) - 1)), std::move(body));
+  bool is_base64 = false;
+  if (base::EndsWith(meta, kBase64, base::CompareCase::INSENSITIVE_ASCII)) {
+    is_base64 = true;
+    meta.remove_suffix(kBase64.size());
+    meta = base::TrimWhitespaceASCII(meta, base::TRIM_TRAILING);
+  }
+  std::string content_type;
+  if (meta.empty()) {
+    content_type = std::string(kDefaultMediaType);
+  } else if (meta.starts_with(';')) {
+    content_type = "text/plain" + std::string(meta);
+  } else {
+    content_type = std::string(meta);
+  }
+  const std::string_view payload = std::string_view(url).substr(comma + 1);
+  std::string decoded = base::UnescapeBinaryURLComponent(payload);
+  if (is_base64) {
+    std::string body;
+    if (!base::Base64Decode(decoded, &body)) {
+      return std::nullopt;
+    }
+    return std::make_pair(std::move(content_type), std::move(body));
+  }
+  return std::make_pair(std::move(content_type), std::move(decoded));
 }
 
 ContentFilter& Filter() {

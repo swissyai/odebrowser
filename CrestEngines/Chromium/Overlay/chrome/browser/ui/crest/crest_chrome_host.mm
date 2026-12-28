@@ -587,6 +587,14 @@ NSUUID* UUIDFor(const std::string& identifier) {
   return identifier.empty() ? nil : [[NSUUID alloc] initWithUUIDString:base::SysUTF8ToNSString(identifier)];
 }
 
+// `url` as Foundation's NSURL, falling back to PlatformURL escaping when GURL
+// carries characters RFC 3986 omits (such as brackets in query parameters).
+NSURL* PlatformNSURL(const GURL& url) {
+  if (url.is_empty()) return nil;
+  if (NSURL* converted = net::NSURLWithGURL(url)) return converted;
+  return [NSURL URLWithString:base::SysUTF8ToNSString(crest::PlatformURL(url))];
+}
+
 // System sign-in (`ASWebAuthenticationSession`). Chromium's own handler opens a
 // Views popup Browser in the last-used engine profile; that profile belongs to
 // no Space and the popup never appears, so the sign-in page loads where nobody
@@ -752,6 +760,29 @@ class MacShell final : public crest::EngineBinding::Shell {
     if (!contents) return;
     PageViews& views = ViewsFor(page, contents);
     if (!views.devtools || !views.devtools->hosts(frontend)) views.devtools = std::make_unique<DevToolsPanel>(frontend);
+  }
+
+  bool AdmitsAgentNavigation(const std::string& page,
+                             bool is_window,
+                             const GURL& url,
+                             const GURL& current_url) override {
+    id<CrestMacUI> ui = UI();
+    NSUUID* page_id = UUIDFor(page);
+    if (!ui || !page_id) return false;
+    return [ui admitsAgentNavigationTo:PlatformNSURL(url)
+                              inWindow:is_window ? YES : NO
+                                  page:page_id
+                                  from:PlatformNSURL(current_url)] == YES;
+  }
+
+  void InheritAgentSource(const std::string& page,
+                          const std::string& source_page,
+                          const GURL& current_url) override {
+    id<CrestMacUI> ui = UI();
+    NSUUID* page_id = UUIDFor(page);
+    NSUUID* source_id = UUIDFor(source_page);
+    if (!ui || !page_id || !source_id) return;
+    [ui inheritAgentSourceForPage:page_id fromPage:source_id currentURL:PlatformNSURL(current_url)];
   }
 };
 // chrome.commands. Crest owns the key-equivalent path, so an event the core
@@ -1058,6 +1089,7 @@ class AuthenticationSessionThrottle final : public content::NavigationThrottle {
 
 void AddNavigationThrottle(content::NavigationThrottleRegistry& registry) {
   if (!IsEnabled()) return;
+  registry.AddThrottle(crest::EngineBinding::AgentThrottle(registry));
   registry.AddThrottle(crest::EngineBinding::LinkThrottle(registry));
   registry.AddThrottle(std::make_unique<AuthenticationSessionThrottle>(registry));
 }

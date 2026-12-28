@@ -130,6 +130,26 @@ void DisableEnginePasswordManager(content::WebContents* contents) {
   }
 }
 
+// Enforces coding-agent origin approval before any top-level request or
+// redirect leaves Chromium. Covers link clicks, form submissions, POSTs,
+// scripts, history traversal, redirects and new popup windows alike.
+class AgentNavigationThrottle final : public content::NavigationThrottle {
+ public:
+  explicit AgentNavigationThrottle(content::NavigationThrottleRegistry& registry) : NavigationThrottle(registry) {}
+  const char* GetNameForLogging() override { return "CrestAgentNavigationThrottle"; }
+  ThrottleCheckResult WillStartRequest() override { return Check(); }
+  ThrottleCheckResult WillRedirectRequest() override { return Check(); }
+
+ private:
+  ThrottleCheckResult Check() {
+    auto* navigation = navigation_handle();
+    if (!navigation->IsInPrimaryMainFrame()) {
+      return PROCEED;
+    }
+    return EngineBinding::Get().AdmitsAgentNavigation(*navigation) ? PROCEED : CANCEL_AND_IGNORE;
+  }
+};
+
 // Stops a person's plain click on a link in one of Crest's pages from loading
 // when the core opens it in Peek instead, whether the link loads in its page
 // or in a window of its own. Only an actual link can: forms, scripts,
@@ -620,6 +640,16 @@ void EngineBinding::Adopt(const engine::AdoptOfferedPage& adoption) {
     Report(engine::PageCreationFailed{.page_id = adoption.page_id});
     return;
   }
+  std::string source_key = offer.mapped().source;
+  std::string source_url = offer.mapped().source_url;
+  if (source_key.empty()) {
+    if (EnginePage* opener = SourceOf(contents)) {
+      source_key = opener->key();
+      if (content::WebContents* opener_contents = opener->web_contents()) {
+        source_url = opener_contents->GetPrimaryMainFrame()->GetLastCommittedURL().spec();
+      }
+    }
+  }
   EnginePage& page = *pages_
                           .emplace(key, std::make_unique<EnginePage>(
                                             *this, engine::CreatePage{.page_id = adoption.page_id,
@@ -629,6 +659,9 @@ void EngineBinding::Adopt(const engine::AdoptOfferedPage& adoption) {
                                                                       .restore_state = std::nullopt}))
                           .first->second;
   Live(page, contents);
+  if (!source_key.empty() && shell_) {
+    shell_->InheritAgentSource(key, source_key, GURL(source_url));
+  }
   // A held window's link goes ahead in the page the core adopted.
   ReleaseHeldWindow(contents->GetWeakPtr());
 }
@@ -768,13 +801,22 @@ void EngineBinding::Offer(content::WebContents* contents,
     return;
   }
   std::optional<engine::Guid> source;
+  std::string source_key;
+  std::string source_url;
   if (EnginePage* page = SourceOf(contents)) {
     source = page->id();
+    source_key = page->key();
+    if (content::WebContents* opener_contents = page->web_contents()) {
+      source_url = opener_contents->GetPrimaryMainFrame()->GetLastCommittedURL().spec();
+    }
   }
   std::erase_if(link_sources_,
                 [contents](const auto& entry) { return !entry.first || entry.first.get() == contents; });
   const engine::Guid offer = RandomGuid();
-  offers_.emplace(GuidText(offer), OfferedPage{.contents = contents->GetWeakPtr(), .profile = profile});
+  offers_.emplace(GuidText(offer), OfferedPage{.contents = contents->GetWeakPtr(),
+                                               .profile = profile,
+                                               .source = std::move(source_key),
+                                               .source_url = std::move(source_url)});
   const GURL url = contents->GetVisibleURL();
   Report(engine::PageOffered{.offer_id = offer,
                              .profile_id = *profile_id,
@@ -815,6 +857,10 @@ bool EngineBinding::FollowModifiedLink(content::WebContents* contents, content::
       routed_tabs_.emplace_back(page->key(), params.url.spec());
       return false;
     case engine::LinkNavigationDecision::kPeekModifier:
+      if (!shell_ || !shell_->AdmitsAgentNavigation(page->key(), /*is_window=*/false, params.url,
+                                                    contents->GetPrimaryMainFrame()->GetLastCommittedURL())) {
+        return true;
+      }
       return StageForPeek(*page, params);
     case engine::LinkNavigationDecision::kNavigate:
     case engine::LinkNavigationDecision::kPeekSavedSite:
@@ -1043,6 +1089,100 @@ void EngineBinding::DropStagedLinksFrom(const std::string& key) {
   std::erase_if(staged_links_, [&](const auto& entry) { return entry.second->source == key; });
 }
 
+void EngineBinding::WithholdWindow(content::WebContents* contents) {
+  if (!contents || Withholds(contents)) {
+    return;
+  }
+  withheld_.push_back(contents->GetWeakPtr());
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&EngineBinding::CloseWithheld, weak_factory_.GetWeakPtr(), contents->GetWeakPtr()));
+}
+
+EnginePage* EngineBinding::OpenerFor(content::NavigationHandle& navigation) {
+  content::WebContents* contents = navigation.GetWebContents();
+  if (!contents) {
+    return nullptr;
+  }
+  if (EnginePage* source = SourceOf(contents)) {
+    return source;
+  }
+  if (!navigation.GetInitiatorFrameToken()) {
+    return nullptr;
+  }
+  content::RenderFrameHost* initiator = content::RenderFrameHost::FromFrameToken(
+      content::GlobalRenderFrameHostToken(navigation.GetInitiatorProcessId(), *navigation.GetInitiatorFrameToken()));
+  content::WebContents* source_contents =
+      initiator ? content::WebContents::FromRenderFrameHost(initiator) : nullptr;
+  if (!source_contents || source_contents == contents) {
+    return nullptr;
+  }
+  EnginePage* source = PageFor(source_contents);
+  if (!source) {
+    source = SourceOf(source_contents);
+  }
+  if (source && !contents->GetOpener()) {
+    std::erase_if(link_sources_, [](const auto& entry) { return !entry.first; });
+    link_sources_.emplace_back(contents->GetWeakPtr(), source->key());
+  }
+  return source;
+}
+
+bool EngineBinding::AdmitsAgentNavigation(content::NavigationHandle& navigation) {
+  if (disposing_) {
+    return true;
+  }
+  content::WebContents* contents = navigation.GetWebContents();
+  if (!contents) {
+    return true;
+  }
+  EnginePage* page = PageFor(contents);
+  bool is_window = false;
+  GURL current_url;
+  if (page) {
+    current_url = contents->GetPrimaryMainFrame()->GetLastCommittedURL();
+  } else {
+    page = OpenerFor(navigation);
+    if (!page) {
+      return true;
+    }
+    is_window = true;
+    if (content::WebContents* source_contents = page->web_contents()) {
+      current_url = source_contents->GetPrimaryMainFrame()->GetLastCommittedURL();
+    }
+  }
+  if (!shell_ || !shell_->AdmitsAgentNavigation(page->key(), is_window, navigation.GetURL(), current_url)) {
+    if (is_window) {
+      WithholdWindow(contents);
+    }
+    return false;
+  }
+  return true;
+}
+
+bool EngineBinding::AdmitsAgentWindow(content::WebContents* contents, const GURL& url) {
+  if (disposing_ || !contents || PageFor(contents)) {
+    return true;
+  }
+  EnginePage* opener = SourceOf(contents);
+  if (!opener) {
+    return true;
+  }
+  if (!shell_) {
+    return false;
+  }
+  GURL current_url;
+  if (content::WebContents* source_contents = opener->web_contents()) {
+    current_url = source_contents->GetPrimaryMainFrame()->GetLastCommittedURL();
+  }
+  return shell_->AdmitsAgentNavigation(opener->key(), /*is_window=*/true, url, current_url);
+}
+
+// static
+std::unique_ptr<content::NavigationThrottle> EngineBinding::AgentThrottle(
+    content::NavigationThrottleRegistry& registry) {
+  return std::make_unique<AgentNavigationThrottle>(registry);
+}
+
 // static
 std::unique_ptr<content::NavigationThrottle> EngineBinding::LinkThrottle(
     content::NavigationThrottleRegistry& registry) {
@@ -1078,7 +1218,15 @@ EnginePage* EngineBinding::SourceOf(content::WebContents* contents) {
   }
   const auto recorded = std::find_if(link_sources_.begin(), link_sources_.end(),
                                      [contents](const auto& entry) { return entry.first.get() == contents; });
-  return recorded == link_sources_.end() ? nullptr : Find(recorded->second);
+  if (recorded != link_sources_.end()) {
+    return Find(recorded->second);
+  }
+  for (const auto& [id, offered] : offers_) {
+    if (offered.contents.get() == contents && !offered.source.empty()) {
+      return Find(offered.source);
+    }
+  }
+  return nullptr;
 }
 
 std::vector<EnginePage*> EngineBinding::LivePages() {

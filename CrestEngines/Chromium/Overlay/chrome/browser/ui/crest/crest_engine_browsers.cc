@@ -506,6 +506,12 @@ void EngineBrowsers::Offer(base::WeakPtr<content::WebContents> contents, bool fo
     Destroy(contents.get());
     return;
   }
+  // A window opened by a page an agent drives (including an empty/about:blank
+  // window) is destroyed without being offered unless the agent gate admits it.
+  if (!binding.AdmitsAgentWindow(contents.get(), contents->GetVisibleURL())) {
+    Destroy(contents.get());
+    return;
+  }
   KeptBrowser* host = HoldingKept(contents.get());
   // A window the engine created for itself has no Crest window until one of
   // its tabs needs it. A window a page opened, by script or by a link, keeps

@@ -133,7 +133,9 @@ extension BrowserMacAgents {
             let space = core.state.workspaces[workspaceID]?.spaces.model(opening.space)
         else { throw .rejected(.agentSpaceUnavailable(AgentSpaceUnavailable(spaceID: opening.space))) }
         guard !reached.isLocked else { throw .spaceLocked(reached.name) }
-        guard Self.supportsAgentPage(residentIsWebKit: nil, engines: core.state.engines?.engines.map(\.kind) ?? [])
+        guard
+            Self.supportsAgentPage(
+                residentSupportsBoundary: nil, engines: core.state.engines?.engines.map(\.kind) ?? [])
         else { throw .navigationBoundaryUnavailable }
         try admit(url, in: nil, call)
         let window = frontWindow(over: space)
@@ -157,7 +159,9 @@ extension BrowserMacAgents {
         guard url != nil || navigation.action != nil else { throw .invalidArguments("give url or action.") }
         // Direct loads and history traversal may select another engine, even
         // when the resident page is WebKit. Do not start that transition.
-        guard Self.supportsAgentPage(residentIsWebKit: nil, engines: core.state.engines?.engines.map(\.kind) ?? [])
+        guard
+            Self.supportsAgentPage(
+                residentSupportsBoundary: nil, engines: core.state.engines?.engines.map(\.kind) ?? [])
         else { throw .navigationBoundaryUnavailable }
         return try await serially(on: navigation.tab) { () async throws(BrowserAgentFailure) -> AgentToolResult in
             if let url {
@@ -243,7 +247,7 @@ extension BrowserMacAgents {
             let resident = application.pages.residentPage(ofTab: tabID)
             guard
                 Self.supportsAgentPage(
-                    residentIsWebKit: resident.map { $0.webKitView != nil },
+                    residentSupportsBoundary: resident.map(Self.hasAgentNavigationBoundary),
                     engines: core.state.engines?.engines.map(\.kind) ?? [])
             else { throw .navigationBoundaryUnavailable }
         }
@@ -264,12 +268,29 @@ extension BrowserMacAgents {
         throw .rejected(.agentTabUnavailable(AgentTabUnavailable(tabID: tabID)))
     }
 
-    /// Page operations require a WebKit-only roster. Site choices, restored
-    /// history and link routing must never enter an engine without a
-    /// pre-request approval boundary, even from an already loaded WebKit page.
-    /// Refuse rather than silently change engines.
+    /// Whether `page`'s resident engine adapter enforces pre-request
+    /// navigation approval.
+    static func hasAgentNavigationBoundary(_ page: BrowserPage) -> Bool {
+        if page.webKitView != nil { return true }
+        #if ODE_CHROMIUM_HOST
+            if page.chromiumPage != nil { return true }
+        #endif
+        return false
+    }
+
+    /// Page operations require engines that enforce pre-request navigation
+    /// approval (WebKit and Chromium). Site choices, restored history and link
+    /// routing must never enter an engine without that boundary. Refuse rather
+    /// than silently change engines.
+    static func supportsAgentPage(residentSupportsBoundary: Bool?, engines: [EngineKind]) -> Bool {
+        residentSupportsBoundary != false && !engines.isEmpty
+            && engines.allSatisfy { $0 == .webKit || $0 == .chromium }
+    }
+
+    /// Compatibility forwarding for callers passing the resident boundary check
+    /// under the previous parameter label.
     static func supportsAgentPage(residentIsWebKit: Bool?, engines: [EngineKind]) -> Bool {
-        residentIsWebKit != false && !engines.isEmpty && engines.allSatisfy { $0 == .webKit }
+        supportsAgentPage(residentSupportsBoundary: residentIsWebKit, engines: engines)
     }
 
     // MARK: - Actions - Origins

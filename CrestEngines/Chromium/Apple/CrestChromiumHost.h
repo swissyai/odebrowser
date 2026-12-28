@@ -115,6 +115,22 @@ NS_SWIFT_UI_ACTOR
 // Answers whether Crest's own drag took it; otherwise the engine's goes on.
 - (BOOL)beginLinkDrag:(NSURL *)url title:(NSString *)title page:(NSUUID *)pageID
     NS_SWIFT_NAME(beginLinkDrag(_:title:page:));
+// Whether a top-level navigation to `url` (or opening a new window at `url`
+// when `inWindow` is YES) from `pageID`, currently at `currentURL`, is allowed
+// by any coding agent driving that page or its opener. Always YES when no
+// agent drives the page.
+- (BOOL)admitsAgentNavigationTo:(nullable NSURL *)url
+                       inWindow:(BOOL)inWindow
+                           page:(NSUUID *)pageID
+                           from:(nullable NSURL *)currentURL
+    NS_SWIFT_NAME(admitsAgentNavigation(to:inWindow:page:from:));
+// Binds an adopted popup page `pageID` to the agent approval boundary of its
+// opener `sourcePageID` (currently at `currentURL`), so redirects and later
+// navigations in the popup remain checked in the opener's tab bar.
+- (void)inheritAgentSourceForPage:(NSUUID *)pageID
+                         fromPage:(NSUUID *)sourcePageID
+                       currentURL:(nullable NSURL *)currentURL
+    NS_SWIFT_NAME(inheritAgentSource(page:fromPage:currentURL:));
 // Where the popup that `extensionID` opened itself, with
 // `chrome.action.openPopup()`, shows over the page `pageID`: the control a
 // click on the extension's own button would have opened it from. Nil when the

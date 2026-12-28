@@ -114,6 +114,34 @@
             ChromiumComposition.chromiumEngine?.page(pageID)?.beginLinkDrag(url, title: title) == true
         }
 
+        func admitsAgentNavigation(to url: URL?, inWindow: Bool, page pageID: UUID, from currentURL: URL?) -> Bool {
+            let tabID = ChromiumComposition.core?.state.pages[pageID]?.tabID
+            guard
+                let source = BrowserAgentOriginGate.sessions.source(
+                    forPage: pageID, inTab: tabID, current: currentURL)
+            else { return true }
+            if inWindow {
+                return BrowserAgentOriginGate.sessions.admitsWindow(
+                    at: url, inTab: source.tabID, from: source.current)
+            }
+            guard let url else {
+                guard let fallback = URL(string: "about:invalid") else { return false }
+                return BrowserAgentOriginGate.sessions.admits(
+                    navigationTo: fallback, inTab: source.tabID, from: source.current)
+            }
+            return BrowserAgentOriginGate.sessions.admits(
+                navigationTo: url, inTab: source.tabID, from: source.current)
+        }
+
+        func inheritAgentSource(page pageID: UUID, fromPage sourcePageID: UUID, currentURL: URL?) {
+            let tabID = ChromiumComposition.core?.state.pages[sourcePageID]?.tabID
+            guard
+                let source = BrowserAgentOriginGate.sessions.source(
+                    forPage: sourcePageID, inTab: tabID, current: currentURL)
+            else { return }
+            BrowserAgentOriginGate.sessions.inherit(pageID: pageID, fromTab: source.tabID, current: source.current)
+        }
+
         // MARK: - Actions - Extensions
 
         /// The extension's pinned tile in the page's window, as a click on it

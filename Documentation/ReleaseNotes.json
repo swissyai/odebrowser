@@ -1791,6 +1791,10 @@
     "efficiency-mode-tab-sleep-and-memory-eviction": {
       "category": "improved",
       "message": "Reclaim hidden background tabs faster in Efficiency Mode and under macOS memory pressure, suspend idle sleep timers when no hidden tabs wait, and pause background page watches while windows are occluded."
+    },
+    "dual-engine-coding-agents-and-ad-filter-surrogates": {
+      "category": "new",
+      "message": "Support coding-agent page tools across both Chromium and WebKit with pre-request origin approval, and serve non-base64 ad-blocker surrogate responses cleanly without page reload loops."
     }
   }
 }
