@@ -3,8 +3,10 @@
 
 --- a/components/update_client/update_checker.cc
 +++ b/components/update_client/update_checker.cc
-@@ -242,9 +242,8 @@
-             return {{"install", install_data_index, ""}};
+@@ -241,10 +241,9 @@
+           } else {
+             return {
+                 {.name = "install", .install_data_index = install_data_index}};
            }
          }(crx_component->install_data_index),
 -        MakeProtocolPing(app_id, config_->GetPersistedData(),

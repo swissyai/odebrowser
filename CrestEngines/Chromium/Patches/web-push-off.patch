@@ -3,7 +3,7 @@
 
 --- a/chrome/browser/push_messaging/push_messaging_service_impl.cc
 +++ b/chrome/browser/push_messaging/push_messaging_service_impl.cc
-@@ -1014,57 +1014,11 @@
+@@ -1046,57 +1046,11 @@
          blink::mojom::PushRegistrationStatus::PERMISSION_DENIED);
      return;
    }
@@ -45,7 +45,7 @@
 -          features::kPushSubscriptionWithExpirationTime)) {
 -    app_identifier.set_expiration_time(
 -        base::Time::Now() + kPushSubscriptionExpirationPeriodTimeDelta);
--    DCHECK(app_identifier.expiration_time());
+-    CHECK(app_identifier.expiration_time(), base::NotFatalUntil::M162);
 -    ttl = kPushSubscriptionExpirationPeriodTimeDelta;
 -  }
 -

@@ -87,10 +87,9 @@ struct EngineBrowsers::KeptBrowser final : TabStripModelObserver {
   void TabGroupedStateChanged(TabStripModel*,
                               std::optional<tab_groups::TabGroupId> old_group,
                               std::optional<tab_groups::TabGroupId> new_group,
-                              tabs::TabInterface* tab,
-                              int) override {
+                              tabs::TabHandle tab) override {
     if (!owner->binding_->disposing()) {
-      owner->binding_->TabGroups().GroupedStateChanged(browser, old_group, new_group, tab);
+      owner->binding_->TabGroups().GroupedStateChanged(browser, old_group, new_group, tab.Get());
     }
   }
   void OnTabGroupChanged(const TabGroupChange& change) override {

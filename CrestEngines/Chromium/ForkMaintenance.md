@@ -147,7 +147,8 @@ by digest.
 
 `odePatches` in the lock are build adjustments applied at preparation: DWARF
 unwinding for the development preset's Apple-linked framework and V8 snapshot
-generator. The performance preset links with LLD and does not use them.
+generator (the performance preset links with LLD and does not use them), and
+using the host compiler when bootstrapping GN without `cipd` on `PATH`.
 
 ## Upstream updates
 
@@ -196,7 +197,7 @@ after the last. Every patch states its reason in its header.
 | `network-time-off.patch` | No time queries to Google. |
 | `intranet-redirect-detector-off.patch` | Never starts the intranet redirect detector, whose probes of random hostnames served only the omnibox. |
 | `web-push-off.patch` | `PushManager.subscribe()` fails at once instead of registering with Google's GCM, which issues a persistent device identity. |
-| `privacy-defaults.patch` | Starting values: Related Website Sets off, Safe Browsing off, `<a ping>` off, no network prediction, no alternate error pages or search suggestions, no Chromium password, address or card saving, no `canMakePayment`, and WebRTC limited to the default route's public address. Third-party cookies keep Chromium's default: allowed, and blocked in private windows. Chromium applies that block only to its primary incognito profile, and each Ode private window has its own off-the-record profile, so the patch treats every off-the-record profile as incognito for cookie controls. |
+| `privacy-defaults.patch` | Starting values: Safe Browsing off, `<a ping>` off, no network prediction, no alternate error pages or search suggestions, no Chromium password, address or card saving, no `canMakePayment`, and WebRTC limited to the default route's public address. Third-party cookies keep Chromium's default: allowed, and blocked in private windows. Chromium applies that block only to its primary incognito profile, and each Ode private window has its own off-the-record profile, so the patch treats every off-the-record profile as incognito for cookie controls. |
 | `safe-browsing-reports-off.patch` | Whatever the Safe Browsing setting, no download pings, extended reporting, enhanced protection, client-side phishing reports or SCT auditing. |
 | `certificate-transparency-enforced.patch` | Enforces Certificate Transparency, which Chromium does only in Google Chrome builds. |
 | `manifest-v2-extensions.patch` | Keeps Manifest V2 extensions loading, without deprecation warnings. |
@@ -258,16 +259,12 @@ uses the blocklist, root store and log list compiled into its source. Chromium
 stops enforcing Certificate Transparency 70 days after the built-in log list's
 date, which the component update replaces.
 
-`native-host.patch` carries upstream distrust changes the pinned source does not
-yet contain, copied hunk for hunk from Chromium:
-
-| Files | Change | Upstream |
-| --- | --- | --- |
-| `net/data/ssl/chrome_root_store/root_store.textproto`, `root_store.certs` | Removes emSign ECC Root CA - G3 | Chrome Root Store version 43, Chromium `8793082f793c` |
-
-The root store keeps its pinned version number. Once an upstream release
-contains a change, its hunks no longer apply and the update stops there: remove
-those sections from the host patch and refresh the host inputs.
+When `native-host.patch` carries upstream distrust changes that a pinned source
+does not yet contain, copy them hunk for hunk from Chromium and keep the root
+store's pinned version number. Once an upstream release contains a change, its
+hunks no longer apply and the update stops there: remove those sections from the
+host patch and refresh the host inputs. (Chromium 160 includes Chrome Root Store
+version 43, so no extra distrust hunks are carried in `native-host.patch`.)
 
 ## Safe Browsing
 

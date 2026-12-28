@@ -76,7 +76,7 @@ void EngineTabGroups::GroupedStateChanged(Browser* browser,
                                           tabs::TabInterface* tab) {
   // The strip lets go of a tab it removes before it says which group the
   // tab left, so a tab still in the strip was taken out of its group.
-  if (old_group && browser->tab_strip_model()->GetIndexOfTab(tab) != TabStripModel::kNoTab) {
+  if (old_group && tab && browser->tab_strip_model()->GetIndexOfTab(tab) != TabStripModel::kNoTab) {
     Changed(browser, *old_group);
   }
   if (new_group) {

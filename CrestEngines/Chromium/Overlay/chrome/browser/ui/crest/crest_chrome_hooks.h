@@ -16,6 +16,7 @@
 class Browser;
 class BrowserWindowInterface;
 class DesktopMediaPicker;
+class ExclusiveAccessContext;
 class MediaStreamUI;
 class GURL;
 class Profile;
@@ -39,6 +40,9 @@ bool IsEnabled();
 // engine binding keeps the Browser (see EngineBrowsers).
 void OnBrowserWindowCreated(Browser* browser);
 void OnBrowserWindowDestroyed(Browser* browser);
+// Creates the fullscreen/exclusive-access context BrowserWindowFeatures owns
+// for a Crest-hosted Browser.
+std::unique_ptr<ExclusiveAccessContext> CreateExclusiveAccessContext(BrowserWindowInterface* browser);
 // A Browser the engine created for itself was shown. Crest opens the window it
 // reserved for that Browser when the Browser's first tab is offered, so this
 // only records whether `chrome.windows.create` asked for focus.

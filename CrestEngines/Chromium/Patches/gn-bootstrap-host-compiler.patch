@@ -1,0 +1,22 @@
+# Crest: use the host compiler when bootstrapping GN from the source archive
+# without depot_tools' cipd binary on PATH.
+
+--- a/tools/gn/build/gen.py
++++ b/tools/gn/build/gen.py
+@@ -11,6 +11,7 @@
+ import platform
+ import re
+ import shlex
++import shutil
+ import subprocess
+ import sys
+ 
+@@ -461,7 +462,7 @@
+     ld = os.environ.get('LD', 'g++')
+     ar = os.environ.get('AR', 'ar')
+   # Linux and mac are currently the only supported hosts for hermetic clang.
+-  elif not (cxx := os.environ.get('CXX')) and any([platform.is_linux(), platform.is_darwin()]):
++  elif not (cxx := os.environ.get('CXX')) and any([platform.is_linux(), platform.is_darwin()]) and shutil.which('cipd'):
+     target = Target(platform, Arch.target())
+     toolchain = get_toolchain(Target.host(), target)
+     install(toolchain.packages)

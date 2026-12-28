@@ -1807,6 +1807,10 @@
     "native-abi-autofill-preference-fixtures": {
       "category": "internal",
       "message": "Update C and C++ native ABI session fixtures for per-Space address and payment card autofill preferences."
+    },
+    "chromium-160-extended-stable": {
+      "category": "improved",
+      "message": "Update the Chromium engine to Extended Stable 160.0.8195.45."
     }
   }
 }

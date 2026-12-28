@@ -37,7 +37,7 @@
        "ui/crest/crest_app.h",
        "ui/crest/crest_core.h",
        "ui/crest/crest_engine.h",
-@@ -5301,11 +5302,17 @@
+@@ -4740,26 +4741,32 @@
        "ui/crest/crest_engine_store.h",
        "ui/crest/crest_engine_tab_groups.cc",
        "ui/crest/crest_engine_tab_groups.h",
@@ -48,7 +48,22 @@
        "ui/crest/CrestChromiumHost.h",
      ]
  
-     public_deps = [ ":browser_public_dependencies" ]
+     public_deps = [
+       ":core",
+       "//base",
+       "//chrome/app:generated_resources",
+       "//chrome/common",
+       "//chrome/common:buildflags",
+       "//components/autofill/core/browser",
+       "//components/infobars/content",
+       "//components/permissions",
+       "//components/web_modal",
+       "//content/public/browser",
+       "//extensions/browser",
+       "//extensions/common",
+       "//services/network/public/mojom",
+       "//third_party/blink/public/mojom:mojom_platform",
+     ]
      deps = [
 +      "//components/js_injection/common:common_mojom",
 +      "//components/origin_matcher",

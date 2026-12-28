@@ -788,6 +788,7 @@ def smoke_engine(source, workspace, version):
     with tempfile.TemporaryDirectory(prefix="smoke-", dir=scratch) as profile:
         page = "data:text/html,<script>document.title='crest-'+(6*7)</script>"
         process = subprocess.Popen([str(browser), "--headless", "--disable-gpu", "--disable-background-networking",
+            "--disable-features=MacAppCodeSignClone",
             "--no-first-run", "--no-default-browser-check", "--timeout=10000",
             f"--user-data-dir={profile}", "--dump-dom", page], stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, start_new_session=True)

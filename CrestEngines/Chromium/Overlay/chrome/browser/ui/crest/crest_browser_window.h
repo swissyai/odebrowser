@@ -22,7 +22,6 @@
 #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "chrome/browser/ui/find_bar/find_bar.h"
 #include "chrome/browser/ui/location_bar/location_bar.h"
-#include "components/sharing_message/sharing_dialog_data.h"
 #include "components/web_modal/web_contents_modal_dialog_host.h"
 
 class Browser;
@@ -62,6 +61,8 @@ class CrestFindBar : public FindBar {
   void SetFindTextAndSelectedRange( const std::u16string& find_text, const gfx::Range& selected_range) override;
   std::u16string_view GetFindText() const override;
   gfx::Range GetSelectedRange() const override;
+  bool IsMatchCase() const override;
+  void SetMatchCase(bool match_case) override;
   void UpdateUIForFindResult( const find_in_page::FindNotificationDetails& result, const std::u16string& find_text) override;
   void AudibleAlert() override;
   bool IsFindBarVisible() const override;
@@ -258,7 +259,7 @@ class CrestBrowserWindow : public BrowserWindow {
   void FocusToolbar() override;
   void ToolbarSizeChanged(bool is_animating) override;
   void TabDraggingStatusChanged(bool is_dragging) override;
-  void LinkOpeningFromGesture(WindowOpenDisposition disposition) override;
+  void LinkOpeningFromGesture(ui::mojom::WindowOpenDisposition disposition) override;
   void FocusAppMenu() override;
   bool IsTabStripEditable() const override;
   void DisableTabStripEditingForTesting() override;
@@ -282,7 +283,6 @@ class CrestBrowserWindow : public BrowserWindow {
   web_modal::WebContentsModalDialogHost* GetWebContentsModalDialogHostFor(content::WebContents* web_contents) override;
   void ShowAvatarBubbleFromAvatarButton(bool is_source_accelerator) override;
   void ShowHatsDialog( const std::string& site_id, const std::optional<std::string>& hats_histogram_name, const std::optional<uint64_t> hats_survey_ukm_id, base::OnceClosure success_callback, base::OnceClosure failure_callback, const SurveyBitsData& product_specific_bits_data, const SurveyStringData& product_specific_string_data) override;
-  ExclusiveAccessContext* GetExclusiveAccessContext() override;
   std::string GetWorkspace() const override;
   bool IsVisibleOnAllWorkspaces() const override;
   void ShowEmojiPanel() override;
@@ -302,7 +302,6 @@ class CrestBrowserWindow : public BrowserWindow {
  private:
   Browser* browser_;  // Weak; the Browser owns this window.
   CrestModalDialogHost modal_dialog_host_;
-  CrestExclusiveAccessContext exclusive_access_context_;
   CrestLocationBar location_bar_;
 };
 

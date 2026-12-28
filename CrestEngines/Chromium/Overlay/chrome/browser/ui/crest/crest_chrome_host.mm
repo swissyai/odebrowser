@@ -796,26 +796,47 @@ ui::Accelerator ShortcutAccelerator(NSEvent* event) {
   if (key == ui::VKEY_UNKNOWN) return ui::Accelerator();
   return ui::Accelerator(key, ui::EventFlagsFromModifiers(event.modifierFlags));
 }
+void DispatchExtensionCommandEvent(Profile* profile, const extensions::ExtensionId& extension_id,
+                                   const std::string& command, content::WebContents* contents) {
+  const extensions::Extension* extension =
+      extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(extension_id);
+  if (!extension) return;
+  auto args = base::MakeRefCounted<extensions::EventArgs>();
+  args->data.Append(command);
+  base::Value tab;
+  if (contents) {
+    // The action APIs are privileged extension contexts by construction.
+    const auto scrub = extensions::ExtensionTabUtil::GetScrubTabBehavior(
+        extension, extensions::mojom::ContextType::kPrivilegedExtension, contents);
+    tab = base::Value(extensions::ExtensionTabUtil::CreateTabObject(contents, scrub, extension).ToValue());
+  }
+  args->data.Append(std::move(tab));
+  auto event = std::make_unique<extensions::Event>(
+      extensions::events::COMMANDS_ON_COMMAND, "commands.onCommand", std::move(args), profile);
+  event->user_gesture = extensions::EventRouter::UserGestureState::kEnabled;
+  extensions::EventRouter::Get(profile)->DispatchEventToExtension(extension_id, std::move(event));
+}
+
 // Delivers a named command to its extension, granting the active-tab
 // permission first so the extension can act on the page it was invoked over.
 void DeliverExtensionCommand(Profile* profile, const extensions::Extension& extension,
                              const std::string& command, content::WebContents* contents) {
-  base::ListValue args;
-  args.Append(command);
-  base::Value tab;
-  if (contents) {
-    if (auto* granter = extensions::ActiveTabPermissionGranter::FromWebContents(contents))
-      granter->GrantIfRequested(&extension);
-    // The action APIs are privileged extension contexts by construction.
-    const auto scrub = extensions::ExtensionTabUtil::GetScrubTabBehavior(
-        &extension, extensions::mojom::ContextType::kPrivilegedExtension, contents);
-    tab = base::Value(extensions::ExtensionTabUtil::CreateTabObject(contents, scrub, &extension).ToValue());
+  auto* granter = contents ? extensions::ActiveTabPermissionGranter::FromWebContents(contents) : nullptr;
+  if (!granter) {
+    DispatchExtensionCommandEvent(profile, extension.id(), command, contents);
+    return;
   }
-  args.Append(std::move(tab));
-  auto event = std::make_unique<extensions::Event>(
-      extensions::events::COMMANDS_ON_COMMAND, "commands.onCommand", std::move(args), profile);
-  event->user_gesture = extensions::EventRouter::UserGestureState::kEnabled;
-  extensions::EventRouter::Get(profile)->DispatchEventToExtension(extension.id(), std::move(event));
+  granter->GrantIfRequested(
+      &extension,
+      base::BindOnce(
+          [](base::WeakPtr<content::WebContents> web_contents,
+             extensions::ExtensionId extension_id, std::string command) {
+            if (!web_contents) return;
+            auto* granted_profile = Profile::FromBrowserContext(web_contents->GetBrowserContext());
+            if (!granted_profile) return;
+            DispatchExtensionCommandEvent(granted_profile, extension_id, command, web_contents.get());
+          },
+          contents->GetWeakPtr(), extension.id(), command));
 }
 
 }  // namespace

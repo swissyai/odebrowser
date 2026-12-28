@@ -3,7 +3,7 @@
 
 --- a/chrome/browser/component_updater/registration.cc
 +++ b/chrome/browser/component_updater/registration.cc
-@@ -144,111 +144,21 @@
+@@ -146,103 +146,21 @@
  void RegisterComponentsForUpdate() {
    auto* const cus = g_browser_process->component_updater();
  
@@ -21,12 +21,7 @@
 -  RegisterOptimizationHintsComponent(cus);
 -  RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
 -  RegisterPrivateVerificationTokensComponentIfEnabled(cus);
--  RegisterFirstPartySetsComponent(cus);
--  RegisterPrivacySandboxAttestationsComponent(cus);
 -  RegisterActorSafetyListsComponent(cus, base::OnceClosure());
--  if (history_embeddings::IsHistoryEmbeddingsFeatureEnabled()) {
--    RegisterHistorySearchStringsComponent(cus);
--  }
 -  RegisterSSLErrorAssistantComponent(cus);
 -
 -  RegisterIndigoComponent(cus);
@@ -40,12 +35,9 @@
    RegisterFileTypePoliciesComponent(cus);
  #endif
 -
--#if !BUILDFLAG(IS_CHROMEOS)
-   // CRLSetFetcher attempts to load a CRL set from either the local disk or
-   // network.
--  // For Chrome OS this registration is delayed until user login.
-   component_updater::RegisterCRLSetComponent(cus);
--#endif  // !BUILDFLAG(IS_CHROMEOS)
++  // CRLSetFetcher attempts to load a CRL set from either the local disk or
++  // network.
+   RegisterCRLSetComponent(cus);
 -
 -  RegisterOriginTrialsComponent(cus);
 -  RegisterMediaEngagementPreloadComponent(cus, base::OnceClosure());
@@ -65,6 +57,7 @@
 -#endif
 -
 -#if !BUILDFLAG(IS_ANDROID)
+-  RegisterAutofillCustomFormControlScriptsComponent(cus);
 -  RegisterDictationConnectorComponent(cus);
 -  RegisterIwaKeyDistributionComponent(cus);
 -  RegisterZxcvbnDataComponent(cus);
@@ -87,7 +80,8 @@
 -                                /*registered_callback=*/base::OnceClosure(),
 -                                /*on_ready_callback=*/base::DoNothing());
 -  RegisterTranslateKitLanguagePackComponentsForUpdate(
--      cus, g_browser_process->local_state());
+-      cus, g_browser_process->local_state(),
+-      /*resume_unfinished_downloads=*/!BUILDFLAG(IS_ANDROID));
 -  RegisterTranslateKitLanguagePackComponentsForAutoDownload(
 -      cus, g_browser_process->local_state());
 -#endif  // BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
@@ -105,17 +99,17 @@
 -  RegisterCaptchaProviderComponent(cus);
 -
 -  MaybeRegisterPlatformRuntimeComponent(cus);
+-
+-#if BUILDFLAG(IS_WIN)
+-  MaybeRegisterDynamicPatchComponent(cus);
+-#endif  // BUILDFLAG(IS_WIN)
  
    base::FilePath path;
    if (base::PathService::Get(chrome::DIR_USER_DATA, &path)) {
 -    ManageAIEmbeddingsComponentRegistration(cus,
 -                                            g_browser_process->local_state());
--
--    if (!history_embeddings::IsHistoryEmbeddingsFeatureEnabled()) {
--      DeleteHistorySearchStringsComponent(path);
--    }
 -#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
--    ManageAimEligibilityComponentRegistration(cus);
+-    ManageComponentExtensionRegistrations(cus);
 -#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
      base::ThreadPool::PostTask(
          FROM_HERE, {base::TaskPriority::BEST_EFFORT, base::MayBlock()},

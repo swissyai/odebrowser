@@ -30,7 +30,6 @@ static_assert(!std::is_abstract_v<CrestBrowserWindow>);
 #include "chrome/browser/ui/unload_controller.h"
 #include "chrome/browser/ui/views/bubble_anchor_util_views.h"
 #include "components/input/native_web_keyboard_event.h"
-#include "components/sharing_message/sharing_dialog_data.h"
 #include "components/web_modal/modal_dialog_host.h"
 #include "content/public/browser/keyboard_event_processing_result.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
@@ -142,8 +141,12 @@ class CrestAutofillBubbleHandler final : public autofill::AutofillBubbleHandler 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
   autofill::AutofillBubbleBase* ShowAddressSignInPromo(
       content::WebContents* web_contents,
-      const autofill::AutofillProfile& autofill_profile) override {
+      const autofill::AutofillProfile& autofill_profile,
+      base::OnceClosure on_bubble_closed_callback) override {
     Unavailable(CrestUnavailableFeatureAddressAutofillSignIn);
+    if (on_bubble_closed_callback) {
+      std::move(on_bubble_closed_callback).Run();
+    }
     return nullptr;
   }
 #endif
@@ -235,7 +238,6 @@ class CrestAutofillBubbleHandler final : public autofill::AutofillBubbleHandler 
 CrestBrowserWindow::CrestBrowserWindow(Browser* browser)
     : browser_(browser),
       modal_dialog_host_(browser),
-      exclusive_access_context_(browser),
       location_bar_(browser) {
   crest::OnBrowserWindowCreated(browser);
 }
@@ -269,6 +271,12 @@ std::u16string_view CrestFindBar::GetFindText() const {
 gfx::Range CrestFindBar::GetSelectedRange() const {
   return {};
 }
+
+bool CrestFindBar::IsMatchCase() const {
+  return false;
+}
+
+void CrestFindBar::SetMatchCase(bool match_case) {}
 
 void CrestFindBar::UpdateUIForFindResult( const find_in_page::FindNotificationDetails& result, const std::u16string& find_text) {}
 
@@ -877,7 +885,7 @@ void CrestBrowserWindow::ToolbarSizeChanged(bool is_animating) {}
 
 void CrestBrowserWindow::TabDraggingStatusChanged(bool is_dragging) {}
 
-void CrestBrowserWindow::LinkOpeningFromGesture(WindowOpenDisposition disposition) {}
+void CrestBrowserWindow::LinkOpeningFromGesture(ui::mojom::WindowOpenDisposition disposition) {}
 
 void CrestBrowserWindow::FocusAppMenu() {}
 
@@ -1017,9 +1025,13 @@ void CrestBrowserWindow::ShowAvatarBubbleFromAvatarButton(bool is_source_acceler
 
 void CrestBrowserWindow::ShowHatsDialog( const std::string& site_id, const std::optional<std::string>& hats_histogram_name, const std::optional<uint64_t> hats_survey_ukm_id, base::OnceClosure success_callback, base::OnceClosure failure_callback, const SurveyBitsData& product_specific_bits_data, const SurveyStringData& product_specific_string_data) {}
 
-ExclusiveAccessContext* CrestBrowserWindow::GetExclusiveAccessContext() {
-  return &exclusive_access_context_;
+namespace crest {
+
+std::unique_ptr<ExclusiveAccessContext> CreateExclusiveAccessContext(BrowserWindowInterface* browser) {
+  return std::make_unique<CrestExclusiveAccessContext>(static_cast<Browser*>(browser));
 }
+
+}  // namespace crest
 
 std::string CrestBrowserWindow::GetWorkspace() const {
   return {};

@@ -36,8 +36,8 @@
      return std::unique_ptr<BrowserWindow, BrowserWindowDeleter>(
 --- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
-@@ -18,6 +18,9 @@
- #include "base/supports_user_data.h"
+@@ -22,6 +22,9 @@
+ #include "base/time/time.h"
  #include "base/version.h"
  #include "build/build_config.h"
 +#if BUILDFLAG(IS_MAC)
@@ -46,9 +46,9 @@
  #include "chrome/browser/apps/platform_apps/install_chrome_app.h"
  #include "chrome/browser/browser_process.h"
  #include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
-@@ -253,6 +256,14 @@
+@@ -261,6 +264,14 @@
      bool restore_tabbed_browser) {
-   DCHECK(profile);
+   CHECK(profile, base::NotFatalUntil::M162);
    profile_ = profile;
 +#if BUILDFLAG(IS_MAC)
 +  if (crest::IsEnabled()) {
@@ -230,7 +230,7 @@
        // If the web authentication request is still pending, remove it from the
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -4537,6 +4537,7 @@
+@@ -4055,6 +4055,7 @@
      deps += [
        ":app_controller_mac",
        ":chrome_browser_application_mac",
@@ -238,14 +238,14 @@
        ":global_keyboard_shortcuts_mac",
        "//chrome/browser/apps/app_shim",
        "//chrome/browser/mac",
-@@ -5252,6 +5253,74 @@
+@@ -4685,6 +4686,89 @@
    sources = []
  }
  
 +if (is_mac) {
 +  # Crest's host: its browser window, the engine it serves, and the protocols
-+  # Crest's Swift UI calls. It includes //chrome/browser headers, so like every
-+  # target circular with "browser" it carries browser_public_dependencies.
++  # Crest's Swift UI calls. It includes //chrome/browser headers, so it depends
++  # on :core and the generated public targets those headers use.
 +  source_set("crest_host") {
 +    sources = [
 +      "ui/crest/crest_browser_window.h",
@@ -293,7 +293,22 @@
 +      "ui/crest/CrestChromiumHost.h",
 +    ]
 +
-+    public_deps = [ ":browser_public_dependencies" ]
++    public_deps = [
++      ":core",
++      "//base",
++      "//chrome/app:generated_resources",
++      "//chrome/common",
++      "//chrome/common:buildflags",
++      "//components/autofill/core/browser",
++      "//components/infobars/content",
++      "//components/permissions",
++      "//components/web_modal",
++      "//content/public/browser",
++      "//extensions/browser",
++      "//extensions/common",
++      "//services/network/public/mojom",
++      "//third_party/blink/public/mojom:mojom_platform",
++    ]
 +    deps = [
 +      "//media/mojo/mojom",
 +      "//services/audio/public/mojom",
@@ -310,12 +325,12 @@
 +  }
 +}
 +
- # These are the dependencies for the "browser" target that are outside of
- # //chrome/browser. All gn targets that have circular dependencies with
- # "browser" should include this dependency.
+ # Any source files may be added to primitives. The only requirement is that
+ # there are no dependencies on //chrome/browser.
+ source_set("primitives") {
 --- a/chrome/browser/ui/tabs/tab_features.cc
 +++ b/chrome/browser/ui/tabs/tab_features.cc
-@@ -12,6 +12,10 @@
+@@ -15,6 +15,10 @@
  #include "base/memory/ptr_util.h"
  #include "base/no_destructor.h"
  #include "base/task/sequenced_task_runner.h"
@@ -326,10 +341,10 @@
  #include "base/time/default_tick_clock.h"
  #include "chrome/browser/actor/actor_keyed_service.h"
  #include "chrome/browser/actor/actor_surface_tab_helper.h"
-@@ -800,9 +804,18 @@
+@@ -852,9 +856,18 @@
+               tab, tab, tab.GetContents(),
+               EnterpriseProxyErrorServiceFactory::GetForProfile(profile));
  
-   // Create the ReadAnythingController first to ensure it exists before
-   // any potential consumers, like the side panel controller.
 -  read_anything_controller_ =
 -      GetUserDataFactory().CreateInstance<ReadAnythingController>(
 -          tab, &tab, side_panel_registry_.get());
@@ -348,108 +363,143 @@
  
    // Create the HttpAuthCacheStatus to start observing resource load
    // completions.
---- a/chrome/app/chrome_exe_main_mac.cc
-+++ b/chrome/app/chrome_exe_main_mac.cc
-@@ -19,6 +19,13 @@
- #include <unistd.h>
+--- a/chrome/app/chrome_main.cc
++++ b/chrome/app/chrome_main.cc
+@@ -32,6 +32,20 @@
+ #include "partition_alloc/buildflags.h"
  
- #include <memory>
+ #if BUILDFLAG(IS_MAC)
++#if !defined(BUILDING_CHROME_RENDERER)
++#include <dlfcn.h>
++#include <mach-o/dyld.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
 +#include <string>
 +#include <string_view>
 +#include <vector>
 +
-+#if !defined(HELPER_EXECUTABLE)
++#include "base/compiler_specific.h"
 +#include "chrome/app/crest_user_data_dir.h"
 +#endif
- 
- #include "base/allocator/early_zone_registration_apple.h"
- #include "base/compiler_specific.h"
-@@ -161,6 +168,85 @@
-   if (rv != 0) {
-     FatalError("_NSGetExecutablePath: get path failed.");
-   }
-+
-+#if !defined(HELPER_EXECUTABLE)
-+  const std::string executable(exec_path.get());
-+  const auto directory = executable.substr(0, executable.find_last_of('/'));
-+  bool named_profile_root = false;
-+  bool crest_host = false;
-+  for (int i = 1; i < argc; ++i) {
-+    const std::string_view argument(UNSAFE_TODO(argv[i]));
-+    if (argument.starts_with("--user-data-dir=/") &&
-+        argument.size() > std::string_view("--user-data-dir=/").size()) {
-+      named_profile_root = true;
-+    }
-+    crest_host |= argument == "--crest-control-plane";
-+  }
-+
-+  // Packaged Crest experiments must never fall back to Chromium's default
-+  // user profile when Finder or an automation tool launches without arguments.
-+  // This runs before loading the framework or creating any browser services.
-+  const auto marker = directory + "/../Resources/Crest-Isolated-Experiment";
-+  if (access(marker.c_str(), F_OK) == 0) {
-+    const auto host_framework =
-+        directory + "/../Frameworks/CrestChromiumUI.framework";
-+    if (!named_profile_root ||
-+        (access(host_framework.c_str(), F_OK) == 0 && !crest_host)) {
-+      fprintf(stderr, "Crest experiment requires an explicit absolute "
-+                      "--user-data-dir and its host mode.\n");
-+      return 64;
-+    }
-+  }
-+
-+  // A product bundle is launched with no switches at all — Finder, a login
-+  // item, the default-browser role, Dock reopen — so it names its own engine
-+  // profile root here instead of opening the directory every other Chromium on
-+  // this machine also opens by default. Adoption of the engine profiles an
-+  // earlier build left there happens in the same step, before the framework is
-+  // loaded and therefore before any profile is read.
-+  std::string product_user_data_switch;
-+  std::vector<char*> product_argv;
-+  const auto product_marker = directory + "/../Resources/Crest-Native-Host";
-+  const char* home = getenv("HOME");
-+  if (!named_profile_root && home && *home &&
-+      access(product_marker.c_str(), F_OK) == 0) {
-+    product_user_data_switch =
-+        "--user-data-dir=" + crest::AdoptProductUserDataDirectory(home);
-+    for (int i = 0; i < argc; ++i) {
-+      product_argv.push_back(UNSAFE_TODO(argv[i]));
-+    }
-+    product_argv.push_back(product_user_data_switch.data());
-+    product_argv.push_back(nullptr);
-+    argc = static_cast<int>(product_argv.size()) - 1;
-+    argv = product_argv.data();
-+  }
-+
-+  // Crest owns AppKit and its core before Chromium is needed. Its launch loop
-+  // returns one only when a page or an explicit engine feature needs Chromium;
-+  // WebKit-only browsing never loads the Chromium framework below.
-+  std::vector<char*> native_argv;
-+  std::string native_switch = "--crest-app-owned-host";
-+  if (access((directory + "/../Resources/Crest-App-Owned-Host").c_str(), F_OK) == 0) {
-+    void* ui = nullptr;
-+    for (const char* name : {"CrestChromiumUI", "CrestChromiumUIProduct"}) {
-+      const std::string path = directory + "/../Frameworks/" + name + ".framework/" + name;
-+      if (access(path.c_str(), F_OK) != 0) continue;
-+      ui = dlopen(path.c_str(), RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST);
-+      if (!ui) FatalError("dlopen %s: %s.", path.c_str(), dlerror());
-+      break;
-+    }
-+    if (!ui) FatalError("Crest's native host framework is missing.");
-+    using NativeHostRun = int (*)();
-+    const auto run = reinterpret_cast<NativeHostRun>(dlsym(ui, "crest_native_host_run"));
-+    if (!run) FatalError("Crest's native host entry point is missing: %s.", dlerror());
-+    if (run() != 1) return 0;
-+    for (int i = 0; i < argc; ++i) native_argv.push_back(UNSAFE_TODO(argv[i]));
-+    native_argv.push_back(native_switch.data());
-+    native_argv.push_back(nullptr);
-+    argc = static_cast<int>(native_argv.size()) - 1;
-+    argv = native_argv.data();
-+  }
+ #include "chrome/app/chrome_main_mac.h"
+ #include "chrome/common/mac/detect_inappropriate_exit.h"
+ #endif
+@@ -113,6 +127,113 @@
+ int ChromeMain(int argc, const char** argv) {
+ #else
+ #error Unknown platform.
 +#endif
++
++#if BUILDFLAG(IS_MAC) && !defined(BUILDING_CHROME_RENDERER)
++  std::string product_user_data_switch;
++  std::vector<const char*> product_argv;
++  std::vector<const char*> native_argv;
++  std::string native_switch = "--crest-app-owned-host";
++  {
++    bool is_helper = false;
++    bool named_profile_root = false;
++    bool crest_host = false;
++    for (int i = 1; i < argc; ++i) {
++      const std::string_view argument(UNSAFE_TODO(argv[i]));
++      if (argument.starts_with("--type=")) {
++        is_helper = true;
++      }
++      if (argument.starts_with("--user-data-dir=/") &&
++          argument.size() > std::string_view("--user-data-dir=/").size()) {
++        named_profile_root = true;
++      }
++      crest_host |= argument == "--crest-control-plane";
++    }
++
++    uint32_t exec_path_size = 0;
++    _NSGetExecutablePath(nullptr, &exec_path_size);
++    std::string executable(exec_path_size, '\0');
++    if (!is_helper && exec_path_size > 0 &&
++        _NSGetExecutablePath(executable.data(), &exec_path_size) == 0) {
++      if (const size_t nul = executable.find('\0'); nul != std::string::npos) {
++        executable.resize(nul);
++      }
++      const auto slash = executable.find_last_of('/');
++      const auto directory =
++          slash == std::string::npos ? std::string() : executable.substr(0, slash);
++
++      // Packaged Crest experiments must never fall back to Chromium's default
++      // user profile when Finder or an automation tool launches without arguments.
++      // This runs before creating any browser services or reading any profile.
++      const auto marker = directory + "/../Resources/Crest-Isolated-Experiment";
++      if (access(marker.c_str(), F_OK) == 0) {
++        const auto host_framework =
++            directory + "/../Frameworks/CrestChromiumUI.framework";
++        if (!named_profile_root ||
++            (access(host_framework.c_str(), F_OK) == 0 && !crest_host)) {
++          fprintf(stderr, "Crest experiment requires an explicit absolute "
++                          "--user-data-dir and its host mode.\n");
++          return 64;
++        }
++      }
++
++      // A product bundle is launched with no switches at all — Finder, a login
++      // item, the default-browser role, Dock reopen — so it names its own engine
++      // profile root here instead of opening the directory every other Chromium on
++      // this machine also opens by default. Adoption of the engine profiles an
++      // earlier build left there happens in the same step, before any profile is read.
++      const auto product_marker = directory + "/../Resources/Crest-Native-Host";
++      const char* home = getenv("HOME");
++      if (!named_profile_root && home && *home &&
++          access(product_marker.c_str(), F_OK) == 0) {
++        product_user_data_switch =
++            "--user-data-dir=" + crest::AdoptProductUserDataDirectory(home);
++        for (int i = 0; i < argc; ++i) {
++          product_argv.push_back(UNSAFE_TODO(argv[i]));
++        }
++        product_argv.push_back(product_user_data_switch.c_str());
++        product_argv.push_back(nullptr);
++        argc = static_cast<int>(product_argv.size()) - 1;
++        argv = product_argv.data();
++      }
++
++      // Crest owns AppKit and its core before Chromium is needed. Its launch loop
++      // returns one only when a page or an explicit engine feature needs Chromium;
++      // WebKit-only browsing never initializes Chromium services below.
++      if (access((directory + "/../Resources/Crest-App-Owned-Host").c_str(), F_OK) == 0) {
++        void* ui = nullptr;
++        for (const char* name : {"CrestChromiumUI", "CrestChromiumUIProduct"}) {
++          const std::string path =
++              directory + "/../Frameworks/" + name + ".framework/" + name;
++          if (access(path.c_str(), F_OK) != 0) continue;
++          ui = dlopen(path.c_str(), RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST);
++          if (!ui) {
++            fprintf(stderr, "Crest: dlopen %s: %s.\n", path.c_str(), dlerror());
++            exit(EXIT_FAILURE);
++          }
++          break;
++        }
++        if (!ui) {
++          fprintf(stderr, "Crest: native host framework is missing.\n");
++          exit(EXIT_FAILURE);
++        }
++        using NativeHostRun = int (*)();
++        const auto run = reinterpret_cast<NativeHostRun>(
++            dlsym(ui, "crest_native_host_run"));
++        if (!run) {
++          fprintf(stderr, "Crest: native host entry point is missing: %s.\n",
++                  dlerror());
++          exit(EXIT_FAILURE);
++        }
++        if (run() != 1) return 0;
++        for (int i = 0; i < argc; ++i) native_argv.push_back(UNSAFE_TODO(argv[i]));
++        native_argv.push_back(native_switch.c_str());
++        native_argv.push_back(nullptr);
++        argc = static_cast<int>(native_argv.size()) - 1;
++        argv = native_argv.data();
++      }
++    }
++  }
+ #endif
  
- #if defined(HELPER_EXECUTABLE)
-   sandbox::SeatbeltExecServer::CreateFromArgumentsResult seatbelt =
+ #if BUILDFLAG(IS_LINUX)
 --- a/chrome/browser/ui/startup/startup_browser_creator.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator.cc
 @@ -36,6 +36,9 @@
@@ -574,16 +624,20 @@
  
 --- a/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
 +++ b/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
-@@ -40,6 +40,8 @@
+@@ -39,6 +39,12 @@
+ #include "third_party/blink/public/common/features_generated.h"
  #include "url/origin.h"
  
- #if BUILDFLAG(IS_MAC)
++#include "build/build_config.h"
++#if BUILDFLAG(IS_MAC)
 +#include "chrome/browser/ui/crest/crest_chrome_hooks.h"
 +#include "chrome/browser/ui/crest/crest_permission_prompt.h"
- #include "chrome/browser/ui/views/permissions/permission_prompt_notifications_mac.h"
- #include "chrome/browser/web_applications/os_integration/mac/web_app_shortcut_mac.h"
- #endif
-@@ -292,6 +294,9 @@
++#endif
++
+ namespace {
+ 
+ BrowserWindowInterface* GetBrowser(content::WebContents* web_contents) {
+@@ -313,6 +319,9 @@
  std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPrompt(
      content::WebContents* web_contents,
      permissions::PermissionPrompt::Delegate* delegate) {
@@ -621,12 +675,12 @@
 +#include "chrome/browser/ui/crest/crest_extension_prompt.h"
 +#endif
  
+ #include <algorithm>
  #include <memory>
- #include <string>
-@@ -87,6 +91,12 @@
+@@ -138,6 +142,12 @@
      ExtensionInstallPrompt::DoneCallback done_callback,
      std::unique_ptr<InstallPromptData> prompt) {
-   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+   CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
 +#if BUILDFLAG(IS_MAC)
 +  if (crest::IsEnabled()) {
 +    crest::ShowExtensionPrompt(std::move(show_params), std::move(done_callback), std::move(prompt));
@@ -1058,7 +1112,7 @@
  void ChromeContentBrowserClient::CreateThrottlesForCommitWithoutUrlLoader(
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -118,6 +118,7 @@
+@@ -120,6 +120,7 @@
  #endif
  
  #if BUILDFLAG(IS_MAC)
@@ -1066,7 +1120,7 @@
  #include "ui/display/display.h"
  #include "ui/display/screen.h"
  #include "ui/display/types/display_constants.h"
-@@ -526,9 +527,10 @@
+@@ -600,9 +601,10 @@
  
  content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
      content::WebContents* source,
@@ -1078,7 +1132,7 @@
    TRACE_EVENT1("navigation", "BrowserWebContentsDelegate::OpenURLFromTab",
                 "source", source);
  #if DCHECK_IS_ON()
-@@ -541,6 +543,10 @@
+@@ -615,6 +617,10 @@
      return window->OpenURLFromTab(source, params,
                                    std::move(navigation_handle_callback));
    }
@@ -1087,9 +1141,9 @@
 +  if (crest::RouteModifiedLink(source, params)) return nullptr;
 +#endif
  
-   // If the source is already split, navigate the other pane instead of
-   // creating a new tab. Return |source| so that WebContentsImpl::OpenURL()
-@@ -765,6 +771,16 @@
+   tabs::TabInterface* const source_tab =
+       source ? tabs::TabInterface::MaybeGetFromContents(source) : nullptr;
+@@ -845,6 +851,16 @@
    unload_controller_->CloseContents(source);
  }
  
@@ -1106,7 +1160,7 @@
  void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
                                                     const gfx::Rect& bounds) {
    if ((browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL)) {
-@@ -788,6 +804,14 @@
+@@ -868,6 +884,14 @@
  
  void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
                                                   const GURL& url) {
@@ -1121,16 +1175,16 @@
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
    for (StatusBubble* status_bubble : status_bubbles) {
-@@ -1105,6 +1129,9 @@
+@@ -1183,6 +1207,9 @@
  content::JavaScriptDialogManager*
  BrowserWebContentsDelegate::GetJavaScriptDialogManager(
      content::WebContents* source) {
 +#if BUILDFLAG(IS_MAC)
 +  if (auto* manager = crest::JavaScriptDialogManagerFor(source)) return manager;
 +#endif
-   return javascript_dialogs::TabModalDialogManager::FromWebContents(source);
- }
- 
+   if (content::JavaScriptDialogManager* interceptor =
+           actor::JavaScriptDialogInterceptor::MaybeGetForWebContents(source)) {
+     return interceptor;
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h
 @@ -129,6 +129,7 @@
@@ -1168,10 +1222,10 @@
    pending_remote<blink.mojom.BlobURLToken>? blob_url_token;
 --- a/third_party/blink/renderer/core/frame/local_frame_client_impl.h
 +++ b/third_party/blink/renderer/core/frame/local_frame_client_impl.h
-@@ -150,7 +150,8 @@
+@@ -149,7 +149,8 @@
        mojo::PendingReceiver<
            mojom::blink::NavigationResumeDeferredCommitListener>,
-       std::optional<base::UnguessableToken> script_tool_invocation_id,
+       std::optional<ToolInvocationToken> script_tool_invocation_id,
 -      const String& script_injector_host) override;
 +      const String& script_injector_host,
 +      int crest_link_modifiers = 0) override;
@@ -1180,10 +1234,10 @@
    void DidStopLoading() override;
 --- a/third_party/blink/renderer/core/frame/local_frame_client.h
 +++ b/third_party/blink/renderer/core/frame/local_frame_client.h
-@@ -206,7 +206,8 @@
+@@ -205,7 +205,8 @@
            mojom::blink::NavigationResumeDeferredCommitListener>
            resume_defer_commit_listener,
-       std::optional<base::UnguessableToken> script_tool_invocation_id,
+       std::optional<ToolInvocationToken> script_tool_invocation_id,
 -      const String& script_injector_host) = 0;
 +      const String& script_injector_host,
 +      int crest_link_modifiers = 0) = 0;
@@ -1192,17 +1246,17 @@
  
 --- a/third_party/blink/renderer/core/frame/local_frame_client_impl.cc
 +++ b/third_party/blink/renderer/core/frame/local_frame_client_impl.cc
-@@ -639,7 +639,8 @@
+@@ -631,7 +631,8 @@
      mojo::PendingReceiver<mojom::blink::NavigationResumeDeferredCommitListener>
          resume_defer_commit_listener,
-     std::optional<base::UnguessableToken> script_tool_invocation_id,
+     std::optional<ToolInvocationToken> script_tool_invocation_id,
 -    const String& script_injector_host) {
 +    const String& script_injector_host,
 +    int crest_link_modifiers) {
    if (!web_frame_->Client()) {
      return;
    }
-@@ -672,6 +673,7 @@
+@@ -660,6 +661,7 @@
        should_check_main_world_content_security_policy;
    navigation_info->blob_url_token = std::move(blob_url_token);
    navigation_info->input_start = input_start_time;
@@ -1269,10 +1323,10 @@
      auto task_handle = PostDelayedCancellableTask(
 --- a/third_party/blink/renderer/core/loader/empty_clients.cc
 +++ b/third_party/blink/renderer/core/loader/empty_clients.cc
-@@ -131,7 +131,8 @@
+@@ -132,7 +132,8 @@
      bool has_rel_opener,
      mojo::PendingReceiver<mojom::blink::NavigationResumeDeferredCommitListener>,
-     std::optional<base::UnguessableToken> script_tool_invocation_id,
+     std::optional<ToolInvocationToken> script_tool_invocation_id,
 -    const String&) {}
 +    const String&,
 +    int crest_link_modifiers) {}
@@ -1293,10 +1347,10 @@
  static void FillStaticResponseIfNeeded(WebNavigationParams* params,
 --- a/third_party/blink/renderer/core/loader/empty_clients.h
 +++ b/third_party/blink/renderer/core/loader/empty_clients.h
-@@ -377,7 +377,8 @@
+@@ -372,7 +372,8 @@
        mojo::PendingReceiver<
            mojom::blink::NavigationResumeDeferredCommitListener>,
-       std::optional<base::UnguessableToken> script_tool_invocation_id,
+       std::optional<ToolInvocationToken> script_tool_invocation_id,
 -      const String& script_injector_host) override;
 +      const String& script_injector_host,
 +      int crest_link_modifiers = 0) override;
@@ -1394,15 +1448,15 @@
    params.initiator_frame_token = base::OptionalFromPtr(initiator_frame_token);
 --- a/content/browser/renderer_host/render_frame_host_impl.cc
 +++ b/content/browser/renderer_host/render_frame_host_impl.cc
-@@ -225,6 +225,7 @@
- #include "content/public/browser/surface_embed_connector.h"
+@@ -230,6 +230,7 @@
  #include "content/public/browser/tracing_support.h"
+ #include "content/public/browser/user_browser_context.h"
  #include "content/public/browser/weak_document_ptr.h"
 +#include "content/public/browser/web_contents_delegate.h"
  #include "content/public/browser/web_ui_url_loader_factory.h"
  #include "content/public/common/alternative_error_page_override_info.mojom.h"
  #include "content/public/common/bindings_policy.h"
-@@ -3885,7 +3886,10 @@
+@@ -3985,7 +3986,10 @@
      int32_t world_id) {
    CHECK_CURRENTLY_ON(BrowserThread::UI);
    CHECK_GT(world_id, ISOLATED_WORLD_ID_GLOBAL);
@@ -1414,7 +1468,7 @@
    AssertFrameWasCommitted();
  
    const bool wants_result = !callback.is_null();
-@@ -6690,6 +6694,16 @@
+@@ -7021,6 +7025,16 @@
    commit_state_resetter.disable();
  }
  
@@ -1431,7 +1485,7 @@
  void RenderFrameHostImpl::DidOpenDocumentInputStream(const GURL& url) {
    // Check if the URL can actually be committed to the current origin. When
    // checking, the restrictions should be the same as a same-document navigation
-@@ -7856,6 +7870,18 @@
+@@ -8213,6 +8227,18 @@
    if (!IsActive() && source == ClosePageSource::kRenderer) {
      page_close_state_ = PageCloseState::kNotClosing;
      return;
@@ -1450,12 +1504,12 @@
    }
  
    page_close_state_ = PageCloseState::kReadyToBeClosed;
-@@ -10453,6 +10479,18 @@
+@@ -10841,6 +10867,18 @@
  
    // TODO(crbug.com/385170155): Consider whether to pass actual_navigation_start
    // through this path as well, which may involve a lot of plumbing.
 +  scoped_refptr<base::RefCountedData<base::OnceClosure>> crest_download_fallback;
-+  if (params->crest_link_modifiers && params->disposition == WindowOpenDisposition::SAVE_TO_DISK &&
++  if (params->crest_link_modifiers && params->disposition == ui::mojom::WindowOpenDisposition::kSaveToDisk &&
 +      validated_url.SchemeIsHTTPOrHTTPS()) {
 +    auto download = blink::mojom::DownloadURLParams::New();
 +    download->url = validated_url;
@@ -1469,7 +1523,7 @@
    CHECK(owner_);
    owner_->GetCurrentNavigator().RequestOpenURL(
        this, validated_url, base::OptionalToPtr(params->initiator_frame_token),
-@@ -10462,7 +10500,8 @@
+@@ -10850,7 +10888,8 @@
        params->disposition, params->should_replace_current_entry,
        params->user_gesture, params->triggering_event_info,
        params->href_translate, std::move(blob_url_loader_factory),
@@ -1527,9 +1581,9 @@
  #include "chrome/browser/tab_list/tab_list_interface.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/side_panel/side_panel_entry.h"
-@@ -20,6 +23,38 @@
- #include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
- #endif
+@@ -14,6 +17,39 @@
+ #include "content/public/browser/web_contents.h"
+ #include "extensions/common/extension_id.h"
  
 +#if BUILDFLAG(IS_MAC)
 +// Declared in chrome/browser/ui/crest/crest_chrome_hooks.h. Crest hosts an
@@ -1555,8 +1609,9 @@
 +  if (web_contents) {
 +    return web_contents;
 +  }
-+  tabs::TabInterface* active_tab =
-+      browser_window ? browser_window->GetActiveTabInterface() : nullptr;
++  TabListInterface* tab_list =
++      browser_window ? TabListInterface::From(browser_window) : nullptr;
++  tabs::TabInterface* active_tab = tab_list ? tab_list->GetActiveTab() : nullptr;
 +  return active_tab ? active_tab->GetContents() : nullptr;
 +}
 +
@@ -1566,7 +1621,7 @@
  namespace extensions::side_panel_util {
  
  namespace {
-@@ -59,6 +94,13 @@
+@@ -53,6 +89,13 @@
  // Defined in extension_side_panel_utils.h
  void ToggleExtensionSidePanel(BrowserWindowInterface* browser_window,
                                const ExtensionId& extension_id) {
@@ -1580,7 +1635,7 @@
    if (!browser_window) {
      return;
    }
-@@ -88,6 +130,13 @@
+@@ -71,6 +114,13 @@
  void OpenGlobalExtensionSidePanel(BrowserWindowInterface& browser_window,
                                    content::WebContents* web_contents,
                                    const ExtensionId& extension_id) {
@@ -1591,10 +1646,10 @@
 +    return;
 +  }
 +#endif
- #if BUILDFLAG(ENABLE_EXTENSIONS)
-   auto* organizer_controller =
-       organizer_panel::IsShowExtensionsSidePanelUiInOrganizerPanelEnabled()
-@@ -172,6 +221,12 @@
+   SidePanelUI* side_panel_ui = SidePanelUI::From(&browser_window);
+   if (!side_panel_ui) {
+     return;
+@@ -144,6 +194,12 @@
  void OpenContextualExtensionSidePanel(BrowserWindowInterface& browser_window,
                                        content::WebContents& web_contents,
                                        const ExtensionId& extension_id) {
@@ -1604,10 +1659,10 @@
 +    return;
 +  }
 +#endif
- #if BUILDFLAG(ENABLE_EXTENSIONS)
-   auto* organizer_controller =
-       organizer_panel::IsShowExtensionsSidePanelUiInOrganizerPanelEnabled()
-@@ -210,6 +265,13 @@
+   SidePanelEntry::Key extension_key =
+       SidePanelEntry::Key(SidePanelEntry::Id::kExtension, extension_id);
+ 
+@@ -171,6 +227,13 @@
  // Declared in extension_side_panel_utils.h
  void CloseGlobalExtensionSidePanel(BrowserWindowInterface* browser_window,
                                     const ExtensionId& extension_id) {
@@ -1621,7 +1676,7 @@
    if (!browser_window) {
      return;
    }
-@@ -258,6 +320,13 @@
+@@ -208,6 +271,13 @@
  void CloseContextualExtensionSidePanel(BrowserWindowInterface* browser_window,
                                         content::WebContents* web_contents,
                                         const ExtensionId& extension_id) {
@@ -1637,17 +1692,17 @@
    }
 --- a/chrome/browser/devtools/devtools_window.cc
 +++ b/chrome/browser/devtools/devtools_window.cc
-@@ -121,6 +121,9 @@
+@@ -129,6 +129,9 @@
  #else
  #include "chrome/browser/devtools/devtools_policy_dialog.h"
  #include "chrome/browser/devtools/devtools_ui_controller.h"
 +#if BUILDFLAG(IS_MAC)
 +#include "chrome/browser/ui/crest/crest_chrome_hooks.h"  // nogncheck
 +#endif
- #include "chrome/browser/ui/browser_tabstrip.h"
  #include "chrome/browser/ui/browser_window.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"  // nogncheck crbug.com/40147906
-@@ -520,6 +523,11 @@
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"  // nogncheck crbug.com/40147906
+@@ -570,6 +573,11 @@
  
    base::RecordAction(base::UserMetricsAction("DevTools_Close"));
  
@@ -1659,7 +1714,7 @@
    UpdateBrowserWindow();
    UpdateBrowserToolbar();
  
-@@ -1075,8 +1083,13 @@
+@@ -1151,8 +1159,13 @@
          FROM_HERE, base::BindOnce(&DevToolsWindow::ActivateInspectedTab,
                                    weak_factory_.GetWeakPtr()));
  
@@ -1674,7 +1729,7 @@
        devtools_ui_controller->UpdateDevtools(inspected_web_contents);
      }
      main_web_contents_->SetInitialFocus();
-@@ -1415,7 +1428,15 @@
+@@ -1520,7 +1533,15 @@
  #endif  // BUILDFLAG(IS_MAC)
      DevtoolsUIController* devtools_ui_controller =
          browser ? DevtoolsUIController::From(browser) : nullptr;
@@ -1777,7 +1832,7 @@
      return;
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -122,6 +122,8 @@
+@@ -123,6 +123,8 @@
  #if BUILDFLAG(IS_MAC)
  #include "base/apple/foundation_util.h"
  #include "chrome/app/chrome_main_mac.h"
@@ -1786,7 +1841,7 @@
  #include "chrome/browser/mac/code_sign_clone_manager.h"
  #include "chrome/browser/mac/relauncher.h"
  #include "components/crash/core/common/objc_zombie.h"
-@@ -1190,6 +1192,20 @@
+@@ -1238,6 +1240,20 @@
  }
  
  std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
@@ -1807,10 +1862,10 @@
    crash_reporter::InitializeCrashKeys();
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -1584,6 +1600,20 @@
-     InitializeUserDataDir(base::CommandLine::ForCurrentProcess());
-   }
+@@ -1643,6 +1659,20 @@
  
+   // Register component_updater PathProvider after DIR_USER_DATA overridden by
+   // command line flags. Maybe move the chrome PathProvider down here also?
 +#if BUILDFLAG(IS_MAC)
 +  // Finish the engine profile adoption the executable's `main` recorded, if it
 +  // recorded one. Moving the directories is all that step could do without the
@@ -1825,9 +1880,9 @@
 +  }
 +#endif
 +
-   // Register component_updater PathProvider after DIR_USER_DATA overridden by
-   // command line flags. Maybe move the chrome PathProvider down here also?
    component_updater::RegisterPathProvider(chrome::DIR_COMPONENTS,
+                                           chrome::DIR_USER_DATA);
+ #else   // !defined(BUILDING_CHROME_RENDERER)
 --- a/chrome/browser/webauthn/chrome_authenticator_request_delegate.cc
 +++ b/chrome/browser/webauthn/chrome_authenticator_request_delegate.cc
 @@ -17,6 +17,7 @@
@@ -2006,7 +2061,7 @@
      return nullptr;
    }
    BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
--  DCHECK(browser_view);
+-  CHECK(browser_view, base::NotFatalUntil::M162);
 +  // A browser hosted by Crest has a native window and no BrowserView. Crest
 +  // presents a terminated renderer itself.
 +  if (!browser_view) {
@@ -2033,7 +2088,7 @@
  
 --- a/chrome/browser/ui/views/bubble_anchor_util_views.cc
 +++ b/chrome/browser/ui/views/bubble_anchor_util_views.cc
-@@ -78,6 +78,12 @@
+@@ -138,6 +138,12 @@
      }
    }
  
@@ -2043,11 +2098,11 @@
 +    return {};
 +  }
 +
-   if (anchor == Anchor::kLocationBar &&
-       browser_view->GetIsPictureInPictureType()) {
+   if (anchor == Anchor::kLocationBar && browser_view->GetIsFloatingType()) {
      auto* frame_view = static_cast<PictureInPictureBrowserFrameView*>(
-@@ -194,6 +200,13 @@
-   DCHECK(GetPageInfoAnchorConfiguration(browser).anchor.IsNull());
+         browser_view->browser_widget()->GetFrameView());
+@@ -280,6 +286,13 @@
+         base::NotFatalUntil::M162);
  
    BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
 +  if (!browser_view) {
@@ -2104,12 +2159,7 @@
      return;
 --- a/chrome/browser/ui/views/login_handler_views.cc
 +++ b/chrome/browser/ui/views/login_handler_views.cc
-@@ -5,10 +5,12 @@
- #include <string>
- 
- #include "base/memory/raw_ptr.h"
-+#include "base/memory/weak_ptr.h"
- #include "base/strings/utf_string_conversions.h"
+@@ -12,6 +12,7 @@
  #include "chrome/browser/ui/blocked_content/popunder_preventer.h"
  #include "chrome/browser/ui/dialogs/browser_dialogs.h"
  #include "chrome/browser/ui/login/login_handler.h"
@@ -2117,7 +2167,7 @@
  #include "chrome/browser/ui/views/login_view.h"
  #include "components/constrained_window/constrained_window_views.h"
  #include "components/password_manager/core/browser/password_manager.h"
-@@ -50,6 +52,7 @@
+@@ -53,6 +54,7 @@
   private:
    raw_ptr<LoginHandlerViewsDialog> dialog_ = nullptr;
    std::unique_ptr<PopunderPreventer> popunder_preventer_;
@@ -2125,10 +2175,10 @@
  };
  
  }  // namespace
-@@ -117,6 +120,14 @@
+@@ -124,6 +126,14 @@
                                        LoginModelData* login_model_data) {
-   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
-   DCHECK(!dialog_);
+   CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
+   CHECK(!dialog_, base::NotFatalUntil::M162);
 +
 +  if (crest::PresentHTTPAuthentication(web_contents(), auth_info(),
 +          [weak = weak_factory_.GetWeakPtr()](bool accepted,
@@ -2232,23 +2282,23 @@
   private:
 --- a/content/common/frame.mojom
 +++ b/content/common/frame.mojom
-@@ -797,6 +797,10 @@
-   // https://whatwg.org/C/dynamic-markup-insertion.html#document-open-steps.
-   DidOpenDocumentInputStream(url.mojom.Url url);
- 
+@@ -763,6 +763,10 @@
+   // listen to the end of the renderer-initiated navigation cancelation window
+   // for this navigation. See comment for NavigationRendererCancellationListener
+   // for more details.
 +  // Crest: sent by the renderer when the frame asked for a protected media
 +  // key system this browser does not have.
 +  CrestKeySystemUnavailable(string key_system);
 +
-   // Sent by the renderer to request a navigation.
-   // |blob_url_token| should be non-null when this is a navigation to a blob:
-   // URL. The token will then be used to look up the blob associated with the
+   BeginNavigation(
+       blink.mojom.CommonNavigationParams common_params,
+       blink.mojom.BeginNavigationParams begin_params,
 --- a/content/browser/renderer_host/render_frame_host_impl.h
 +++ b/content/browser/renderer_host/render_frame_host_impl.h
-@@ -3498,6 +3498,7 @@
+@@ -3550,6 +3550,7 @@
+       mojom::DidCommitProvisionalLoadParamsPtr params,
        mojom::DidCommitSameDocumentNavigationParamsPtr same_document_params)
        override;
-   void DidOpenDocumentInputStream(const GURL& url) override;
 +  void CrestKeySystemUnavailable(const std::string& key_system) override;
    // |initiator_navigation_state_keep_alive_handle| is needed to ensure that the
    // NavigationStateKeepAlive of the initiator RenderFrameHost can still be
@@ -2264,20 +2314,20 @@
 +  virtual void CrestKeySystemUnavailable(RenderFrameHostImpl* render_frame_host,
 +                                         const std::string& key_system) {}
 +
-   // The onload handler in the frame has completed. Only called for the main
-   // frames.
-   virtual void DocumentOnLoadCompleted(RenderFrameHostImpl* render_frame_host) {
+   // The script tool ready status for this frame has changed.
+   virtual void ScriptToolsReadyStateChanged(
+       RenderFrameHostImpl* render_frame_host) {}
 --- a/content/browser/web_contents/web_contents_impl.h
 +++ b/content/browser/web_contents/web_contents_impl.h
-@@ -760,6 +760,8 @@
+@@ -768,6 +768,8 @@
    void FrameSizeChanged(RenderFrameHostImpl* render_frame_host,
                          const gfx::Size& frame_size) override;
    void DOMContentLoaded(RenderFrameHostImpl* render_frame_host) override;
 +  void CrestKeySystemUnavailable(RenderFrameHostImpl* render_frame_host,
 +                                 const std::string& key_system) override;
-   void DocumentOnLoadCompleted(RenderFrameHostImpl* render_frame_host) override;
-   void UpdateTitle(RenderFrameHostImpl* render_frame_host,
-                    const std::u16string& title) override;
+   void ScriptToolsReadyStateChanged(
+       RenderFrameHostImpl* render_frame_host) override;
+   void OnDocumentUsedWebOtp(RenderFrameHostImpl* render_frame_host) override;
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
 @@ -9116,6 +9116,13 @@
@@ -2296,21 +2346,21 @@
    OPTIONAL_TRACE_EVENT2("content", "WebContentsImpl::OnDidFinishLoad",
 --- a/content/public/browser/web_contents_observer.h
 +++ b/content/public/browser/web_contents_observer.h
-@@ -496,6 +496,11 @@
+@@ -494,6 +494,11 @@
    // content scripts marked "document_end" get injected into the frame.
    virtual void DOMContentLoaded(RenderFrameHost* render_frame_host) {}
  
 +  // Crest: a frame of this WebContents asked for a protected media key system
-+  // this browser does not have, such as Widevine.
++  // this browser does not have.
 +  virtual void CrestKeySystemUnavailable(RenderFrameHost* render_frame_host,
 +                                         const std::string& key_system) {}
 +
-   // This method is invoked when the load is done for the document represented
-   // by `render_frame_host` on the renderer side, e.g. the onload event was
-   // dispatched. Note that this function is not related to
+   // Invoked when the script tools ready status for this frame has changed.
+   virtual void ScriptToolsReadyStateChanged(
+       RenderFrameHost* render_frame_host) {}
 --- a/extensions/browser/extension_util.cc
 +++ b/extensions/browser/extension_util.cc
-@@ -101,6 +101,14 @@
+@@ -128,6 +128,14 @@
    }
  #endif
  
@@ -2323,20 +2373,20 @@
 +  }
 +
    // The ultimate fallback database check.
-   return ExtensionPrefs::Get(context)->IsIncognitoEnabled(extension_id);
- }
+   if (isolated_mode) {
+     return IsIsolatedModePrefEnabled(extension_id, context);
 --- a/chrome/browser/notifications/mac/notification_platform_bridge_mac.cc
 +++ b/chrome/browser/notifications/mac/notification_platform_bridge_mac.cc
-@@ -19,6 +19,8 @@
- #include "chrome/browser/notifications/notification_display_service_impl.h"
+@@ -26,6 +26,8 @@
  #include "chrome/browser/notifications/platform_notification_service_impl.h"
  #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/profiles/profile_manager.h"
 +#include "chrome/browser/ui/crest/crest_chrome_hooks.h"
 +#include "chrome/browser/ui/crest/crest_engine_notifications.h"
  #include "chrome/browser/web_applications/os_integration/mac/app_shim_registry.h"
  #include "chrome/browser/web_applications/os_integration/mac/web_app_shortcut_mac.h"
  #include "chrome/browser/web_applications/proto/web_app_install_state.pb.h"
-@@ -45,6 +47,12 @@
+@@ -117,6 +119,12 @@
  // static
  std::unique_ptr<NotificationPlatformBridge>
  NotificationPlatformBridge::Create() {
@@ -2504,15 +2554,15 @@
    // Nota bene: Anything here is expected to be short-lived, unless deemed too
 --- a/chrome/browser/media/webrtc/display_media_access_handler.cc
 +++ b/chrome/browser/media/webrtc/display_media_access_handler.cc
-@@ -53,6 +53,7 @@
+@@ -51,6 +51,7 @@
  
  #if BUILDFLAG(IS_MAC)
  #include "chrome/browser/media/webrtc/system_media_capture_permissions_mac.h"
 +#include "chrome/browser/ui/crest/crest_chrome_hooks.h"  // nogncheck
  #endif  // BUILDFLAG(IS_MAC)
  
- #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
-@@ -340,8 +341,17 @@
+ namespace {
+@@ -316,8 +317,17 @@
      WebContents* web_contents,
      const content::MediaStreamRequest& request,
      content::MediaResponseCallback callback) {
@@ -2532,7 +2582,7 @@
    if (!picker) {
      std::move(callback).Run(blink::mojom::StreamDevicesSet(),
                              MediaStreamRequestResult::NOT_SUPPORTED,
-@@ -569,8 +579,16 @@
+@@ -539,8 +549,16 @@
          std::move(includable_web_contents_filter), web_contents);
    }
  
@@ -2551,7 +2601,7 @@
  
    // base::Unretained(this) is safe because DisplayMediaAccessHandler is owned
    // by MediaCaptureDevicesDispatcher, which is a lazy singleton which is
-@@ -685,12 +703,22 @@
+@@ -658,12 +676,22 @@
        (media_id.type == DesktopMediaID::TYPE_WEB_CONTENTS) &&
        media_id.web_contents_id.disable_local_echo;
  
@@ -2575,24 +2625,19 @@
        GetApplicationTitle(web_contents),
        pending_request.request.captured_surface_control_active,
        base::BindOnce(&DisplayMediaAccessHandler::
-@@ -778,11 +806,17 @@
-   // presence of the window_id indicates the window to be captured is a Chromium
-   // window which will be captured internally, the macOS screen capture APIs
-   // will not be used.
--  if (system_media_permissions::ScreenCaptureNeedsSystemLevelPermissions() &&
--      (media_id.type == DesktopMediaID::TYPE_SCREEN ||
--       (media_id.type == DesktopMediaID::TYPE_WINDOW && !media_id.window_id)) &&
+@@ -763,9 +791,14 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+   // Check screen capture permissions on Mac if necessary.
+-  if (system_media_permissions::NeedsSystemScreenCapturePermission(media_id) &&
 -      system_media_permissions::CheckSystemScreenCapturePermission() !=
 -          system_permission_settings::SystemPermission::kAllowed) {
-+  //
 +  // Crest asks the system for Screen Recording access once, and only for a
 +  // source that needs it; what the system's picker chose never does.
 +  if (crest::IsEnabled()
 +          ? !crest::AllowsScreenCapture(web_contents.get(), media_id)
-+          : system_media_permissions::ScreenCaptureNeedsSystemLevelPermissions() &&
-+                (media_id.type == DesktopMediaID::TYPE_SCREEN ||
-+                 (media_id.type == DesktopMediaID::TYPE_WINDOW &&
-+                  !media_id.window_id)) &&
++          : system_media_permissions::NeedsSystemScreenCapturePermission(
++                media_id) &&
 +                system_media_permissions::CheckSystemScreenCapturePermission() !=
 +                    system_permission_settings::SystemPermission::kAllowed) {
      RejectRequest(web_contents.get(),
@@ -2627,49 +2672,45 @@
      if (media_id.type == content::DesktopMediaID::TYPE_WEB_CONTENTS) {
 --- a/chrome/browser/media/webrtc/desktop_capture_access_handler.cc
 +++ b/chrome/browser/media/webrtc/desktop_capture_access_handler.cc
-@@ -68,6 +68,7 @@
- 
+@@ -69,6 +69,7 @@
  #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/media/webrtc/desktop_media_picker_utils.h"
  #include "chrome/browser/media/webrtc/system_media_capture_permissions_mac.h"
 +#include "chrome/browser/ui/crest/crest_chrome_hooks.h"  // nogncheck
  #endif  // BUILDFLAG(IS_MAC)
  
  using ::blink::mojom::MediaStreamRequestResult;
-@@ -410,9 +411,17 @@
-       return;
-     }
+@@ -271,8 +272,14 @@
+   }
+ 
  #if BUILDFLAG(IS_MAC)
--    if (system_media_permissions::ScreenCaptureNeedsSystemLevelPermissions() &&
--        system_media_permissions::CheckSystemScreenCapturePermission() !=
--            system_permission_settings::SystemPermission::kAllowed) {
-+    // Crest asks the system for Screen Recording access once per launch.
-+    if (crest::IsEnabled()
-+            ? !crest::AllowsScreenCapture(
-+                  web_contents,
-+                  content::DesktopMediaID(content::DesktopMediaID::TYPE_SCREEN,
-+                                          webrtc::kFullDesktopScreenId))
-+            : system_media_permissions::
-+                      ScreenCaptureNeedsSystemLevelPermissions() &&
-+                  system_media_permissions::
-+                          CheckSystemScreenCapturePermission() !=
-+                      system_permission_settings::SystemPermission::kAllowed) {
-       std::move(pending_request->callback)
-           .Run(blink::mojom::StreamDevicesSet(),
-                MediaStreamRequestResult::PERMISSION_DENIED_BY_SYSTEM,
-@@ -476,9 +485,14 @@
+-  if (system_media_permissions::CheckSystemScreenCapturePermission() !=
+-      system_permission_settings::SystemPermission::kAllowed) {
++  // Crest asks the system for Screen Recording access once per launch.
++  if (crest::IsEnabled()
++          ? !crest::AllowsScreenCapture(
++                web_contents,
++                content::DesktopMediaID(content::DesktopMediaID::TYPE_SCREEN,
++                                        webrtc::kFullDesktopScreenId))
++          : system_media_permissions::CheckSystemScreenCapturePermission() !=
++                system_permission_settings::SystemPermission::kAllowed) {
+     std::move(pending_request->callback)
+         .Run(blink::mojom::StreamDevicesSet(),
+              MediaStreamRequestResult::PERMISSION_DENIED_BY_SYSTEM,
+@@ -465,9 +472,14 @@
      return;
    }
  #if BUILDFLAG(IS_MAC)
--  if (media_id.type != content::DesktopMediaID::TYPE_WEB_CONTENTS &&
+-  if (system_media_permissions::NeedsSystemScreenCapturePermission(media_id) &&
 -      system_media_permissions::CheckSystemScreenCapturePermission() !=
 -          system_permission_settings::SystemPermission::kAllowed) {
 +  // Crest asks the system for Screen Recording access once per launch, and
 +  // only for a source that needs it.
 +  if (crest::IsEnabled()
 +          ? !crest::AllowsScreenCapture(web_contents, media_id)
-+          : media_id.type != content::DesktopMediaID::TYPE_WEB_CONTENTS &&
-+                system_media_permissions::
-+                        CheckSystemScreenCapturePermission() !=
++          : system_media_permissions::NeedsSystemScreenCapturePermission(
++                media_id) &&
++                system_media_permissions::CheckSystemScreenCapturePermission() !=
 +                    system_permission_settings::SystemPermission::kAllowed) {
      std::move(pending_request->callback)
          .Run(blink::mojom::StreamDevicesSet(),
@@ -2894,7 +2935,27 @@
      ++shareable_content_errors_;
 --- a/content/browser/media/capture/native_screen_capture_picker_mac.mm
 +++ b/content/browser/media/capture/native_screen_capture_picker_mac.mm
-@@ -413,8 +413,10 @@
+@@ -373,6 +373,9 @@
+ 
+ void LogPickerRequestTracking(DesktopMediaID::Type type,
+                               SCContentSharingPickerRequestTracking step) {
++  if (type == DesktopMediaID::Type::TYPE_NONE) {
++    return;
++  }
+   base::UmaHistogramEnumeration(
+       base::StrCat(
+           {"Media.ScreenCaptureKit.SCContentSharingPicker.RequestTracking.",
+@@ -383,6 +386,9 @@
+ void LogPickerRequestOutcome(DesktopMediaID::Type type,
+                              SCContentSharingPickerRequestOutcome outcome,
+                              base::TimeDelta elapsed) {
++  if (type == DesktopMediaID::Type::TYPE_NONE) {
++    return;
++  }
+   LogPickerRequestTracking(
+       type, SCContentSharingPickerRequestTracking::kOutcomeRecorded);
+   const std::string_view type_suffix = GetPickerTypeHistogramSuffix(type);
+@@ -583,8 +589,10 @@
      base::OnceCallback<void(DesktopMediaID::Id)> stop_audio_callback) {
    CHECK(device_task_runner_->RunsTasksInCurrentSequence(),
          base::NotFatalUntil::M160);
@@ -2904,9 +2965,9 @@
 +        type == DesktopMediaID::Type::TYPE_WINDOW ||
 +        type == DesktopMediaID::Type::TYPE_NONE);
    if (@available(macOS 14.0, *)) {
-     active_picker_source_id_++;
-     active_picker_type_ = type;
-@@ -479,6 +481,15 @@
+     LogPickerRequestTracking(type,
+                              SCContentSharingPickerRequestTracking::kOpened);
+@@ -663,6 +671,15 @@
        VLOG(1) << "NSCPM::Open: Show screen-sharing picker for source id = "
                << active_picker_source_id_;
        LogToUma(SCContentSharingPickerOperation::kPresentScreen_Start);
@@ -2922,10 +2983,12 @@
      } else {
        config.allowedPickerModes = SCContentSharingPickerModeSingleWindow;
        picker.defaultConfiguration = config;
-@@ -610,6 +621,19 @@
+@@ -793,6 +810,19 @@
+   if (@available(macOS 15.2, *)) {
+     if (filter && filter.includedDisplays.count > 0) {
        source.display_id = filter.includedDisplays.firstObject.displayID;
-     }
-   }
++    }
++  }
 +  // A picker that offered both kinds says which the person chose: a display
 +  // carries its ID, and a window none.
 +  if (active_picker_type_ == DesktopMediaID::Type::TYPE_NONE) {
@@ -2937,11 +3000,9 @@
 +          source.display_id = display.displayID;
 +        }
 +      }
-+    }
-+  }
+     }
+   }
    std::move(picker_callback_).Run(source);
- }
- 
 --- a/components/performance_manager/freezing/freezer.cc
 +++ b/components/performance_manager/freezing/freezer.cc
 @@ -7,9 +7,14 @@
@@ -2976,8 +3037,8 @@
  }
 --- a/chrome/browser/chrome_browser_main_mac.mm
 +++ b/chrome/browser/chrome_browser_main_mac.mm
-@@ -155,11 +155,17 @@
-   }
+@@ -160,11 +160,17 @@
+   NSWindow.allowsAutomaticWindowTabbing = NO;
  
    // Create the app delegate by requesting the shared AppController.
 -  CHECK_EQ(nil, NSApp.delegate);
@@ -2985,18 +3046,19 @@
 +  if (!app_owned) CHECK_EQ(nil, NSApp.delegate);
    AppController* app_controller = AppController.sharedController;
    CHECK_NE(nil, NSApp.delegate);
+-
+-  chrome::BuildMainMenu(NSApp, app_controller,
 +  if (app_owned) {
 +    [[NSNotificationCenter defaultCenter] addObserver:app_controller
 +        selector:@selector(applicationWillTerminate:)
 +        name:NSApplicationWillTerminateNotification object:NSApp];
 +  }
- 
--  chrome::BuildMainMenu(NSApp, app_controller,
++
 +  if (!app_owned) chrome::BuildMainMenu(NSApp, app_controller,
                          l10n_util::GetStringUTF16(IDS_PRODUCT_NAME),
                          /*is_pwa=*/false,
                          /*is_rtl=*/base::i18n::IsRTL());
-@@ -179,6 +185,11 @@
+@@ -184,6 +190,11 @@
  void ChromeBrowserMainPartsMac::PostProfileInit(Profile* profile,
                                                  bool is_initial_profile) {
    ChromeBrowserMainPartsPosix::PostProfileInit(profile, is_initial_profile);
@@ -3010,17 +3072,33 @@
  void ChromeBrowserMainPartsMac::DidEndMainMessageLoop() {
 --- a/chrome/browser/chrome_browser_application_mac.mm
 +++ b/chrome/browser/chrome_browser_application_mac.mm
-@@ -5,6 +5,7 @@
+@@ -4,9 +4,15 @@
+ 
  #import "chrome/browser/chrome_browser_application_mac.h"
  
- #include <Carbon/Carbon.h>  // for <HIToolbox/Events.h>
++#include <Carbon/Carbon.h>
++
 +#import "chrome/browser/ui/crest/CrestChromiumHost.h"
- 
- #include "base/apple/call_with_eh_frame.h"
++
++#include "base/apple/call_with_eh_frame.h"
  #include "base/apple/foundation_util.h"
-@@ -34,9 +35,21 @@
- // Used as a killswitch if this has unintended consequences.
- BASE_FEATURE(kForwardCmdKeyUpEventsToWindow, base::FEATURE_ENABLED_BY_DEFAULT);
+ #include "base/check.h"
+ #include "base/command_line.h"
++#include "base/feature_list.h"
+ #import "base/mac/mac_util.h"
+ #include "base/message_loop/message_pump_apple.h"
+ #include "base/observer_list.h"
+@@ -16,6 +22,7 @@
+ #include "chrome/browser/ui/cocoa/l10n_util.h"
+ #include "chrome/common/chrome_switches.h"
+ #import "components/crash/core/common/objc_zombie.h"
++#include "components/remote_cocoa/app_shim/features.h"
+ #include "content/public/browser/browser_accessibility_state.h"
+ #include "content/public/browser/native_event_processor_mac.h"
+ #include "content/public/browser/native_event_processor_observer_mac.h"
+@@ -24,9 +31,21 @@
+ #include "ui/accessibility/ax_mode.h"
+ #include "ui/base/cocoa/accessibility_focus_overrider.h"
  
 +namespace {
 +void AttachCrestApplicationEvents();
@@ -3040,7 +3118,7 @@
    [BrowserCrApplication sharedApplication];
  
    // If there was an invocation to NSApp prior to this method, then the NSApp
-@@ -50,7 +63,10 @@
+@@ -40,7 +59,10 @@
  }
  
  void CancelTerminate() {
@@ -3052,10 +3130,13 @@
  }
  
  }  // namespace chrome_browser_application_mac
-@@ -515,3 +531,105 @@
- }
- 
- @end
+@@ -414,6 +436,110 @@
+ - (void)removeNativeEventProcessorObserver:
+     (content::NativeEventProcessorObserver*)observer {
+   _observers.RemoveObserver(observer);
++}
++
++@end
 +
 +// The browser runtime integrates with an application that already exists. Its
 +// observer and accessibility state belongs to this adapter, never to another
@@ -3080,7 +3161,9 @@
 +        (event.keyCode == kVK_JIS_Eisu || event.keyCode == kVK_JIS_Kana);
 +    const bool command_key_up = event.type == NSEventTypeKeyUp &&
 +        (event.modifierFlags & NSEventModifierFlagCommand) &&
-+        base::FeatureList::IsEnabled(kForwardCmdKeyUpEventsToWindow);
++        NSApp.keyWindow &&
++        base::FeatureList::IsEnabled(
++            remote_cocoa::features::kForwardCmdKeyUpEventsToWindow);
 +    if (jis_key || command_key_up)
 +      [NSApp.keyWindow sendEvent:event];
 +    else
@@ -3094,8 +3177,8 @@
 +
 +- (void)removeObserver:(void*)observer {
 +  _observers.RemoveObserver(static_cast<content::NativeEventProcessorObserver*>(observer));
-+}
-+
+ }
+ 
 +- (BOOL)observeKey:(NSString*)key value:(id)value context:(void*)context {
 +  if (![key isEqualToString:@"voiceOverEnabled"] ||
 +      context != content::BrowserAccessibilityState::GetInstance())
@@ -3149,7 +3232,7 @@
 +- (id)focusedAccessibilityElement {
 +  return ui::AccessibilityFocusOverrider::GetFocusedUIElement();
 +}
-+@end
+ @end
 +
 +namespace {
 +void AttachCrestApplicationEvents() {
@@ -3160,16 +3243,16 @@
 +}
 --- a/content/browser/webid/request_handler.cc
 +++ b/content/browser/webid/request_handler.cc
-@@ -325,7 +325,10 @@
+@@ -345,7 +345,10 @@
  
    FederatedApiPermissionStatus permission_status = GetApiPermissionStatus();
  
--  if (!CanBypassPermissionStatusCheck(spec_->rp_mode(),
+-  if (!CanBypassPermissionStatusCheck(req_->rp_mode(),
 +  // A click lifts embargo and site settings, but not a build that has FedCM
 +  // turned off: such a browser may have no account chooser to show.
 +  if (permission_status == FederatedApiPermissionStatus::BLOCKED_VARIATIONS ||
-+      !CanBypassPermissionStatusCheck(spec_->rp_mode(),
-                                       spec_->mediation_requirement())) {
++      !CanBypassPermissionStatusCheck(req_->rp_mode(),
+                                       req_->mediation_requirement())) {
      if (permission_status != FederatedApiPermissionStatus::GRANTED) {
        std::pair<FederatedRequestResult, TokenStatus> resultAndTokenStatus =
 --- a/chrome/browser/mac/code_sign_clone_manager.mm
@@ -3244,85 +3327,6 @@
    if (!autofill_payment_methods_supported_ ||
        !prefs::IsAutofillPaymentMethodsEnabled(
            Profile::FromBrowserContext(web_contents()->GetBrowserContext())
---- a/net/data/ssl/chrome_root_store/root_store.textproto
-+++ b/net/data/ssl/chrome_root_store/root_store.textproto
-@@ -276,12 +276,6 @@
-   ev_policy_oids: "2.23.140.1.1"
- }
- 
--# CN=emSign ECC Root CA - G3, O=eMudhra Technologies Limited, OU=emSign PKI, C=IN
--trust_anchors {
--  sha256_hex: "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b"
--  crs_root_id: 28
--}
--
- # CN=GDCA TrustAUTH R5 ROOT, O=GUANG DONG CERTIFICATE AUTHORITY CO.,LTD., C=CN
- trust_anchors {
-   sha256_hex: "bfff8fd04433487d6a8aa60c1a29767a9fc2bbb05e420f713a13b992891d3893"
---- a/net/data/ssl/chrome_root_store/root_store.certs
-+++ b/net/data/ssl/chrome_root_store/root_store.certs
-@@ -1945,61 +1945,6 @@
- 6ftjk4BAtcZsCjEozgyfz7MjNYBBjWzEN3uBL4ChQEKF6dk4jeihU80Bv2noWgby
- RQuQ+q7hv53yrlc8pa6yVvSLZUDp/TGBLPQ5Cdjua6e0ph0VpZj3AYHYhX3zUVxx
- iN66zB+Afko=
-------END CERTIFICATE-----
--
--# 86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b
--Certificate:
--    Data:
--        Version: 3 (0x2)
--        Serial Number:
--            3c:f6:07:a9:68:70:0e:da:8b:84
--        Signature Algorithm: ecdsa-with-SHA384
--        Issuer: C = IN, OU = emSign PKI, O = eMudhra Technologies Limited, CN = emSign ECC Root CA - G3
--        Validity
--            Not Before: Feb 18 18:30:00 2018 GMT
--            Not After : Feb 18 18:30:00 2043 GMT
--        Subject: C = IN, OU = emSign PKI, O = eMudhra Technologies Limited, CN = emSign ECC Root CA - G3
--        Subject Public Key Info:
--            Public Key Algorithm: id-ecPublicKey
--                Public-Key: (384 bit)
--                pub:
--                    04:23:a5:0c:b8:2d:12:f5:28:f3:b1:b2:dd:e2:02:
--                    12:80:9e:39:5f:49:4d:9f:c9:25:34:59:74:ec:bb:
--                    06:1c:e7:c0:72:af:e8:ae:2f:e1:41:54:87:14:a8:
--                    4a:b2:e8:7c:82:e6:5b:6a:b5:dc:b3:75:ce:8b:06:
--                    d0:86:23:bf:46:d5:8e:0f:3f:04:f4:d7:1c:92:7e:
--                    f6:a5:63:c2:f5:5f:8e:2e:4f:a1:18:19:02:2b:32:
--                    0a:82:64:7d:16:93:d1
--                ASN1 OID: secp384r1
--                NIST CURVE: P-384
--        X509v3 extensions:
--            X509v3 Subject Key Identifier:
--                7C:5D:02:84:13:D4:CC:8A:9B:81:CE:17:1C:2E:29:1E:9C:48:63:42
--            X509v3 Key Usage: critical
--                Certificate Sign, CRL Sign
--            X509v3 Basic Constraints: critical
--                CA:TRUE
--    Signature Algorithm: ecdsa-with-SHA384
--         30:66:02:31:00:be:f3:61:cf:02:10:1d:64:95:07:b8:18:6e:
--         88:85:05:2f:83:08:17:90:ca:1f:8a:4c:e8:0d:1b:7a:b1:ad:
--         d5:81:09:47:ef:3b:ac:08:04:7c:5c:99:b1:ed:47:07:d2:02:
--         31:00:9d:ba:55:fc:a9:4a:e8:ed:ed:e6:76:01:42:7b:c8:f8:
--         60:d9:8d:51:8b:55:3b:fb:8c:7b:eb:65:09:c3:f8:96:cd:47:
--         a8:82:f2:16:55:77:24:7e:12:10:95:04:2c:a3
-------BEGIN CERTIFICATE-----
--MIICTjCCAdOgAwIBAgIKPPYHqWhwDtqLhDAKBggqhkjOPQQDAzBrMQswCQYDVQQG
--EwJJTjETMBEGA1UECxMKZW1TaWduIFBLSTElMCMGA1UEChMcZU11ZGhyYSBUZWNo
--bm9sb2dpZXMgTGltaXRlZDEgMB4GA1UEAxMXZW1TaWduIEVDQyBSb290IENBIC0g
--RzMwHhcNMTgwMjE4MTgzMDAwWhcNNDMwMjE4MTgzMDAwWjBrMQswCQYDVQQGEwJJ
--TjETMBEGA1UECxMKZW1TaWduIFBLSTElMCMGA1UEChMcZU11ZGhyYSBUZWNobm9s
--b2dpZXMgTGltaXRlZDEgMB4GA1UEAxMXZW1TaWduIEVDQyBSb290IENBIC0gRzMw
--djAQBgcqhkjOPQIBBgUrgQQAIgNiAAQjpQy4LRL1KPOxst3iAhKAnjlfSU2fySU0
--WXTsuwYc58Byr+iuL+FBVIcUqEqy6HyC5ltqtdyzdc6LBtCGI79G1Y4PPwT01xyS
--fvalY8L1X44uT6EYGQIrMgqCZH0Wk9GjQjBAMB0GA1UdDgQWBBR8XQKEE9TMipuB
--zhccLikenEhjQjAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAKBggq
--hkjOPQQDAwNpADBmAjEAvvNhzwIQHWSVB7gYboiFBS+DCBeQyh+KTOgNG3qxrdWB
--CUfvO6wIBHxcmbHtRwfSAjEAnbpV/KlK6O3t5nYBQnvI+GDZjVGLVTv7jHvrZQnD
--+JbNR6iC8hZVdyR+EhCVBCyj
- -----END CERTIFICATE-----
- 
- # bfff8fd04433487d6a8aa60c1a29767a9fc2bbb05e420f713a13b992891d3893
 --- a/chrome/browser/extensions/api/extension_action/extension_action_api.cc
 +++ b/chrome/browser/extensions/api/extension_action/extension_action_api.cc
 @@ -60,6 +60,17 @@
@@ -3393,7 +3397,7 @@
              CHECK(tab_contents);
 --- a/chrome/browser/extensions/api/identity/web_auth_flow.cc
 +++ b/chrome/browser/extensions/api/identity/web_auth_flow.cc
-@@ -107,15 +107,11 @@
+@@ -100,12 +100,12 @@
  
  WebAuthFlow::~WebAuthFlow() {
    CHECK(!delegate_, base::NotFatalUntil::M161);
@@ -3403,18 +3407,16 @@
 -          : nullptr;
 -  if (popup_browser) {
 -    popup_browser->GetWindow()->Close();
--  } else if (web_contents()) {
--    // Explicitly close `web_contents()` if it's not displayed in any browser
--    // window.
 +  // Crest: closes only the page, never the window that shows it. Crest shows
 +  // the page as a tab beside the person's own, in the same Browser, which
 +  // closing the window would close with it. Chrome's popup holds nothing
 +  // else, so closing its only tab closes it too.
 +  if (web_contents()) {
-     web_contents()->Close();
++    web_contents()->Close();
    }
  
-@@ -499,13 +495,8 @@
+   CloseInfoBar();
+@@ -520,12 +520,9 @@
    // already observe Profile destruction, so we can just be silent here.
    delegate_ = nullptr;
  
@@ -3424,12 +3426,12 @@
 -          : nullptr;
 -  if (popup_browser) {
 -    popup_browser->GetWindow()->Close();
--  } else if (web_contents()) {
 +  // Crest: closes only the page, as the destructor does.
 +  if (web_contents()) {
-     web_contents()->Close();
++    web_contents()->Close();
    }
  
+   WebContentsObserver::Observe(nullptr);
 --- a/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
 +++ b/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
 @@ -882,7 +882,11 @@
@@ -3533,7 +3535,7 @@
  
 --- a/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
 +++ b/content/app_shim_remote_cocoa/web_contents_view_cocoa.mm
-@@ -242,7 +242,15 @@
+@@ -255,7 +255,15 @@
                          image:(NSImage*)image
                         offset:(NSPoint)offset
                   isPrivileged:(BOOL)isPrivileged {
@@ -3550,7 +3552,7 @@
      return;
    }
  
-@@ -341,6 +349,16 @@
+@@ -366,6 +374,16 @@
      return;
    }
  
@@ -3567,10 +3569,10 @@
    NSPoint localPoint = NSZeroPoint;
    if (self.window) {
      NSPoint basePoint = [self.window convertPointFromScreen:screenPoint];
-@@ -358,10 +376,6 @@
-       GetSanitizedFlippedPoint(screenPoint, screenFrame.size.height);
+@@ -384,10 +402,6 @@
  
-   _host->EndDrag(operation, local_point_f, screen_point_f);
+   _host->EndDrag(ui::DragDropTypes::NSDragOperationToDragOperation(operation),
+                  local_point_f, screen_point_f);
 -
 -  // The drag is complete. Disconnect the drag source.
 -  [_dragSource webContentsIsGone];
@@ -3682,3 +3684,27 @@
    auto* control = browser_view->toolbar_button_provider()->GetAppMenuControl();
    views::BubbleAnchor anchor =
        control ? control->GetAnchor() : views::BubbleAnchor();
+--- a/chrome/browser/ui/browser_window/internal/browser_window_features.cc
++++ b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
+@@ -77,6 +77,9 @@
+ #include "chrome/browser/ui/exclusive_access/browser_view_exclusive_access_context.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
+ #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
++#if BUILDFLAG(IS_MAC)
++#include "chrome/browser/ui/crest/crest_chrome_hooks.h"  // nogncheck
++#endif
+ #include "chrome/browser/ui/extensions/extension_installed_watcher.h"
+ #include "chrome/browser/ui/extensions/extension_side_panel_manager.h"
+ #include "chrome/browser/ui/find_bar/find_bar.h"
+@@ -822,6 +825,11 @@
+             *browser, browser->GetProfile(), browser,
+             browser->GetTabStripModel(), webui_browser_window->widget(),
+             webui_browser_window);
++#if BUILDFLAG(IS_MAC)
++  } else if (crest::IsEnabled()) {
++    exclusive_access_context_ =
++        crest::CreateExclusiveAccessContext(browser);
++#endif
+   }
+ 
+   exclusive_access_manager_ = std::make_unique<ExclusiveAccessManager>(

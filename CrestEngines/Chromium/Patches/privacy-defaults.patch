@@ -93,7 +93,7 @@
    registry->RegisterStringPref(prefs::kWebRTCUDPPortRange, std::string());
 --- a/components/autofill/core/common/autofill_prefs.cc
 +++ b/components/autofill/core/common/autofill_prefs.cc
-@@ -42,7 +42,8 @@
+@@ -69,7 +69,8 @@
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
    // Synced prefs. Used for cross-device choices, e.g., credit card Autofill.
    registry->RegisterBooleanPref(
@@ -103,7 +103,7 @@
        user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
    registry->RegisterIntegerPref(
        kAutofillLastVersionDeduped, 0,
-@@ -73,7 +74,8 @@
+@@ -99,8 +100,9 @@
        kAutofillHasSeenIban, false,
        user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
    registry->RegisterBooleanPref(
@@ -112,7 +112,8 @@
 +      kAutofillCreditCardEnabled, false,
        user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
    registry->RegisterBooleanPref(
-       kAutofillPaymentCvcStorage, true,
+       kAutofillOffersAndLoyaltyCardsEnabled, true,
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
 --- a/components/password_manager/core/browser/password_manager.cc
 +++ b/components/password_manager/core/browser/password_manager.cc
 @@ -547,10 +547,11 @@
@@ -138,18 +139,6 @@
 -      kCanMakePaymentEnabled, true,
 +      // Crest: pages can't ask whether a payment method is saved.
 +      kCanMakePaymentEnabled, false,
-       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
- }
- 
---- a/components/privacy_sandbox/privacy_sandbox_prefs.cc
-+++ b/components/privacy_sandbox/privacy_sandbox_prefs.cc
-@@ -23,7 +23,8 @@
-       prefs::kPrivacySandboxRelatedWebsiteSetsDataAccessAllowedInitialized,
-       false);
-   registry->RegisterBooleanPref(
--      prefs::kPrivacySandboxRelatedWebsiteSetsEnabled, true,
-+      // Crest: sites in a Related Website Set get no shared cookie access.
-+      prefs::kPrivacySandboxRelatedWebsiteSetsEnabled, false,
        user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
  }
  
