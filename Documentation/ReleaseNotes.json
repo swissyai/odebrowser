@@ -1803,6 +1803,10 @@
     "streaming-answers-extract-and-ane-semantic-pack": {
       "category": "new",
       "message": "Stream private on-device Command Bar answers, extract structured tables or compare Split View panes locally with @extract, optionally download an Apple Neural Engine semantic pack for cross-lingual @local recall, and prune MCP agent snapshots by goal."
+    },
+    "native-abi-autofill-preference-fixtures": {
+      "category": "internal",
+      "message": "Update C and C++ native ABI session fixtures for per-Space address and payment card autofill preferences."
     }
   }
 }
