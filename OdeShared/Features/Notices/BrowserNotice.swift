@@ -119,4 +119,26 @@ struct BrowserNotice: Equatable, Hashable {
             systemImage: "highlighter"
         )
     }
+
+    /// Confirmation after archiving a set of unrelated open tabs, with an Undo action.
+    static func archivedTabs(count: Int, undo: (@MainActor () -> Void)? = nil) -> BrowserNotice {
+        BrowserNotice(
+            message: count == 1
+                ? String(localized: "Archived 1 Tab")
+                : String(localized: "Archived \(count) Tabs"),
+            systemImage: "archivebox",
+            action: undo.map { BrowserNoticeAction(title: String(localized: "Undo"), perform: $0) }
+        )
+    }
+
+    /// Confirmation after restoring a set of tabs from archive or history, with an Undo action.
+    static func restoredTabs(count: Int, undo: (@MainActor () -> Void)? = nil) -> BrowserNotice {
+        BrowserNotice(
+            message: count == 1
+                ? String(localized: "Restored 1 Tab")
+                : String(localized: "Restored \(count) Tabs"),
+            systemImage: "arrow.uturn.backward.circle",
+            action: undo.map { BrowserNoticeAction(title: String(localized: "Undo"), perform: $0) }
+        )
+    }
 }

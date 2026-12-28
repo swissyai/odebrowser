@@ -26,31 +26,56 @@ internal sealed partial class Device {
     /// the whole group's history, and knows which tabs `playing` play media
     /// now.
     public Palette Palette(Guid windowId, Guid? asked, bool allowsInternalPages, DateTimeOffset now,
-        IReadOnlySet<Guid>? playing = null) {
+        IReadOnlySet<Guid>? playing = null, IReadOnlySet<Guid>? liveWork = null) {
         var window = Opened(windowId);
         var authority = Workspace(window.WorkspaceId);
-        Guid spaceId;
-        Guid? shown;
-        MeasurementSystem system;
-        lock (gate) {
-            spaceId = asked ?? window.ShownSpaceId;
-            shown = asked is null ? window.Tab(spaceId) : null;
-            system = measurement;
-        }
+        var (spaceId, shown, system) = ReadPaletteTarget(window, asked);
         var session = authority.Current;
-        var space = Available(session, spaceId);
-        if (space is not null && authority.IsLocked(space)) space = null;
+        var space = AvailableUnlockedSpace(authority, session, spaceId);
         var others = session.Spaces.Where(other => other.Id != spaceId && Available(session, other.Id) is not null).ToList();
-        var preferences = PersistentPreferences() ?? Persistent()?.Authority.Current.AppPreferences
-            ?? session.AppPreferences ?? AppPreferences.Default;
+        var lockedSpaces = others.Where(authority.IsLocked).Select(other => other.Id).ToHashSet();
+        var protectedTabs = CollectProtectedTabs(window.WorkspaceId, space, liveWork);
+        var preferences = ResolvePalettePreferences(session);
         var memory = MemoryOf(space is null ? spaceId : session.RecordsOwner(space).Id);
         bool isPrivate = authority.Kind.IsPrivate || authority.Kind.IsPractice;
+        var played = ResolvePlayedMediaReader(window.WorkspaceId, space, isPrivate);
+        return new(space is null ? null : session.Searched(space), shown, isPrivate,
+            allowsInternalPages, preferences, SearchCatalog, memory, others, now, zone: null, system, played, playing, lockedSpaces,
+            protectedTabs);
+    }
+
+    private (Guid SpaceId, Guid? Shown, MeasurementSystem System) ReadPaletteTarget(Window window, Guid? asked) {
+        lock (gate) {
+            var spaceId = asked ?? window.ShownSpaceId;
+            return (spaceId, asked is null ? window.Tab(spaceId) : null, measurement);
+        }
+    }
+
+    private static SpaceState? AvailableUnlockedSpace(NativeSessionAuthority authority, SessionState session, Guid spaceId) {
+        var space = Available(session, spaceId);
+        return space is not null && authority.IsLocked(space) ? null : space;
+    }
+
+    private AppPreferences ResolvePalettePreferences(SessionState session) =>
+        PersistentPreferences() ?? Persistent()?.Authority.Current.AppPreferences
+            ?? session.AppPreferences ?? AppPreferences.Default;
+
+    private Func<IReadOnlyList<PlayedMedia>>? ResolvePlayedMediaReader(Guid workspaceId, SpaceState? space, bool isPrivate) {
         // What played shows only where the window's own workspace keeps the
         // history, as its history rows do: never in a private or Blank Window.
-        bool keepsHistory = Persistent() is (var persistent, _) && persistent == window.WorkspaceId;
-        Func<IReadOnlyList<PlayedMedia>>? played = space is null || isPrivate || !keepsHistory ? null : () => PlayedMedia(space, MediaReadLimit);
-        return new(space is null ? null : session.Searched(space), shown, isPrivate,
-            allowsInternalPages, preferences, SearchCatalog, memory, others, now, zone: null, system, played, playing);
+        bool keepsHistory = Persistent() is (var persistent, _) && persistent == workspaceId;
+        return space is null || isPrivate || !keepsHistory ? null : () => PlayedMedia(space, MediaReadLimit);
+    }
+
+    private HashSet<Guid> CollectProtectedTabs(Guid workspaceId, SpaceState? space, IReadOnlySet<Guid>? liveWork) {
+        HashSet<Guid> protectedTabs = [];
+        if (liveWork is not null) protectedTabs.UnionWith(liveWork);
+        protectedTabs.UnionWith(OnScreenTabs(workspaceId));
+        protectedTabs.UnionWith(AgentTabs);
+        if (space is not null)
+            foreach (var tab in space.Tabs)
+                if (tab.KeepsPageLoaded) protectedTabs.Add(tab.Id);
+        return protectedTabs;
     }
 
     /// The rule that would refuse `intent` in `authority` now, or null when it

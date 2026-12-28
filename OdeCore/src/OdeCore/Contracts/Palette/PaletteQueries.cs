@@ -81,10 +81,16 @@ public sealed record PaletteGroup(PaletteSection Section, IReadOnlyList<PaletteR
 /// `HttpFallback` is the http address that loads instead when `Address`, the
 /// https address Ode chose for a site typed without a scheme, can't be
 /// reached; a row that opens an address the Space holds has none.
+/// `BatchAction` holds the exact tab IDs and addresses an explicit reversible
+/// restore or archive row acts on, or null for single-target rows.
+/// `KeepsDetail` preserves `Subtitle` verbatim as the row's visible detail
+/// (for domain, local time, profile identity, or preview evidence) rather than
+/// collapsing an address row's detail to its bare host.
 public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtitle, string Symbol, Guid? SubjectId, Guid? TabId,
     string? Address, ShortcutCommand? Command, SearchProvider? Provider, string? SettingsPage, PaletteScope? Scope, PaletteReason? Reason,
     AnswerCard? Answer = null, string? TopResult = null, PaletteCard? Card = null, PaletteEmphasis? Emphasis = null,
-    bool ContinuesMedia = false, bool SearchesDefault = false, string? HttpFallback = null) {
+    bool ContinuesMedia = false, bool SearchesDefault = false, string? HttpFallback = null, PaletteBatchAction? BatchAction = null,
+    bool KeepsDetail = false) {
     #region Variables
 
     /// Whether the row opens Settings itself, on its first page, rather than
@@ -101,9 +107,43 @@ public sealed record PaletteRow(PaletteRowKind Kind, string Title, string Subtit
     internal static PaletteRow Of(PaletteRowKind kind, string title, string subtitle, string? symbol = null, Guid? subject = null,
         Guid? tab = null, string? address = null, ShortcutCommand? command = null, SearchProvider? provider = null, string? page = null,
         PaletteScope? scope = null, PaletteReason? reason = null, AnswerCard? answer = null, string? topResult = null,
-        PaletteCard? card = null, string? httpFallback = null) =>
+        PaletteCard? card = null, string? httpFallback = null, PaletteBatchAction? batchAction = null, bool keepsDetail = false) =>
         new(kind, title, subtitle, symbol ?? kind.Symbol, subject, tab, address, command, provider, page, scope, reason, answer, topResult,
-            card, HttpFallback: httpFallback);
+            card, HttpFallback: httpFallback, BatchAction: batchAction, KeepsDetail: keepsDetail);
+
+    #endregion
+}
+
+/// The exact tab IDs and addresses an explicit palette batch row acts on when
+/// activated: archived tab IDs and history URLs to restore for a `RestoreSet`
+/// row, or open tab IDs to archive for an `ArchiveSet` row.
+public sealed record PaletteBatchAction(string Label, IReadOnlyList<Guid> TabIds, IReadOnlyList<string> Addresses,
+    int AlreadyOpenCount = 0, int KeptCount = 0) {
+    #region Variables
+
+    /// Collections are owned when constructed or replaced on a copy.
+    public IReadOnlyList<Guid> TabIds {
+        get;
+        init => field = [.. value];
+    } = [.. TabIds];
+
+    public IReadOnlyList<string> Addresses {
+        get;
+        init => field = [.. value];
+    } = [.. Addresses];
+
+    #endregion
+
+    #region Actions - Equality
+
+    public bool Equals(PaletteBatchAction? other) => ReferenceEquals(this, other) || other is not null
+        && Label == other.Label
+        && AlreadyOpenCount == other.AlreadyOpenCount
+        && KeptCount == other.KeptCount
+        && TabIds.SequenceEqual(other.TabIds)
+        && Addresses.SequenceEqual(other.Addresses);
+
+    public override int GetHashCode() => HashCode.Combine(Label, TabIds.Count, Addresses.Count, AlreadyOpenCount, KeptCount);
 
     #endregion
 }

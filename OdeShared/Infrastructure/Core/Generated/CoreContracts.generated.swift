@@ -1269,6 +1269,13 @@ struct ArchiveInvalid: Equatable, Sendable {
     }
 }
 
+struct ArchiveTabs: Intent, SessionIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let windowID: UUID
+    let spaceID: UUID
+    let tabIDs: [UUID]
+}
+
 struct ArchiveTooLarge: Equatable, Sendable {
     var message: LocalizedStringResource {
         LocalizedStringResource("This file is larger than Ode’s 50 MB import limit.")
@@ -5258,6 +5265,14 @@ struct PaletteAnswer: Equatable, Sendable {
     let keepsQueryPrivate: Bool
 }
 
+struct PaletteBatchAction: Equatable, Sendable {
+    var label: String
+    var tabIDs: [UUID]
+    var addresses: [String]
+    var alreadyOpenCount: Int
+    var keptCount: Int
+}
+
 struct PaletteCard: Equatable, Sendable {
     var kind: PaletteCardKind
     var title: String
@@ -5405,6 +5420,8 @@ struct PaletteRow: Equatable, Sendable {
     let continuesMedia: Bool
     let searchesDefault: Bool
     let httpFallback: String?
+    let batchAction: PaletteBatchAction?
+    let keepsDetail: Bool
 
     /// The fields of a `PaletteRow` alone, as a platform builds one to send. The
     /// core resolves the rest when it reads it.
@@ -5428,6 +5445,8 @@ struct PaletteRow: Equatable, Sendable {
         var continuesMedia: Bool
         var searchesDefault: Bool
         var httpFallback: String?
+        var batchAction: PaletteBatchAction?
+        var keepsDetail: Bool
     }
 
     /// The record's fields alone, as a platform sends it back.
@@ -5451,7 +5470,9 @@ struct PaletteRow: Equatable, Sendable {
             emphasis: emphasis,
             continuesMedia: continuesMedia,
             searchesDefault: searchesDefault,
-            httpFallback: httpFallback
+            httpFallback: httpFallback,
+            batchAction: batchAction,
+            keepsDetail: keepsDetail
         )
     }
 }
@@ -6159,6 +6180,16 @@ struct RestoreTabHistory: Intent, PageIntent, Equatable, Sendable {
     let spaceID: UUID
     let tabID: UUID
     let archive: Data
+}
+
+struct RestoreTabSet: Intent, SessionIntent, Equatable, Sendable {
+    let workspaceID: UUID
+    let windowID: UUID
+    let spaceID: UUID
+    let archivedTabIDs: [UUID]
+    let addresses: [String]
+    let openTabIDs: [UUID]
+    let previousOrder: [UUID]
 }
 
 struct ResumeDownload: Intent, DownloadIntent, Equatable, Sendable {
@@ -16828,6 +16859,24 @@ struct PaletteActivation: Hashable, Sendable {
         opensWhereKeysChoose: false
     )
     static let runsCard = PaletteActivation(tag: 10, name: "runsCard", closesPalette: true, opensWhereKeysChoose: true)
+    static let opensAddressInSpace = PaletteActivation(
+        tag: 11,
+        name: "opensAddressInSpace",
+        closesPalette: true,
+        opensWhereKeysChoose: false
+    )
+    static let restoresTabSet = PaletteActivation(
+        tag: 12,
+        name: "restoresTabSet",
+        closesPalette: true,
+        opensWhereKeysChoose: false
+    )
+    static let archivesTabSet = PaletteActivation(
+        tag: 13,
+        name: "archivesTabSet",
+        closesPalette: true,
+        opensWhereKeysChoose: false
+    )
 
     static let all: [PaletteActivation] = [
         switchesToTab,
@@ -16840,7 +16889,10 @@ struct PaletteActivation: Hashable, Sendable {
         copiesAnswer,
         entersScope,
         runsAnswer,
-        runsCard
+        runsCard,
+        opensAddressInSpace,
+        restoresTabSet,
+        archivesTabSet
     ]
 
     static func named(_ name: String?) -> PaletteActivation? {
@@ -16995,6 +17047,14 @@ struct PaletteCardKind: Hashable, Sendable {
         copiesValue: false,
         looksUpTerm: false
     )
+    static let localNote = PaletteCardKind(
+        tag: 8,
+        name: "localNote",
+        label: LocalizedStringResource("Local"),
+        symbol: "magnifyingglass.circle",
+        copiesValue: false,
+        looksUpTerm: false
+    )
 
     static let all: [PaletteCardKind] = [
         conversion,
@@ -17004,7 +17064,8 @@ struct PaletteCardKind: Hashable, Sendable {
         calculation,
         translation,
         generativeAnswer,
-        clarification
+        clarification,
+        localNote
     ]
 
     static func named(_ name: String?) -> PaletteCardKind? {
@@ -17520,6 +17581,39 @@ struct PaletteRowKind: Hashable, Sendable {
         forgetsFromHistory: false,
         titleLeadShare: nil
     )
+    static let openInSpace = PaletteRowKind(
+        tag: 17,
+        name: "openInSpace",
+        symbol: "arrow.up.forward.square",
+        action: LocalizedStringResource("Open in Space"),
+        label: LocalizedStringResource("Identity"),
+        isPrimary: true,
+        activation: PaletteActivation.opensAddressInSpace,
+        forgetsFromHistory: false,
+        titleLeadShare: nil
+    )
+    static let restoreSet = PaletteRowKind(
+        tag: 18,
+        name: "restoreSet",
+        symbol: "arrow.uturn.backward.circle",
+        action: LocalizedStringResource("Restore"),
+        label: LocalizedStringResource("Restore"),
+        isPrimary: true,
+        activation: PaletteActivation.restoresTabSet,
+        forgetsFromHistory: false,
+        titleLeadShare: nil
+    )
+    static let archiveSet = PaletteRowKind(
+        tag: 19,
+        name: "archiveSet",
+        symbol: "archivebox",
+        action: LocalizedStringResource("Archive"),
+        label: LocalizedStringResource("Organize"),
+        isPrimary: true,
+        activation: PaletteActivation.archivesTabSet,
+        forgetsFromHistory: false,
+        titleLeadShare: nil
+    )
 
     static let all: [PaletteRowKind] = [
         openAddress,
@@ -17538,7 +17632,10 @@ struct PaletteRowKind: Hashable, Sendable {
         pasteAndGo,
         scope,
         answer,
-        card
+        card,
+        openInSpace,
+        restoreSet,
+        archiveSet
     ]
 
     static func named(_ name: String?) -> PaletteRowKind? {
@@ -17679,8 +17776,18 @@ struct PaletteScope: Hashable, Sendable {
         words: ["help", "ode"],
         color: BrandColor(red: 0.8705882352941177, green: 0.3058823529411765, blue: 0.29411764705882354, alpha: 1)
     )
+    static let local = PaletteScope(
+        tag: 6,
+        name: "local",
+        keyword: "@local",
+        title: LocalizedStringResource("Local"),
+        symbol: "lock.shield",
+        source: PaletteSource.scopes,
+        words: [],
+        color: nil
+    )
 
-    static let all: [PaletteScope] = [tabs, saved, history, actions, spaces, help]
+    static let all: [PaletteScope] = [tabs, saved, history, actions, spaces, help, local]
 
     static func named(_ name: String?) -> PaletteScope? {
         all.first { $0.name == name }
@@ -17821,6 +17928,14 @@ struct PaletteSection: Hashable, Sendable {
     )
     static let answer = PaletteSection(tag: 11, name: "answer", title: nil, limit: 1, restingLimit: 0, scopedLimit: 8)
     static let card = PaletteSection(tag: 12, name: "card", title: nil, limit: 1, restingLimit: 0, scopedLimit: 0)
+    static let preview = PaletteSection(
+        tag: 13,
+        name: "preview",
+        title: LocalizedStringResource("Would Archive"),
+        limit: 8,
+        restingLimit: 0,
+        scopedLimit: 0
+    )
 
     static let all: [PaletteSection] = [
         intent,
@@ -17835,7 +17950,8 @@ struct PaletteSection: Hashable, Sendable {
         archived,
         results,
         answer,
-        card
+        card,
+        preview
     ]
 
     static func named(_ name: String?) -> PaletteSection? {

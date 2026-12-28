@@ -61,6 +61,9 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
             runApplicationAction: BrowserMacApplicationAction.runFromMenu,
             switchSpace: selectSpace,
             reopenArchivedTab: reopenArchivedTab,
+            openAddressInSpace: openAddressInSpace,
+            didRestoreTabSet: didRestoreTabSet,
+            didArchiveTabSet: didArchiveTabSet,
             copy: copy,
             copyInline: copyInline,
             didGoSomewhere: { [chrome] in chrome.walkthrough?.wentSomewhereFromCommandBar() },
@@ -80,6 +83,44 @@ struct BrowserCommandActions: BrowserNumberedSelectionPerformer {
     func reopenArchivedTab(_ id: UUID) {
         browser.restoreArchivedTab(id)
         pages.select()
+    }
+
+    /// Opens `url` in explicit unlocked Space `spaceID`, switching to that
+    /// Space and loading the page without disturbing the current Space's tab.
+    func openAddressInSpace(_ url: URL, spaceID: UUID) -> Bool {
+        guard browser.openAddress(url, in: spaceID) else { return false }
+        pages.select()
+        pages.load(url)
+        return true
+    }
+
+    /// Selects the restored tab and offers a reversible Undo notice.
+    func didRestoreTabSet(in spaceID: UUID, undoTabIDs: [UUID], count: Int) {
+        pages.select()
+        chrome.showNotice(
+            .restoredTabs(count: count) { [browser, pages] in
+                guard browser.selectedSpaceID == spaceID, browser.archiveTabs(undoTabIDs, in: spaceID) else { return }
+                pages.reconcile()
+                pages.select()
+            })
+    }
+
+    /// Reconciles pages after archiving unrelated tabs and offers a reversible
+    /// Undo notice that restores the exact archived tabs.
+    func didArchiveTabSet(in spaceID: UUID, tabIDs: [UUID], previousOrder: [UUID]) {
+        pages.reconcile()
+        pages.select()
+        chrome.showNotice(
+            .archivedTabs(count: tabIDs.count) { [browser, pages] in
+                guard browser.selectedSpaceID == spaceID,
+                    browser.restoreTabSet(
+                        archivedTabIDs: tabIDs, addresses: [], openTabIDs: [], previousOrder: previousOrder, in: spaceID
+                    )
+                else {
+                    return
+                }
+                pages.select()
+            })
     }
 
     /// Whether the page the page commands act on shows a site, whose data

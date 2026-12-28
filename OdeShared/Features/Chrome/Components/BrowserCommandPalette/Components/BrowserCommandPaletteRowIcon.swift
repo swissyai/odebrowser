@@ -24,7 +24,9 @@ struct BrowserCommandPaletteRowIcon: View {
                         tabID: tab.id,
                         scale: BrowserCommandPaletteMetrics.rowFaviconSize / TabFaviconMetrics.defaultSize)
                 }
-            } else if row.kind == .space, let space = row.subjectID.flatMap(model.browser.spaceModel) {
+            } else if row.kind == .space || row.kind == .openInSpace,
+                let space = row.subjectID.flatMap(model.browser.spaceModel)
+            {
                 BrowserSpaceIcon(
                     space: space, form: .tile, size: BrowserCommandPaletteMetrics.rowIconContainerSize)
             } else if row.searchesDefault {

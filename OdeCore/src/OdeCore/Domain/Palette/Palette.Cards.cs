@@ -120,7 +120,8 @@ public sealed partial class Palette {
     }
 
     private bool KeepsQueryPrivate(string text) =>
-        TranslationLookup.IsExplicit(text) || GenerativeAnswerLookup.KeepsPrivate(text, Preferences);
+        TranslationLookup.IsExplicit(text) || GenerativeAnswerLookup.KeepsPrivate(text, Preferences)
+        || LocalIntent.KeepsPrivate(text) || PaletteNotation.IsPrivatePrefix(context, text);
 
     private PaletteAnswer WithLookups(PaletteAnswer answer, PaletteQuery query, PaletteRow? intent, PaletteCandidate? lead,
         LocalAnswer local, bool hasCard, PaletteTranslationLookup? translation, PaletteGenerativeLookup? generative) {

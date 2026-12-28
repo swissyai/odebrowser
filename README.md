@@ -1,14 +1,59 @@
+<p align="center"><img src="HelpCenter/static/img/ode-logo.svg" width="76" height="76" alt=""></p>
+
 # Ode
 
-A Mac browser built for people moving from Arc, and for the coding agents they work with.
+A Mac browser for picking up where you left off. Keep a project in its own Space, read two pages side by side, and find the tab you remember by a few words from its title.
 
-Ode is open source under the [Mozilla Public License 2.0](LICENSE).
+[Get Ode](https://odebrowser.com/) · [Coming from Arc](HelpCenter/docs/getting-started/coming-from-arc.md) · [Help](HelpCenter/docs) · [Build](#build-from-source)
 
-## Get Ode
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Documentation/Images/space-reading-dark.png">
+  <img src="Documentation/Images/space-reading-light.png" alt="A Reading Space with Ode to a Nightingale open and two reference tabs in the sidebar." width="100%">
+</picture>
 
-Visit [odebrowser.com](https://odebrowser.com/) for downloads and current availability.
-Ode requires an Apple silicon Mac with macOS 26.1 or later.
-See the [installation guide](HelpCenter/docs/getting-started/install-and-update-mac.md) for setup and updates.
+*Reading Space concept from the Ode website artwork. The layout is illustrative and may differ from the released app.*
+
+Ode requires an Apple silicon Mac running macOS 26.1 or later. See [installation and updates](HelpCenter/docs/getting-started/install-and-update-mac.md) for the public release. This README also covers work in development.
+
+## Keep your place
+
+**Give a project a Space.** Pin the pages you use every day and save the rest in folders. Each [Space](HelpCenter/docs/spaces/spaces-and-isolation.md) starts with its own sign-ins and history. A [Sub-Space](HelpCenter/docs/spaces/sub-spaces.md) keeps a separate set of tabs while sharing accounts, history and extensions with its group.
+
+**Read around a subject.** Open a poem, then Option-click a biography in the sidebar to put them in [Split View](HelpCenter/docs/tabs/split-view.md). For a quick detour, use [Peek](HelpCenter/docs/browsing/peek-and-quick-window.md). Hold Control and press Tab to cycle back through recent tabs.
+
+**Find a page again.** Press Command-T and type a few words in the [Command Bar](HelpCenter/docs/browsing/command-palette.md). You can jump to an open tab, reopen a page from history or search the web. To change the address of the current tab, press Command-L.
+
+### Bring back a project · in development
+
+Try typing `@local Bring back everything I was working on for Turner` in a development build with matching tabs. Enable Archived Tabs in Command Bar settings to include archived pages. In the example below, two pages are already open. Review the two others before choosing **Restore**.
+
+<img src="Documentation/Images/command-bar-restore.png" width="680" alt="Bring back Turner? The Command Bar offers to restore an archived budget and a kickoff page from history, leaving two open tabs alone.">
+
+*Actual macOS Command Bar results rendered by the development test target with sample data. This is one component of the app.*
+
+Use `@local` to keep the query out of web suggestions. Ordinary searches can use a search provider. Opening a result can still contact the site.
+
+## Choose an engine for a page
+
+Use **Page → Open Page in WebKit** for Reader or supported protected video. Choose **Open Page in Chromium** for a Chrome extension. Changing engines reloads the page, so save drafts first. Each engine keeps its own sign-ins. Chrome extensions run only on Chromium pages in regular windows. Use **Site Controls → Opens in** to remember a choice for a site.
+
+See the [engine guide](HelpCenter/docs/browsing/engines.md), [extension compatibility notes](HelpCenter/docs/extensions/compatibility.md) and [native companion limits](HelpCenter/docs/extensions/native-companion-limits.md) before relying on a particular extension.
+
+## Move from Arc at your own pace
+
+[The import guide](HelpCenter/docs/getting-started/move-to-ode.md) covers Arc and other browsers. Keep your original browser and its data until you have checked each Space, pinned and saved tabs, folders and history after reopening Ode. Check extensions and sign-ins separately.
+
+For missing tabs, choose **File → Restore from an Earlier Copy**. [Recovery copies](HelpCenter/docs/privacy/backups-and-recovery.md) and [portable exports](#export-format) serve different purposes. Exports leave out passwords, cookies and extensions.
+
+## Privacy and tools
+
+- Ode includes ad and tracker blocking, sleeping tabs and controls for site permissions.
+- Optional intelligence is off by default. Options include Apple’s on-device model, a model on your Mac and your own ChatGPT plan.
+- The bundled `ode-browser` helper connects coding agents such as Claude Code and Codex through MCP. Choose which Spaces they can use. Sub-Spaces share that choice with their group.
+
+## Help and contribute
+
+Ode is open source under the [Mozilla Public License 2.0](LICENSE). Read [Support](SUPPORT.md) for private feedback options, [search issues](https://github.com/swissyai/odebrowser/issues), [file a report](https://github.com/swissyai/odebrowser/issues/new/choose) or [contribute](CONTRIBUTING.md). [Not planned](Documentation/NotPlanned.md) explains past decisions and alternatives.
 
 ## An ode to Arc
 
@@ -19,26 +64,6 @@ Ode is built from [Crest](https://github.com/pauljoda/Crest), a great open-sourc
 We also admire [Dia](https://www.diabrowser.com/) and its approach to AI in the browser. Explore their work, try what suits you, and use the browser you enjoy.
 
 Ode is independent, and is not affiliated with or endorsed by Crest, Paul Davis, Arc, Dia or The Browser Company.
-
-## Help and contribute
-
-- Read the [help guides](HelpCenter/docs) or see [Support](SUPPORT.md) for GitHub and private feedback options.
-- [Search GitHub issues](https://github.com/swissyai/odebrowser/issues) or [report a bug or request a feature](https://github.com/swissyai/odebrowser/issues/new/choose).
-- [Build from source](#build-from-source) or [contribute](CONTRIBUTING.md).
-
-## Features
-
-- Spaces, each its own browsing profile with isolated cookies, history and passwords, and Sub-Spaces that share one profile
-- Up to 24 pinned tabs per Space, Today tabs, nested folders, local-first RSS/Atom and GitHub Live Folders, Split View, Peek, Quick Window and hold-to-cycle `Control-Tab` switcher
-- Arc import: Spaces, pinned tabs, favorites, Today tabs, folders, the archive, recent history, saved passwords and sign-ins
-- Imports from Chrome, Brave, Dia, Edge and other Chromium browsers, Safari, Firefox and Zen: profiles or Spaces, bookmarks, open and pinned tabs, and history; passwords from Chromium browsers through their Keychain item
-- Command Bar with search shortcuts and tab-to-search
-- Chromium and WebKit engines; Chrome Web Store extensions on Chromium
-- Ad and tracker blocking on every page, on by default, with Off, Balanced and Strict levels, your own filter lists and Block Element; sleeping tabs, memory pressure handling
-- Agents: Claude Code, Codex, Pi, OpenClaw, Hermes and any MCP client connect through the bundled `ode-browser` helper, limited to the Spaces the person allows, with gates for sensitive fields, new sites and downloads
-- Optional intelligence, off by default: Apple's on-device model, a model on the same Mac, or the person's own ChatGPT plan
-
-Requests Ode has decided against, with the reasons and what to do instead: [Not planned](Documentation/NotPlanned.md).
 
 ## Export format
 

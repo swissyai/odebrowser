@@ -731,6 +731,19 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
     /// narrows it, to a provider or a scope, leaves it open.
     func activate(_ row: PaletteRow) {
         guard isActive, shownSequence == sequence else { return }
+        if row.batchAction != nil || row.kind == .openInSpace {
+            // Recompute the action after a Space switch, navigation, lock, preference
+            // change or new live page activity. A changed preview needs a fresh choice.
+            guard let space, isCompletionSourceAvailable, browser.selectedSpaceID == space.id,
+                browser.selectedTabID(in: space.id) == selectedTabID,
+                items.contains(where: { $0.row == row }),
+                let current = try? browser.core.query(question(for: query)),
+                current.groups.contains(where: { $0.rows.contains(row) })
+            else {
+                requestAnswer()
+                return
+            }
+        }
         let activation = row.kind.activation
         let typed = query
         guard let result = BrowserCommandPaletteActivation.of(activation)?.run(row, self),
@@ -856,6 +869,47 @@ final class BrowserCommandPaletteModel: BrowserCommandPaletteCardImagePresenting
         if selectedTabID == nil { return availableDestination?.openURL(url) ?? false }
         guard let sourceAssignment = availableSourceAssignment else { return false }
         return openURLAction(sourceAssignment, url, opening)
+    }
+
+    /// Opens `address` in the explicit unlocked Space `spaceID`, keeping the
+    /// current tab intact and refusing private or practice windows.
+    func openInSpace(_ spaceID: UUID?, address: String?) -> Bool {
+        guard isCompletionSourceAvailable, browser.workspaceModel?.kind.isPractice != true,
+            !browser.isPrivateBrowsing, let spaceID, let url = address.flatMap(URL.init(string:))
+        else { return false }
+        if let handled = commands?.openAddressInSpace(url, spaceID: spaceID) { return handled }
+        return browser.openAddress(url, in: spaceID)
+    }
+
+    /// Restores the archived tabs and opens the history URLs named by `batch`
+    /// in the palette's Space in one atomic turn.
+    func restoreTabSet(_ batch: PaletteBatchAction?) -> Bool {
+        guard isCompletionSourceAvailable, browser.workspaceModel?.kind.isPractice != true,
+            let space, let batch, !batch.tabIDs.isEmpty || !batch.addresses.isEmpty
+        else { return false }
+        let existing = Set(space.tabs.models.map(\.id))
+        let openTabIDs = batch.addresses.map { _ in UUID() }
+        guard
+            browser.restoreTabSet(
+                archivedTabIDs: batch.tabIDs, addresses: batch.addresses, openTabIDs: openTabIDs, in: space.id)
+        else { return false }
+        let added = Set(space.tabs.models.map(\.id)).subtracting(existing)
+        let undoIDs = (batch.tabIDs + openTabIDs).filter { added.contains($0) }
+        guard !undoIDs.isEmpty else { return false }
+        commands?.didRestoreTabSet(in: space.id, undoTabIDs: undoIDs, count: undoIDs.count)
+        return true
+    }
+
+    /// Archives the previewed unrelated open tabs named by `batch` in one
+    /// atomic turn, keeping pinned, saved, and current-project tabs untouched.
+    func archiveTabSet(_ batch: PaletteBatchAction?) -> Bool {
+        guard isCompletionSourceAvailable, browser.workspaceModel?.kind.isPractice != true,
+            let space, let batch, !batch.tabIDs.isEmpty
+        else { return false }
+        let previousOrder = space.tabs.models.map(\.id)
+        guard browser.archiveTabs(batch.tabIDs, in: space.id) else { return false }
+        commands?.didArchiveTabSet(in: space.id, tabIDs: batch.tabIDs, previousOrder: previousOrder)
+        return true
     }
 
     /// Where `row` opens while the person holds the keys they hold: where the

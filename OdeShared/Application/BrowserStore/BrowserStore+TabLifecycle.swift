@@ -137,6 +137,32 @@ extension BrowserStore {
         return family.perform(opening, from: self) != nil
     }
 
+    /// Archives the named open tabs of `spaceID` in one atomic, reversible turn.
+    @discardableResult
+    func archiveTabs(_ tabIDs: [UUID], in spaceID: UUID) -> Bool {
+        guard !tabIDs.isEmpty else { return false }
+        let archiving = ArchiveTabs(
+            workspaceID: family.workspaceID, windowID: windowID, spaceID: spaceID, tabIDs: tabIDs)
+        return family.perform(archiving, from: self) != nil
+    }
+
+    /// Restores the archived tabs and opens the addresses of a previewed set
+    /// into `spaceID` in one atomic turn.
+    @discardableResult
+    func restoreTabSet(
+        archivedTabIDs: [UUID],
+        addresses: [String],
+        openTabIDs: [UUID],
+        previousOrder: [UUID] = [],
+        in spaceID: UUID
+    ) -> Bool {
+        guard !archivedTabIDs.isEmpty || !addresses.isEmpty else { return false }
+        let restoring = RestoreTabSet(
+            workspaceID: family.workspaceID, windowID: windowID, spaceID: spaceID,
+            archivedTabIDs: archivedTabIDs, addresses: addresses, openTabIDs: openTabIDs, previousOrder: previousOrder)
+        return family.perform(restoring, from: self) != nil
+    }
+
 }
 
 // MARK: - Metadata

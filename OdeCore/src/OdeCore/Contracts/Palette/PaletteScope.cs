@@ -22,8 +22,13 @@ public sealed class PaletteScope {
     /// "ode" and Tab enter, or "?" and a space.
     public static readonly PaletteScope Help = new(name: "help", keyword: "@help", title: "Ode Help", symbol: "questionmark.circle",
         source: PaletteSource.Answers, words: ["help", "ode"], color: new(222 / 255.0, 78 / 255.0, 75 / 255.0));
+    /// Explicit private local-only scope (`@local`), keeping every keystroke
+    /// on this device with zero remote suggestions, web lookups, or habit
+    /// learning.
+    public static readonly PaletteScope Local = new(name: "local", keyword: "@local", title: "Local", symbol: "lock.shield",
+        source: PaletteSource.Scopes);
 
-    public static IReadOnlyList<PaletteScope> All { get; } = [Tabs, Saved, History, Actions, Spaces, Help];
+    public static IReadOnlyList<PaletteScope> All { get; } = [Tabs, Saved, History, Actions, Spaces, Help, Local];
 
     #endregion
 

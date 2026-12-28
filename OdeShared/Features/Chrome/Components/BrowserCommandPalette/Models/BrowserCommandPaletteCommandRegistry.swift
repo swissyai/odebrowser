@@ -49,6 +49,9 @@ struct BrowserCommandPaletteCommandRegistry {
     private let applicationActions: [String]
     private let spaceSwitcher: (UUID) -> Void
     private let archiveReopener: (UUID) -> Void
+    private let addressInSpaceOpener: ((URL, UUID) -> Bool)?
+    private let tabSetRestoredHandler: ((UUID, [UUID], Int) -> Void)?
+    private let tabSetArchivedHandler: ((UUID, [UUID], [UUID]) -> Void)?
     private let copier: ((String) -> Void)?
     private let inlineCopier: ((String) -> Bool)?
     /// Reports a successful card copy without exposing its query or value.
@@ -80,6 +83,9 @@ struct BrowserCommandPaletteCommandRegistry {
         runApplicationAction: ((String) -> Bool)? = nil,
         switchSpace: @escaping (UUID) -> Void = { _ in },
         reopenArchivedTab: @escaping (UUID) -> Void = { _ in },
+        openAddressInSpace: ((URL, UUID) -> Bool)? = nil,
+        didRestoreTabSet: ((UUID, [UUID], Int) -> Void)? = nil,
+        didArchiveTabSet: ((UUID, [UUID], [UUID]) -> Void)? = nil,
         copy: ((String) -> Void)? = nil,
         copyInline: ((String) -> Bool)? = nil,
         didCopyCard: @escaping (PaletteCardKind) -> Void = { _ in },
@@ -109,6 +115,9 @@ struct BrowserCommandPaletteCommandRegistry {
         applicationActionRunner = runApplicationAction
         spaceSwitcher = switchSpace
         archiveReopener = reopenArchivedTab
+        addressInSpaceOpener = openAddressInSpace
+        tabSetRestoredHandler = didRestoreTabSet
+        tabSetArchivedHandler = didArchiveTabSet
         copier = copy
         inlineCopier = copyInline
         self.didCopyCard = didCopyCard
@@ -200,6 +209,21 @@ struct BrowserCommandPaletteCommandRegistry {
 
     func reopenArchivedTab(_ id: UUID) {
         archiveReopener(id)
+    }
+
+    /// Opens `url` in explicit Space `spaceID` when the presenting shell
+    /// supplies page-loading coordination; returns nil when callers should
+    /// fall back directly to `BrowserStore.openAddress`.
+    func openAddressInSpace(_ url: URL, spaceID: UUID) -> Bool? {
+        addressInSpaceOpener?(url, spaceID)
+    }
+
+    func didRestoreTabSet(in spaceID: UUID, undoTabIDs: [UUID], count: Int) {
+        tabSetRestoredHandler?(spaceID, undoTabIDs, count)
+    }
+
+    func didArchiveTabSet(in spaceID: UUID, tabIDs: [UUID], previousOrder: [UUID]) {
+        tabSetArchivedHandler?(spaceID, tabIDs, previousOrder)
     }
 
     /// Existing Return activations may report through the window's notice.

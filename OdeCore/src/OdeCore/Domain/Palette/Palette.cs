@@ -57,20 +57,23 @@ public sealed partial class Palette {
     /// measurement words in `measurement`, US customary unless one is named.
     public Palette(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, AppPreferences app,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
-        MeasurementSystem? measurement = null)
-        : this(space, shownTabId, isPrivate, allowsInternalPages, app, catalog, memory, spaces, now, zone, measurement, playedMedia: null) { }
+        MeasurementSystem? measurement = null, IReadOnlySet<Guid>? lockedSpaces = null, IReadOnlySet<Guid>? protectedTabs = null)
+        : this(space, shownTabId, isPrivate, allowsInternalPages, app, catalog, memory, spaces, now, zone, measurement,
+            playedMedia: null, playing: null, lockedSpaces: lockedSpaces, protectedTabs: protectedTabs) { }
 
     /// The palette as above, offering to go back to what `playedMedia` reads
-    /// the Space played, where the tabs `playing` play media now.
+    /// the Space played, where the tabs `playing` play media now, knowing
+    /// which other Spaces are locked and which tabs hold protected live state.
     internal Palette(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, AppPreferences app,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone,
-        MeasurementSystem? measurement, Func<IReadOnlyList<PlayedMedia>>? playedMedia, IReadOnlySet<Guid>? playing = null) {
+        MeasurementSystem? measurement, Func<IReadOnlyList<PlayedMedia>>? playedMedia, IReadOnlySet<Guid>? playing = null,
+        IReadOnlySet<Guid>? lockedSpaces = null, IReadOnlySet<Guid>? protectedTabs = null) {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(memory);
         ArgumentNullException.ThrowIfNull(spaces);
         context = new(space, shownTabId, isPrivate, allowsInternalPages, app.Palette, catalog, memory, spaces, now, zone, measurement,
-            playedMedia, playing);
+            playedMedia, playing, lockedSpaces, protectedTabs);
     }
 
     #endregion
@@ -88,6 +91,15 @@ public sealed partial class Palette {
         if (question.Provider is { } provider) return Emphasized(ProviderSearching(provider, query, question), query);
         if (question.Scope is { } scope) return Emphasized(Scoped(scope, query, question), query);
         if (PaletteNotation.Entry(context, question.Text) is { } entry) return Entered(entry, question);
+        // Never turn an explicit private request into a web search when scope
+        // suggestions have been turned off.
+        if (!Preferences.Offers(PaletteSource.Scopes)) {
+            string input = question.Text.TrimStart();
+            string keyword = PaletteScope.Local.Keyword;
+            if (input.StartsWith(keyword, StringComparison.OrdinalIgnoreCase)
+                && (input.Length == keyword.Length || char.IsWhiteSpace(input[keyword.Length])))
+                return LocalScoped(new PaletteQuery(input[keyword.Length..].TrimStart()), question);
+        }
         return query.IsEmpty ? Resting(question) : Emphasized(Typed(query, question), query);
     }
 
@@ -129,12 +141,29 @@ public sealed partial class Palette {
     }
 
     /// Everything of the scope's kind that matches, or all of it before
-    /// anything is typed, without a cap below the scope's own.
+    /// anything is typed, without a cap below the scope's own. The `@local`
+    /// scope runs strictly private local intents and enabled local sources
+    /// with zero remote lookups or habit learning.
     private PaletteAnswer Scoped(PaletteScope scope, PaletteQuery query, PaletteSuggestions question) {
+        if (scope == PaletteScope.Local) return LocalScoped(query, question);
         var section = scope.Source.Section;
         var rows = scope.Source.Candidates(context, query, question, narrowed: true)
             .Order(PaletteOrder.Comparer).Take(section.ScopedLimit).Select(ranked => ranked.Row).ToList();
         return Answered(rows.Count == 0 ? [] : [new(section, rows)]);
+    }
+
+    private PaletteAnswer LocalScoped(PaletteQuery query, PaletteSuggestions question) {
+        if (query.IsEmpty) return LocalIntent.PrivateScopeRestingAnswer(context);
+        if (LocalIntent.Answer(context, query) is { } localIntent) return localIntent;
+        PaletteSource[] localSources = [PaletteSource.OpenTabs, PaletteSource.Saved, PaletteSource.History,
+            PaletteSource.ArchivedTabs, PaletteSource.Spaces];
+        List<PaletteCandidate> ranked = [.. localSources.Where(Preferences.Offers)
+            .SelectMany(source => source.Candidates(context, query, question, narrowed: false))];
+        var rows = ranked.Order(PaletteOrder.Comparer).Take(PaletteSection.Results.Limit).Select(entry => entry.Row).ToList();
+        if (rows.Count == 0) return LocalIntent.PrivateScopeEmptyAnswer(context, query);
+        return new([new(PaletteSection.Results, rows)], Completion: null, SuggestionAddress: null, OfferedSearch: null,
+            OfferedScope: null, MatchingProviders: [], Entry: null, DefinitionTerm: null, WebLookup: null,
+            TranslationLookup: null, GenerativeLookup: null, KeepsQueryPrivate: true);
     }
 
     /// Before anything is typed: the rows offered above every section, then
@@ -157,9 +186,9 @@ public sealed partial class Palette {
     /// lead, after what the device works out and before what it looks up,
     /// and every kind ranked, with a completion and suggestions.
     private PaletteAnswer Typed(PaletteQuery query, PaletteSuggestions question) {
+        if (LocalIntent.Answer(context, query) is { } localIntent) return localIntent;
         var habit = Preferences.LearnsChoices ? context.Memory.Habit(query.Text, context.Now) : null;
-        var completion = Completion(question);
-        if (completion is not null && habit is not null && habit != PaletteDestination.Address(completion.Opens)) completion = null;
+        var completion = ActiveCompletion(question, habit);
         var found = Intents(query);
         var intent = found.FirstOrDefault();
         var translation = TranslationFor(query, intent);
@@ -169,25 +198,14 @@ public sealed partial class Palette {
             new(query, local, completion, question.AllowsCompletion ? habit : null, ranked, question.AllowsCompletion, question));
         if (lead is not null) ranked.RemoveAll(entry => entry.Row with { Reason = lead.Row.Reason } == lead.Row);
         List<PaletteGroup> groups = [];
-        List<PaletteRow> intents = [];
-        if (lead is not null && Preferences.ShowsTopHit) groups.Add(new(PaletteSection.TopHit, [lead.Row]));
-        else if (lead is not null) intents.Add(lead.Row);
-        intents.AddRange(found.Where(row => row.Address != lead?.Row.Address));
-        intents.AddRange(ContinuingBelow(ranked, lead));
+        AddLeadAndIntentGroups(groups, query, question, found, lead, ranked);
         var matching = MatchingProviders(query);
         var offered = matching.Count == 0
             ? null : new SearchOffer(matching[0], matching[0].HasShortcut(PaletteNotation.Provider.Word(query.Text)));
-        foreach (var offer in PaletteSource.All.Where(Preferences.Offers).SelectMany(source => source.Offers(context, query, question)))
-            if (offer.Address is null || offer.Address != lead?.Row.Address && intents.All(kept => kept.Address != offer.Address))
-                intents.Add(offer);
-        if (intents.Count > 0) groups.Add(new(PaletteSection.Intent, intents));
         var generative = GenerativeFor(query, intent, lead, local, translation);
         var cards = Cards(local, query, question, intent, lead, translation, generative);
         bool hasCard = cards.Count > 0;
-        if (OdeRowBelow(query, local, lead, translation, ranked) is { } own) {
-            if (own.Kind != PaletteRowKind.Answer) ranked.RemoveAll(entry => ReferenceEquals(entry.Row, own));
-            cards = cards.Any(WorkedOut) ? [.. cards, own] : [own, .. cards];
-        }
+        cards = WithOdeRowCard(cards, query, local, lead, translation, ranked);
         if (cards.Count > 0) groups.Add(new(PaletteSection.Card, cards));
         var shown = groups.SelectMany(group => group.Rows).Concat(ranked.Select(entry => entry.Row)).ToList();
         groups.AddRange(Preferences.Layout.GroupsByKind ? Sections(ranked) : Blended(ranked));
@@ -196,6 +214,32 @@ public sealed partial class Palette {
             completion is null ? null : new(question.Text, completion.Text[question.Text.Length..], Accepted(completion)),
             null, offered, PaletteScope.Offered(Preferences, query.Text), matching, null);
         return WithLookups(answer, query, intent, lead, local, hasCard, translation, generative);
+    }
+
+    private AddressMatch? ActiveCompletion(PaletteSuggestions question, PaletteDestination? habit) {
+        var completion = Completion(question);
+        return completion is not null && habit is not null && habit != PaletteDestination.Address(completion.Opens)
+            ? null : completion;
+    }
+
+    private void AddLeadAndIntentGroups(List<PaletteGroup> groups, PaletteQuery query, PaletteSuggestions question,
+        IReadOnlyList<PaletteRow> found, PaletteCandidate? lead, List<PaletteCandidate> ranked) {
+        List<PaletteRow> intents = [];
+        if (lead is not null && Preferences.ShowsTopHit) groups.Add(new(PaletteSection.TopHit, [lead.Row]));
+        else if (lead is not null) intents.Add(lead.Row);
+        intents.AddRange(found.Where(row => row.Address != lead?.Row.Address));
+        intents.AddRange(ContinuingBelow(ranked, lead));
+        foreach (var offer in PaletteSource.All.Where(Preferences.Offers).SelectMany(source => source.Offers(context, query, question)))
+            if (offer.Address is null || offer.Address != lead?.Row.Address && intents.All(kept => kept.Address != offer.Address))
+                intents.Add(offer);
+        if (intents.Count > 0) groups.Add(new(PaletteSection.Intent, intents));
+    }
+
+    private IReadOnlyList<PaletteRow> WithOdeRowCard(IReadOnlyList<PaletteRow> cards, PaletteQuery query, LocalAnswer local,
+        PaletteCandidate? lead, PaletteTranslationLookup? translation, List<PaletteCandidate> ranked) {
+        if (OdeRowBelow(query, local, lead, translation, ranked) is not { } own) return cards;
+        if (own.Kind != PaletteRowKind.Answer) ranked.RemoveAll(entry => ReferenceEquals(entry.Row, own));
+        return cards.Any(WorkedOut) ? [.. cards, own] : [own, .. cards];
     }
 
     private static PaletteAnswer Answered(IReadOnlyList<PaletteGroup> groups) => new(groups, null, null, null, null, [], null);
@@ -214,16 +258,25 @@ public sealed partial class Palette {
     private List<PaletteCandidate> Rank(PaletteQuery query, PaletteSuggestions question, PaletteRow? intent) {
         List<PaletteCandidate> found = [.. PaletteSource.All.Where(Preferences.Offers)
             .SelectMany(source => source.Candidates(context, query, question, narrowed: false))];
-        var claimed = new HashSet<string>(StringComparer.Ordinal);
-        if (intent?.Address is { } opened && PaletteMemory.Place(opened) is { } intentPlace) claimed.Add(intentPlace);
-        if (context.Space is { } space)
-            foreach (var tab in space.Tabs)
-                if (PlaceText.Of(tab).Place is { } place) claimed.Add(place);
+        var claimed = ClaimedPlaces(intent);
         // A row going back to what a tab plays switches to that tab, so the
         // tab claiming its place keeps it.
         found.RemoveAll(entry => entry.Source == PaletteSource.History && entry.Place is { } place && claimed.Contains(place)
             && !(entry.Row.ContinuesMedia && entry.Row.TabId is not null));
         WithoutMediaForAddress(found, intent);
+        return DeduplicateRanked(found);
+    }
+
+    private HashSet<string> ClaimedPlaces(PaletteRow? intent) {
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+        if (intent?.Address is { } opened && PaletteMemory.Place(opened) is { } intentPlace) claimed.Add(intentPlace);
+        if (context.Space is { } space)
+            foreach (var tab in space.Tabs)
+                if (PlaceText.Of(tab).Place is { } place) claimed.Add(place);
+        return claimed;
+    }
+
+    private List<PaletteCandidate> DeduplicateRanked(List<PaletteCandidate> found) {
         List<PaletteCandidate> ranked = [];
         var places = new HashSet<string>(StringComparer.Ordinal);
         var duplicates = new HashSet<string>(StringComparer.Ordinal);
@@ -232,14 +285,18 @@ public sealed partial class Palette {
             if (entry.Place is { } place && !places.Add(place)) continue;
             bool collapses = entry.Source == PaletteSource.History || entry.Source == PaletteSource.ArchivedTabs;
             if (entry.Order?.Duplicate is { } duplicate && !duplicates.Add(duplicate) && collapses) continue;
-            if (entry.Source == PaletteSource.History && entry.Order?.Host is { } host) {
-                int shown = hosts.GetValueOrDefault(host);
-                if (shown >= HistoryRowsPerHost) continue;
-                hosts[host] = shown + 1;
-            }
+            if (ExceedsHistoryHostLimit(entry, hosts)) continue;
             ranked.Add(entry);
         }
         return ranked;
+    }
+
+    private static bool ExceedsHistoryHostLimit(PaletteCandidate entry, Dictionary<string, int> hosts) {
+        if (entry.Source != PaletteSource.History || entry.Order?.Host is not { } host) return false;
+        int shown = hosts.GetValueOrDefault(host);
+        if (shown >= HistoryRowsPerHost) return true;
+        hosts[host] = shown + 1;
+        return false;
     }
 
     /// `found` without rows going back to what played when the text opens

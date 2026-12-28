@@ -69,6 +69,17 @@ internal sealed class PaletteContext {
     /// The tabs whose pages play media now.
     public IReadOnlySet<Guid> PlayingTabs { get; }
 
+    /// The IDs of other Spaces in the workspace that are currently locked.
+    public IReadOnlySet<Guid> LockedSpaces { get; }
+
+    /// Whether `LockedSpaces` reflects live runtime unlock state; when false,
+    /// any Space whose policy requires authentication is treated as locked.
+    private readonly bool hasLiveLockState;
+
+    /// The IDs of tabs currently protected by live state (active calls, media,
+    /// unsaved drafts, on-screen in another window, agent-held, or kept loaded).
+    public IReadOnlySet<Guid> ProtectedTabs { get; }
+
     private Dictionary<Guid, TabState>? tabsById;
     private (string Raw, string Folded)? foldedQuery;
 
@@ -79,9 +90,13 @@ internal sealed class PaletteContext {
     public PaletteContext(SpaceState? space, Guid? shownTabId, bool isPrivate, bool allowsInternalPages, PalettePreferences preferences,
         SearchCatalog catalog, PaletteMemory memory, IReadOnlyList<SpaceState> spaces, DateTimeOffset now, TimeZoneInfo? zone = null,
         MeasurementSystem? measurement = null, Func<IReadOnlyList<PlayedMedia>>? playedMedia = null,
-        IReadOnlySet<Guid>? playingTabs = null) {
+        IReadOnlySet<Guid>? playingTabs = null, IReadOnlySet<Guid>? lockedSpaces = null,
+        IReadOnlySet<Guid>? protectedTabs = null) {
         this.playedMedia = playedMedia;
         PlayingTabs = playingTabs ?? new HashSet<Guid>();
+        hasLiveLockState = lockedSpaces is not null;
+        LockedSpaces = lockedSpaces ?? new HashSet<Guid>();
+        ProtectedTabs = protectedTabs ?? new HashSet<Guid>();
         Space = space;
         ShownTabId = shownTabId;
         IsPrivate = isPrivate;
@@ -97,6 +112,18 @@ internal sealed class PaletteContext {
         Measurement = measurement ?? MeasurementSystem.US;
         History = space is null ? null : AddressIndex.Of(space.History);
     }
+
+    #endregion
+
+    #region Actions - Access
+
+    /// Whether `spaceId` is currently locked in this process.
+    public bool IsLocked(Guid spaceId) => LockedSpaces.Contains(spaceId);
+
+    /// Whether `space` is locked or requires authentication without a live
+    /// unlock grant confirming it is open.
+    public bool IsLocked(SpaceState space) =>
+        LockedSpaces.Contains(space.Id) || (!hasLiveLockState && space.Settings.RequiresAuthentication);
 
     #endregion
 

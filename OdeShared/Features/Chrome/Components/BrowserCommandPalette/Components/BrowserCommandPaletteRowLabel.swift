@@ -96,7 +96,7 @@ struct BrowserCommandPaletteRowLabel: View {
     static func detail(for row: PaletteRow) -> String {
         guard row.kind != .searchSuggestion else { return "" }
         let detail =
-            if row.continuesMedia {
+            if row.continuesMedia || row.keepsDetail {
                 row.subtitle
             } else if row.provider == nil, let address = row.address, let host = URL(string: address)?.host(),
                 !host.isEmpty

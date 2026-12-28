@@ -72,10 +72,22 @@ public sealed class PaletteRowKind {
     public static readonly PaletteRowKind Card = new(name: "card", PaletteActivation.RunsCard,
         symbol: "text.bubble", action: null, label: "Answer", isPrimary: true, forgetsFromHistory: false,
         destination: (_, _) => null);
+    /// Opens the current or named site in another explicit Space.
+    public static readonly PaletteRowKind OpenInSpace = new(name: "openInSpace", PaletteActivation.OpensAddressInSpace,
+        symbol: "arrow.up.forward.square", action: "Open in Space", label: "Identity", isPrimary: true, forgetsFromHistory: false,
+        destination: (_, _) => null);
+    /// Brings back a previewed set of archived tabs and history pages in one action.
+    public static readonly PaletteRowKind RestoreSet = new(name: "restoreSet", PaletteActivation.RestoresTabSet,
+        symbol: "arrow.uturn.backward.circle", action: "Restore", label: "Restore", isPrimary: true, forgetsFromHistory: false,
+        destination: (_, _) => null);
+    /// Archives a previewed set of unrelated open tabs, reversible via Undo.
+    public static readonly PaletteRowKind ArchiveSet = new(name: "archiveSet", PaletteActivation.ArchivesTabSet,
+        symbol: "archivebox", action: "Archive", label: "Organize", isPrimary: true, forgetsFromHistory: false,
+        destination: (_, _) => null);
 
     public static IReadOnlyList<PaletteRowKind> All { get; } =
         [OpenAddress, Search, SearchSuggestion, Tab, PinnedTab, SavedTab, Folder, Command, History, Space, ArchivedTab,
-            SettingsPage, Calculation, PasteAndGo, Scope, Answer, Card];
+            SettingsPage, Calculation, PasteAndGo, Scope, Answer, Card, OpenInSpace, RestoreSet, ArchiveSet];
 
     #endregion
 

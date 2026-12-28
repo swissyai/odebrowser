@@ -30,10 +30,12 @@ public sealed class PaletteSection {
     /// One short answer below the search, such as a conversion, the time
     /// somewhere or a definition.
     public static readonly PaletteSection Card = new(name: "card", title: null, limit: 1, restingLimit: 0, scopedLimit: 0);
+    /// Tabs previewed for an explicit reversible organization action.
+    public static readonly PaletteSection Preview = new(name: "preview", title: "Would Archive", limit: 8, restingLimit: 0, scopedLimit: 0);
 
     /// Every section, in the order sections were added.
     public static IReadOnlyList<PaletteSection> All { get; } =
-        [Intent, SearchSuggestions, RecentTabs, Tabs, Actions, Saved, History, TopHit, Spaces, Archived, Results, Answer, Card];
+        [Intent, SearchSuggestions, RecentTabs, Tabs, Actions, Saved, History, TopHit, Spaces, Archived, Results, Answer, Card, Preview];
 
     #endregion
 

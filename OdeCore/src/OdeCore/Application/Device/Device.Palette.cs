@@ -59,6 +59,8 @@ internal sealed partial class Device {
 
     private static bool IsTransientPaletteChoice(PaletteRow row, string text) =>
         row.ContinuesMedia || row.Card?.Kind == PaletteCardKind.Translation || row.Card?.Kind == PaletteCardKind.GenerativeAnswer
+            || row.Card?.Kind == PaletteCardKind.LocalNote || row.BatchAction is not null
+            || row.Kind == PaletteRowKind.OpenInSpace || LocalIntent.KeepsPrivate(text)
             || TranslationLookup.IsExplicit(text) || TranslationLookup.Of(text) is not null || GenerativeAnswerLookup.IsExplicit(text);
 
     /// Forgets the picks that led to `row` in `spaceId`, or in the Space

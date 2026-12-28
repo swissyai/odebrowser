@@ -58,10 +58,19 @@ struct BrowserCommandPaletteActivation {
     static let runsCard = BrowserCommandPaletteActivation(.runsCard) { row, palette in
         palette.runCard(row)
     }
+    static let opensAddressInSpace = BrowserCommandPaletteActivation(.opensAddressInSpace) { row, palette in
+        palette.openInSpace(row.subjectID, address: row.address)
+    }
+    static let restoresTabSet = BrowserCommandPaletteActivation(.restoresTabSet) { row, palette in
+        palette.restoreTabSet(row.batchAction)
+    }
+    static let archivesTabSet = BrowserCommandPaletteActivation(.archivesTabSet) { row, palette in
+        palette.archiveTabSet(row.batchAction)
+    }
 
     static let all = [
         switchesToTab, opensAddress, searches, runsCommand, opensSettingsPage, showsSpace, reopensArchivedTab,
-        copiesAnswer, entersScope, runsAnswer, runsCard,
+        copiesAnswer, entersScope, runsAnswer, runsCard, opensAddressInSpace, restoresTabSet, archivesTabSet,
     ]
 
     // MARK: - Variables

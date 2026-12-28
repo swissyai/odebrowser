@@ -13,16 +13,50 @@ public sealed partial class BrowserTabCollection {
         archive.Add(new(closed, now, ArchiveReason.QuickWindow));
     }
 
-    public BrowserTab RestoreArchived(TabState source, DateTimeOffset now) {
+    public BrowserTab RestoreArchived(TabState source, DateTimeOffset now) =>
+        RestoreArchived(source, now, preserveGrouping: false);
+
+    /// Restores an archived tab into `TabPlacement.Current`. When
+    /// `preserveGrouping` is true, keeps its `FolderId` if that current-tab
+    /// folder still exists in the Space and keeps its `ParentTabId` if that
+    /// parent tab is open in the Space.
+    public BrowserTab RestoreArchived(TabState source, DateTimeOffset now, bool preserveGrouping) {
+        Guid? folderId = preserveGrouping && TabPlacement.Current.HoldsFolders
+            && source.FolderId is { } folder
+            && folders.Any(existing => existing.Id == folder && existing.Location == TabPlacement.Current)
+            ? folder : null;
+        Guid? parentTabId = preserveGrouping && source.ParentTabId is { } parent
+            && tabs.Any(existing => existing.Id == parent && !existing.Placement.IsDurable)
+            ? parent : null;
         var tab = BrowserTab.Restore(source with {
             Placement = TabPlacement.Current,
-            FolderId = null,
+            FolderId = folderId,
+            ParentTabId = parentTabId,
             SplitGroupId = null,
             LastActivatedAt = now,
             PositionModifiedAt = BrowserEditTimestamp.Normalize(now)
         });
-        InsertTab(tab, null);
+        int? insertIndex = folderId is { } groupFolder ? InsertionIndexForFolder(groupFolder) : null;
+        InsertTab(tab, insertIndex);
         return tab;
+    }
+
+    /// Reinsert an undone batch only when the surviving tabs are still in the
+    /// same order. Never undo an intervening reorder or cross placement boundaries.
+    public void RestoreOrder(IReadOnlyList<Guid> previous, HashSet<Guid> restored) {
+        if (previous.Count != tabs.Count || previous.Distinct().Count() != previous.Count) return;
+        var byId = tabs.ToDictionary(tab => tab.Id);
+        if (!previous.All(byId.ContainsKey)) return;
+        if (!previous.Where(id => !restored.Contains(id)).SequenceEqual(
+            tabs.Where(tab => !restored.Contains(tab.Id)).Select(tab => tab.Id))) return;
+        if (!previous.Select(id => byId[id].Placement).SequenceEqual(tabs.Select(tab => tab.Placement))) return;
+        tabs.Clear();
+        tabs.AddRange(previous.Select(id => byId[id]));
+    }
+
+    private int? InsertionIndexForFolder(Guid folderId) {
+        int last = tabs.FindLastIndex(t => t.Placement == TabPlacement.Current && t.FolderId == folderId);
+        return last >= 0 ? last + 1 : null;
     }
 
     /// Puts a saved or pinned tab's page away, returning the tab to its saved

@@ -378,6 +378,12 @@ internal sealed class Pages(Device device, Engines engines, IClock clock, IIdSou
     internal IReadOnlySet<Guid> TabsPlayingMedia() =>
         open.Values.Where(page => page.PlaysMedia).Select(page => page.TabId).OfType<Guid>().ToHashSet();
 
+    /// The tabs whose live pages hold active work (playing or capturing media,
+    /// Picture in Picture, or an unsaved typed draft), which local cleanup
+    /// must never put away.
+    internal IReadOnlySet<Guid> TabsWithLiveWork() =>
+        open.Values.Where(page => page.RunsMedia || page.HoldsDraft).Select(page => page.TabId).OfType<Guid>().ToHashSet();
+
     /// Forgets what a tab kept once the tab is gone from its Space, closed or
     /// archived, or its Space is gone or being deleted.
     public void PruneRestoreStates() {

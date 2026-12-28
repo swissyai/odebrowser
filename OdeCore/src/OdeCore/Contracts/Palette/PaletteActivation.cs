@@ -29,9 +29,19 @@ public sealed class PaletteActivation {
     /// Does what a card's kind says Return does: copy its value, look its
     /// term up in the dictionary, or open its address where the keys choose.
     public static readonly PaletteActivation RunsCard = new(name: "runsCard", closesPalette: true, opensWhereKeysChoose: true);
+    /// Opens the row's address in the explicit Space named by `SubjectId`.
+    public static readonly PaletteActivation OpensAddressInSpace = new(name: "opensAddressInSpace", closesPalette: true,
+        opensWhereKeysChoose: false);
+    /// Restores the archived tabs and opens the addresses named by `BatchAction`.
+    public static readonly PaletteActivation RestoresTabSet = new(name: "restoresTabSet", closesPalette: true,
+        opensWhereKeysChoose: false);
+    /// Archives the open tabs named by `BatchAction`, keeping durable tabs intact.
+    public static readonly PaletteActivation ArchivesTabSet = new(name: "archivesTabSet", closesPalette: true,
+        opensWhereKeysChoose: false);
 
     public static IReadOnlyList<PaletteActivation> All { get; } = [SwitchesToTab, OpensAddress, Searches, RunsCommand, OpensSettingsPage,
-        ShowsSpace, ReopensArchivedTab, CopiesAnswer, EntersScope, RunsAnswer, RunsCard];
+        ShowsSpace, ReopensArchivedTab, CopiesAnswer, EntersScope, RunsAnswer, RunsCard, OpensAddressInSpace, RestoresTabSet,
+        ArchivesTabSet];
 
     #endregion
 

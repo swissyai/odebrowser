@@ -57,6 +57,9 @@ public sealed class PaletteQuery {
 
     private readonly Rune[][] terms;
 
+    /// Each folded term as lowercase ASCII when every letter is ASCII, else null.
+    private readonly string?[] asciiTerms;
+
     /// The terms folded and joined by one space, for exact comparisons.
     private readonly string folded;
 
@@ -81,6 +84,7 @@ public sealed class PaletteQuery {
         }
         if (current.Count > 0) found.Add([.. current]);
         terms = [.. found];
+        asciiTerms = [.. found.Select(AsciiTerm)];
         folded = string.Join(' ', terms.Select(term => string.Concat(term.Select(rune => rune.ToString()))));
     }
 
@@ -98,12 +102,14 @@ public sealed class PaletteQuery {
         title = TextFold.Normalized(title);
         detail = TextFold.Normalized(detail);
         int total = 0;
-        foreach (var term in terms) {
-            if (Match(term, title) is { } inTitle) {
+        for (int termIndex = 0; termIndex < terms.Length; termIndex++) {
+            var term = terms[termIndex];
+            var asciiTerm = asciiTerms[termIndex];
+            if (Match(term, asciiTerm, title) is { } inTitle) {
                 total += inTitle.Match.Points;
                 continue;
             }
-            if (detail.Length > 0 && Match(term, detail) is { } inDetail) {
+            if (detail.Length > 0 && Match(term, asciiTerm, detail) is { } inDetail) {
                 total += Math.Max(0, inDetail.Match.Points - DetailPenalty);
                 continue;
             }
@@ -123,30 +129,38 @@ public sealed class PaletteQuery {
         int total = 0;
         int offset = int.MaxValue;
         bool startsLabel = false;
-        foreach (var term in terms) {
-            TextMatch? best = null;
-            if (Match(term, place.Title) is { } inTitle && (inTitle.Match != TextMatch.Inside || term.Length >= ShortestInsideTerm))
-                best = inTitle.Match;
-            for (int index = 0; index < place.HostLabels.Count; index++) {
-                if (Match(term, place.HostLabels[index]) is not { } inLabel) continue;
-                var match = inLabel.Match == TextMatch.TextStart ? TextMatch.HostLabelStart : TextMatch.HostInside;
-                startsLabel |= match == TextMatch.HostLabelStart;
-                best = Best(best, match);
-                offset = Math.Min(offset, place.HostLabelOffsets[index] + inLabel.Offset);
-            }
-            for (int index = 0; index < place.PathSegments.Count; index++) {
-                if (Match(term, place.PathSegments[index]) is not { } inSegment) continue;
-                best = Best(best, inSegment.Match == TextMatch.Inside ? TextMatch.AddressInside : TextMatch.PathStart);
-                offset = Math.Min(offset, place.PathSegmentOffsets[index] + inSegment.Offset);
-            }
-            if (place.Query.Length > 0 && Match(term, place.Query) is { } inQuery) {
-                best = Best(best, TextMatch.AddressInside);
-                offset = Math.Min(offset, place.QueryOffset + inQuery.Offset);
-            }
-            if (best is null) return null;
-            total += best.Points;
+        for (int termIndex = 0; termIndex < terms.Length; termIndex++) {
+            if (ScoreTerm(place, terms[termIndex], asciiTerms[termIndex]) is not { } matched) return null;
+            total += matched.Points;
+            offset = Math.Min(offset, matched.Offset);
+            startsLabel |= matched.StartsHostLabel;
         }
         return new(total / terms.Length + Bonus(place), offset, startsLabel);
+    }
+
+    private static PlaceMatch? ScoreTerm(PlaceText place, Rune[] term, string? asciiTerm) {
+        TextMatch? best = null;
+        int offset = int.MaxValue;
+        bool startsLabel = false;
+        if (Match(term, asciiTerm, place.Title) is { } inTitle && (inTitle.Match != TextMatch.Inside || term.Length >= ShortestInsideTerm))
+            best = inTitle.Match;
+        for (int index = 0; index < place.HostLabels.Count; index++) {
+            if (Match(term, asciiTerm, place.HostLabels[index]) is not { } inLabel) continue;
+            var match = inLabel.Match == TextMatch.TextStart ? TextMatch.HostLabelStart : TextMatch.HostInside;
+            startsLabel |= match == TextMatch.HostLabelStart;
+            best = Best(best, match);
+            offset = Math.Min(offset, place.HostLabelOffsets[index] + inLabel.Offset);
+        }
+        for (int index = 0; index < place.PathSegments.Count; index++) {
+            if (Match(term, asciiTerm, place.PathSegments[index]) is not { } inSegment) continue;
+            best = Best(best, inSegment.Match == TextMatch.Inside ? TextMatch.AddressInside : TextMatch.PathStart);
+            offset = Math.Min(offset, place.PathSegmentOffsets[index] + inSegment.Offset);
+        }
+        if (place.Query.Length > 0 && Match(term, asciiTerm, place.Query) is { } inQuery) {
+            best = Best(best, TextMatch.AddressInside);
+            offset = Math.Min(offset, place.QueryOffset + inQuery.Offset);
+        }
+        return best is null ? null : new(best.Points, offset, startsLabel);
     }
 
     /// Whether what was typed, as one text, starts `text`, ignoring case:
@@ -160,6 +174,12 @@ public sealed class PaletteQuery {
     /// `PlaceText` holds, which reads only as far as the first difference.
     internal bool PrefixesNormalized(string text) {
         if (IsEmpty) return false;
+        if (terms.Length == 1 && asciiTerms[0] is { } single && Ascii.IsValid(text))
+            return text.StartsWith(single, StringComparison.OrdinalIgnoreCase);
+        return PrefixesUnicode(text);
+    }
+
+    private bool PrefixesUnicode(string text) {
         int term = 0;
         int position = 0;
         bool needsGap = false;
@@ -239,7 +259,8 @@ public sealed class PaletteQuery {
 
     /// The best place `term` appears in `text`: where it starts the text, where
     /// it starts a word, or anywhere else; null when it does not appear.
-    private static Hit? Match(Rune[] term, string text) {
+    private static Hit? Match(Rune[] term, string? asciiTerm, string text) {
+        if (asciiTerm is not null && Ascii.IsValid(text)) return MatchAscii(asciiTerm, text);
         Hit? best = null;
         Rune? previous = null;
         var runes = text.EnumerateRunes();
@@ -366,11 +387,35 @@ public sealed class PaletteQuery {
         return letters.Count <= MaxFold ? [.. letters] : [.. letters.Take(MaxFold)];
     }
 
+    /// `Match` when both the folded term and `text` are pure ASCII, so case
+    /// folding is ASCII-only and every UTF-16 unit is one character.
+    private static Hit? MatchAscii(string term, string text) {
+        int index = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        if (index < 0) return null;
+        if (index == 0) return new(TextMatch.TextStart, 0);
+        if (IsAsciiBoundary(text[index - 1])) return new(TextMatch.WordStart, index);
+        Hit best = new(TextMatch.Inside, index);
+        while ((index = text.IndexOf(term, index + 1, StringComparison.OrdinalIgnoreCase)) >= 0)
+            if (IsAsciiBoundary(text[index - 1])) return new(TextMatch.WordStart, index);
+        return best;
+    }
+
+    private static string? AsciiTerm(Rune[] term) {
+        foreach (var rune in term)
+            if (!rune.IsAscii) return null;
+        return string.Create(term.Length, term, static (span, runes) => {
+            for (int index = 0; index < runes.Length; index++) span[index] = (char)runes[index].Value;
+        });
+    }
+
     private static bool IsWhitespace(Rune rune) => rune.IsAscii ? rune.Value is ' ' or '\t' : Rune.IsWhiteSpace(rune);
+
+    private static bool IsAsciiBoundary(char character) =>
+        !(character is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z');
 
     /// A character that ends a word: anything but a letter or a number.
     private static bool IsBoundary(Rune rune) {
-        if (rune.IsAscii) return !(rune.Value is >= '0' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z');
+        if (rune.IsAscii) return IsAsciiBoundary((char)rune.Value);
         return !(Rune.IsLetter(rune) || Rune.IsNumber(rune));
     }
 

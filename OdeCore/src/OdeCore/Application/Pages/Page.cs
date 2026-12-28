@@ -136,6 +136,7 @@ internal sealed class Page {
     /// bridge state cannot authorize a browser-initiated document discard.
     private bool hasReportedDraft;
     private bool holdsDraft;
+    public bool HoldsDraft => Phase == PagePhase.Live && holdsDraft;
     public bool MayUnload => hasReportedDraft && !holdsDraft && !RunsMedia;
 
     /// How many times in a row the page's renderer stopped where a window

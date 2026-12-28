@@ -46,7 +46,8 @@ public sealed record PaletteSuggestions(Guid WindowId, string Text, IReadOnlyLis
     internal override PaletteAnswer Answer(OdeApp app) {
         Palette palette;
         lock (app.Gate)
-            palette = app.Device.Palette(WindowId, SpaceId, app.Pages.OpensInternalPages, app.Clock.Now, app.Pages.TabsPlayingMedia());
+            palette = app.Device.Palette(WindowId, SpaceId, app.Pages.OpensInternalPages, app.Clock.Now,
+                app.Pages.TabsPlayingMedia(), app.Pages.TabsWithLiveWork());
         return palette.Answer(this);
     }
 

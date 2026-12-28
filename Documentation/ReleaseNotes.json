@@ -1775,6 +1775,10 @@
     "chromium-extended-stable-and-package-receipts": {
       "category": "internal",
       "message": "Switch Chromium fork tracking to the Extended Stable channel, bind host packaging and release verification to verified cache receipts, and add sandboxed release-script wiring checks."
+    },
+    "private-local-command-bar-intents-and-batch-tidy": {
+      "category": "new",
+      "message": "Find recent tabs, compare options, switch Spaces, and preview reversible batch tab archiving privately in the Command Bar with @local and natural-language local prompts."
     }
   }
 }

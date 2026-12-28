@@ -70,8 +70,12 @@ public sealed class PaletteCardKind {
     /// A local question with no copy, dictionary or navigation action.
     public static readonly PaletteCardKind Clarification = new(name: "clarification", label: "Conversion", symbol: "questionmark.circle",
         copiesValue: false, looksUpTerm: false);
+    /// A local-only status, ambiguity choice prompt, or inspectable fallback
+    /// note with no copy, dictionary, or navigation action.
+    public static readonly PaletteCardKind LocalNote = new(name: "localNote", label: "Local", symbol: "magnifyingglass.circle",
+        copiesValue: false, looksUpTerm: false);
 
-    public static IReadOnlyList<PaletteCardKind> All { get; } = [Conversion, Time, Definition, Encyclopedia, Calculation, Translation, GenerativeAnswer, Clarification];
+    public static IReadOnlyList<PaletteCardKind> All { get; } = [Conversion, Time, Definition, Encyclopedia, Calculation, Translation, GenerativeAnswer, Clarification, LocalNote];
 
     #endregion
 
