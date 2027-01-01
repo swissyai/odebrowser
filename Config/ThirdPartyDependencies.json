@@ -88,6 +88,33 @@
       "notice": "ThirdParty/BricolageGrotesque-LICENSE.txt",
       "source": "https://github.com/ateliertriay/bricolage",
       "usedBy": "Walkthrough display headings in Ode"
+    },
+    {
+      "identity": "llama-cpp",
+      "name": "llama.cpp",
+      "version": "b5000",
+      "license": "MIT",
+      "notice": "ThirdParty/LlamaCpp-LICENSE.txt",
+      "source": "https://github.com/ggml-org/llama.cpp",
+      "usedBy": "Optional on-demand local LLM helper runtime (ode-local-llm) in Ode for macOS"
+    },
+    {
+      "identity": "all-minilm-l6-v2",
+      "name": "all-MiniLM-L6-v2",
+      "version": "1.0",
+      "license": "Apache-2.0",
+      "notice": "ThirdParty/AllMiniLML6V2-LICENSE.txt",
+      "source": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2",
+      "usedBy": "Optional Enhanced Local AI Pack Apple Neural Engine semantic ranker"
+    },
+    {
+      "identity": "qwen2.5-1.5b-instruct",
+      "name": "Qwen2.5-1.5B-Instruct",
+      "version": "2.5",
+      "license": "Apache-2.0",
+      "notice": "ThirdParty/Qwen25-LICENSE.txt",
+      "source": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct",
+      "usedBy": "Optional Enhanced Local AI Pack 32K local web synthesis model"
     }
   ],
   "contentFilterCrates": {

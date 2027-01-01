@@ -42,7 +42,7 @@ actor BrowserLocalSemanticEngine {
 
     /// Which local backend is currently active for embeddings.
     func activeBackend() async -> Backend {
-        await installer.installedAssets(for: .semanticANE) != nil ? .coreMLANE : .appleNLEmbedding
+        await installer.installedSemanticAssets() != nil ? .coreMLANE : .appleNLEmbedding
     }
 
     func clearCache() {
@@ -94,8 +94,8 @@ actor BrowserLocalSemanticEngine {
     // MARK: - Actions - CoreML & NaturalLanguage Backends
 
     private func embedWithCoreMLPack(_ text: String) async -> [Float]? {
-        guard let assets = await installer.installedAssets(for: .semanticANE) else { return nil }
-        let pack = BrowserIntelligencePackID.semanticANE
+        guard let assets = await installer.installedSemanticAssets() else { return nil }
+        let pack = assets.packID
         guard
             let engine = try? await lifecycle.acquire(
                 pack,

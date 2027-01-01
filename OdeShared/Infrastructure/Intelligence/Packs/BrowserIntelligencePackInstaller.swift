@@ -44,9 +44,16 @@ actor BrowserIntelligencePackInstaller {
 
     static let shared = BrowserIntelligencePackInstaller()
     static let requestTimeout: TimeInterval = 120
+    static let downloadResourceTimeout: TimeInterval = 1_800
     static let receiptFilename = "receipt.json"
+    static let seededArchiveHashKey = "crest.intelligence.seeded-pack-sha256"
+    static let seedDirectoryName = "SeedPacks"
+    static let seedManifestFilename = "manifest-v1.json"
 
     private static let tarBlockSize = 512
+    private static let streamChunkSize = 1_048_576
+    private static let maxInMemoryZlibBytes: Int64 = 64 * 1_024 * 1_024
+    private static let unifiedPackOrder: [BrowserIntelligencePackID] = [.enhancedLocalAI, .semanticANE]
 
     // MARK: - Variables
 
@@ -86,7 +93,7 @@ actor BrowserIntelligencePackInstaller {
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = Self.requestTimeout
-        configuration.timeoutIntervalForResource = Self.requestTimeout
+        configuration.timeoutIntervalForResource = Self.downloadResourceTimeout
         self.session = URLSession(configuration: configuration)
     }
 
@@ -155,7 +162,107 @@ actor BrowserIntelligencePackInstaller {
         return (modelURL, vocabURL)
     }
 
+    /// Resolves installed CoreML semantic assets from either the unified
+    /// Enhanced Local AI Pack or the legacy Semantic & DOM Pack.
+    func installedSemanticAssets() -> (packID: BrowserIntelligencePackID, modelURL: URL, vocabularyURL: URL)? {
+        for packID in Self.unifiedPackOrder {
+            if let assets = installedAssets(for: packID) {
+                return (packID, assets.modelURL, assets.vocabularyURL)
+            }
+        }
+        return nil
+    }
+
+    /// Resolves the installed local GGUF model URL if the Enhanced Local AI
+    /// Pack includes `web-synthesis.gguf`.
+    func installedLLMURL(for packID: BrowserIntelligencePackID? = nil) -> URL? {
+        let candidates = packID.map { [$0] } ?? Self.unifiedPackOrder
+        for candidate in candidates {
+            guard let receipt = receipt(for: candidate), let llmRelativePath = receipt.llmRelativePath else { continue }
+            let llmURL = installedDirectory(for: candidate).appendingPathComponent(llmRelativePath)
+            if FileManager.default.fileExists(atPath: llmURL.path) {
+                return llmURL
+            }
+        }
+        return nil
+    }
+
+    /// Combined status for the unified Enhanced Local AI Pack row in Settings.
+    func unifiedStatus() -> BrowserIntelligencePackStatus {
+        for packID in Self.unifiedPackOrder {
+            let current = status(for: packID)
+            if case .notInstalled = current { continue }
+            return current
+        }
+        return .notInstalled
+    }
+
     // MARK: - Actions - Install & Remove
+
+    /// Verifies and installs a bundled pack from `Contents/Resources/SeedPacks`
+    /// once per archive hash on fresh Enhanced Local AI installs, respecting
+    /// any subsequent user removal or explicit intelligence toggle choice.
+    @discardableResult
+    func seedBundledPackIfNeeded(
+        bundle: Bundle = .main,
+        defaultsSuiteName: String? = nil
+    ) async -> Bool {
+        guard let seedDirectory = bundle.resourceURL?.appendingPathComponent(Self.seedDirectoryName, isDirectory: true)
+        else { return false }
+        return await seedBundledPackIfNeeded(seedDirectory: seedDirectory, defaultsSuiteName: defaultsSuiteName)
+    }
+
+    /// Verifies and installs a bundled pack from `seedDirectory` once per
+    /// `archiveSHA256`, skipping if already seeded or if no seed is present.
+    @discardableResult
+    func seedBundledPackIfNeeded(
+        seedDirectory: URL,
+        defaultsSuiteName: String? = nil
+    ) async -> Bool {
+        let defaults = defaultsSuiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        let manifestURL = seedDirectory.appendingPathComponent(Self.seedManifestFilename)
+        guard FileManager.default.fileExists(atPath: manifestURL.path),
+            let manifestData = try? Data(contentsOf: manifestURL),
+            let manifest = try? decodeVerifiedManifest(from: manifestData)
+        else { return false }
+
+        let hash = manifest.archiveSHA256.lowercased()
+        if defaults.string(forKey: Self.seededArchiveHashKey) == hash {
+            return false
+        }
+        if let existing = receipt(for: manifest.packID), existing.archiveSHA256.lowercased() == hash {
+            defaults.set(hash, forKey: Self.seededArchiveHashKey)
+            return false
+        }
+        guard let archiveURL = resolveSeedArchiveURL(in: seedDirectory, for: manifest),
+            (try? await install(manifest: manifest, archiveFileURL: archiveURL)) != nil
+        else { return false }
+
+        defaults.set(hash, forKey: Self.seededArchiveHashKey)
+        if defaults.object(forKey: BrowserIntelligencePreference.enabledKey) == nil {
+            defaults.set(true, forKey: BrowserIntelligencePreference.enabledKey)
+            defaults.set(
+                BrowserIntelligencePreference.Choice.enhancedLocal.name,
+                forKey: BrowserIntelligencePreference.providerKey)
+        }
+        return true
+    }
+
+    private func resolveSeedArchiveURL(in seedDirectory: URL, for manifest: BrowserIntelligencePackManifest) -> URL? {
+        let candidates = [
+            manifest.downloadURL.lastPathComponent,
+            "\(manifest.packID.name).tar",
+            "enhanced-local-ai.tar",
+            "semantic-ane.tar",
+        ]
+        for filename in candidates where !filename.isEmpty && !filename.contains("/") {
+            let url = seedDirectory.appendingPathComponent(filename)
+            if FileManager.default.fileExists(atPath: url.path) {
+                return url
+            }
+        }
+        return nil
+    }
 
     /// Fetches the signed manifest from `manifestURL`, downloads its archive
     /// over an ephemeral HTTPS session, verifies Ed25519 + SHA-256 + safe paths,
@@ -172,26 +279,44 @@ actor BrowserIntelligencePackInstaller {
             }
             let manifestData = try await fetchData(from: manifestURL)
             let manifest = try decodeVerifiedManifest(from: manifestData)
-            guard manifest.packID == packID else {
+            guard manifest.packID == packID || Self.unifiedPackOrder.contains(manifest.packID) else {
                 throw BrowserIntelligencePackFailure.invalidSignature
             }
             statuses[packID] = .downloading(progress: 0.2)
-            let archiveData = try await fetchData(from: manifest.downloadURL)
+            let downloadedArchiveURL = try await downloadFile(from: manifest.downloadURL)
+            defer { try? FileManager.default.removeItem(at: downloadedArchiveURL) }
             statuses[packID] = .downloading(progress: 1.0)
-            return try await install(manifest: manifest, archiveData: archiveData)
+            let receipt = try await install(manifest: manifest, archiveFileURL: downloadedArchiveURL)
+            if manifest.packID != packID {
+                statuses[packID] = nil
+            }
+            return receipt
         } catch {
             statuses[packID] = .failed(error.localizedDescription)
             throw error
         }
     }
 
-    /// Verifies `manifest` and `archiveData`, unpacks safely into a private
-    /// anti-TOCTOU staging folder, compiles CoreML assets, writes `receipt.json`,
-    /// and atomically swaps into `Installed/<packID>/`.
+    /// Verifies `manifest` and `archiveData` by staging into a private temporary
+    /// file and delegating to the streaming file-based installer.
     @discardableResult
     func install(
         manifest: BrowserIntelligencePackManifest,
         archiveData: Data
+    ) async throws -> BrowserIntelligencePackReceipt {
+        let stagedArchiveURL = try writePrivateStagingFile(archiveData, prefix: "archive")
+        defer { try? FileManager.default.removeItem(at: stagedArchiveURL) }
+        return try await install(manifest: manifest, archiveFileURL: stagedArchiveURL)
+    }
+
+    /// Verifies `manifest` and the archive at `archiveFileURL` using bounded
+    /// streaming I/O, unpacks safely into a private anti-TOCTOU staging folder,
+    /// compiles CoreML assets, writes `receipt.json`, and atomically swaps into
+    /// `Installed/<packID>/`.
+    @discardableResult
+    func install(
+        manifest: BrowserIntelligencePackManifest,
+        archiveFileURL: URL
     ) async throws -> BrowserIntelligencePackReceipt {
         let packID = manifest.packID
         statuses[packID] = .verifying
@@ -201,16 +326,24 @@ actor BrowserIntelligencePackInstaller {
                 throw BrowserIntelligencePackFailure.invalidSignature
             }
             try manifest.validateMetadata(allowedHosts: allowedHosts)
-            try verifyArchiveBytes(archiveData, against: manifest)
+            try verifyArchiveFile(at: archiveFileURL, against: manifest)
 
             let staging = try createPrivateStagingDirectory()
             defer { try? FileManager.default.removeItem(at: staging) }
 
-            let payload = try unpackSafeTarArchive(archiveData, into: staging)
+            let payload = try unpackSafeTarArchive(at: archiveFileURL, into: staging)
             try verifyExtractedTree(root: staging, expected: manifest.files, extractedPaths: payload)
 
             statuses[packID] = .compiling
             let compiledRelativePath = try await compileModelIfNeeded(in: staging, packID: packID)
+            let llmRelativePath: String? =
+                if let llmName = packID.llmFilename,
+                    FileManager.default.fileExists(atPath: staging.appendingPathComponent(llmName).path)
+                {
+                    llmName
+                } else {
+                    nil
+                }
             let receipt = BrowserIntelligencePackReceipt(
                 packID: packID,
                 version: manifest.version,
@@ -219,6 +352,7 @@ actor BrowserIntelligencePackInstaller {
                 archiveSHA256: manifest.archiveSHA256.lowercased(),
                 compiledModelRelativePath: compiledRelativePath,
                 vocabularyRelativePath: packID.vocabularyFilename,
+                llmRelativePath: llmRelativePath,
                 files: manifest.files
             )
             let receiptData = try JSONEncoder().encode(receipt)
@@ -243,6 +377,13 @@ actor BrowserIntelligencePackInstaller {
         statuses[packID] = .notInstalled
     }
 
+    /// Removes every unified pack variant and evicts all resident resources.
+    func removeUnifiedPack() async throws {
+        for packID in Self.unifiedPackOrder {
+            try await remove(packID)
+        }
+    }
+
     // MARK: - Actions - Verification & Staging
 
     private func resolvePublicKey() throws -> Curve25519.Signing.PublicKey {
@@ -262,14 +403,58 @@ actor BrowserIntelligencePackInstaller {
         return manifest
     }
 
-    private func verifyArchiveBytes(_ data: Data, against manifest: BrowserIntelligencePackManifest) throws {
-        guard Int64(data.count) == manifest.sizeBytes else {
+    private func verifyArchiveFile(at url: URL, against manifest: BrowserIntelligencePackManifest) throws {
+        let fileSize = try regularFileSize(at: url)
+        guard fileSize == manifest.sizeBytes else {
             throw BrowserIntelligencePackFailure.invalidArchiveSize
         }
-        let digest = BrowserIntelligencePackManifest.sha256Hex(of: data)
+        let (digest, streamedSize) = try streamSHA256AndSize(of: url)
+        guard streamedSize == manifest.sizeBytes else {
+            throw BrowserIntelligencePackFailure.invalidArchiveSize
+        }
         guard digest == manifest.archiveSHA256.lowercased() else {
             throw BrowserIntelligencePackFailure.archiveDigestMismatch
         }
+    }
+
+    private func regularFileSize(at url: URL) throws -> Int64 {
+        var info = stat()
+        guard stat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            throw BrowserIntelligencePackFailure.invalidArchiveSize
+        }
+        return Int64(info.st_size)
+    }
+
+    private func streamSHA256AndSize(of url: URL) throws -> (sha256: String, sizeBytes: Int64) {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        var totalBytes: Int64 = 0
+        while true {
+            let chunk: Data? = try autoreleasepool {
+                try handle.read(upToCount: Self.streamChunkSize)
+            }
+            guard let chunk, !chunk.isEmpty else { break }
+            hasher.update(data: chunk)
+            totalBytes += Int64(chunk.count)
+        }
+        let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return (hex, totalBytes)
+    }
+
+    private func writePrivateStagingFile(_ data: Data, prefix: String) throws -> URL {
+        let root = stagingRootDirectory()
+        try FileManager.default.createDirectory(
+            at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let stagedURL = root.appendingPathComponent("\(prefix)-\(UUID().uuidString.lowercased()).tar")
+        let fd = open(stagedURL.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            throw BrowserIntelligencePackFailure.unsafeArchiveEntry(stagedURL.lastPathComponent)
+        }
+        defer { close(fd) }
+        let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+        try writer.write(contentsOf: data)
+        return stagedURL
     }
 
     private func createPrivateStagingDirectory() throws -> URL {
@@ -323,6 +508,31 @@ actor BrowserIntelligencePackInstaller {
         var request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await session.data(for: request, delegate: redirectValidator)
+        try validateHTTPResponse(response)
+        return data
+    }
+
+    private func downloadFile(from url: URL) async throws -> URL {
+        var request = URLRequest(url: url, timeoutInterval: Self.requestTimeout)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (temporaryURL, response) = try await session.download(for: request, delegate: redirectValidator)
+        let stagedURL = stagingRootDirectory().appendingPathComponent(
+            "download-\(UUID().uuidString.lowercased()).tar")
+        do {
+            try validateHTTPResponse(response)
+            try FileManager.default.createDirectory(
+                at: stagingRootDirectory(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try FileManager.default.moveItem(at: temporaryURL, to: stagedURL)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stagedURL.path)
+            return stagedURL
+        } catch {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            try? FileManager.default.removeItem(at: stagedURL)
+            throw error
+        }
+    }
+
+    private func validateHTTPResponse(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse else {
             throw BrowserIntelligencePackFailure.downloadFailed(0)
         }
@@ -334,52 +544,112 @@ actor BrowserIntelligencePackInstaller {
         else {
             throw BrowserIntelligencePackFailure.disallowedDownloadURL
         }
-        return data
     }
 
     // MARK: - Actions - Safe Archive Extraction
 
-    /// Unpacks a POSIX `ustar` tar archive (or zlib-compressed tar) into
-    /// `staging`, refusing symlinks, hardlinks, device nodes, path traversal,
-    /// and oversized payloads before creating any file on disk.
-    private func unpackSafeTarArchive(_ archiveData: Data, into staging: URL) throws -> Set<String> {
-        let tarData = try decompressIfZlib(archiveData)
+    /// Streams a POSIX `ustar` tar archive (or small zlib-compressed fixture)
+    /// into `staging` in 1 MiB chunks, refusing symlinks, hardlinks, device
+    /// nodes, path traversal, and oversized payloads before writing to disk.
+    private func unpackSafeTarArchive(at archiveFileURL: URL, into staging: URL) throws -> Set<String> {
+        let (tarURL, temporaryTarURL) = try prepareTarSource(at: archiveFileURL)
+        defer {
+            if let temporaryTarURL { try? FileManager.default.removeItem(at: temporaryTarURL) }
+        }
+        let tarFileSize = try regularFileSize(at: tarURL)
+        let reader = try FileHandle(forReadingFrom: tarURL)
+        defer { try? reader.close() }
+
         let canonicalRoot = staging.standardizedFileURL.resolvingSymlinksInPath().path
-        var offset = 0
+        var offset: Int64 = 0
         var totalExtracted: Int64 = 0
         var extractedFiles = Set<String>()
 
-        while offset + Self.tarBlockSize <= tarData.count {
-            let header = tarData[offset..<(offset + Self.tarBlockSize)]
+        while offset + Int64(Self.tarBlockSize) <= tarFileSize {
+            let header = try readExact(Self.tarBlockSize, from: reader)
             if header.allSatisfy({ $0 == 0 }) { break }
-            let entry = try parseTarHeader(header)
-            offset += Self.tarBlockSize
-            try validateTarEntry(entry, remainingBytes: tarData.count - offset, totalExtracted: &totalExtracted)
-            let contentEnd = offset + Int(entry.size)
-            let content = tarData[offset..<contentEnd]
-            let padded = ((Int(entry.size) + Self.tarBlockSize - 1) / Self.tarBlockSize) * Self.tarBlockSize
-            offset += padded
+            let entry = try parseTarHeader(header[...])
+            offset += Int64(Self.tarBlockSize)
+            try validateTarEntry(entry, remainingBytes: tarFileSize - offset, totalExtracted: &totalExtracted)
 
-            if entry.isDirectory { continue }
+            let remainder = entry.size % Int64(Self.tarBlockSize)
+            let paddingBytes = remainder == 0 ? 0 : Int64(Self.tarBlockSize) - remainder
+            if entry.isDirectory {
+                offset += entry.size + paddingBytes
+                try reader.seek(toOffset: UInt64(offset))
+                continue
+            }
+
             let destination = try safeDestination(for: entry.path, in: staging, canonicalRoot: canonicalRoot)
-            try Data(content).write(to: destination, options: .withoutOverwriting)
+            try streamCopy(byteCount: entry.size, from: reader, to: destination, relativePath: entry.path)
+            offset += entry.size + paddingBytes
+            if paddingBytes > 0 {
+                try reader.seek(toOffset: UInt64(offset))
+            }
             extractedFiles.insert(entry.path)
         }
         return extractedFiles
     }
 
-    private func decompressIfZlib(_ data: Data) throws -> Data {
-        if data.count >= Self.tarBlockSize,
-            let magic = String(data: data[257..<262], encoding: .ascii), magic == "ustar"
-        {
-            return data
+    private func prepareTarSource(at archiveFileURL: URL) throws -> (url: URL, cleanup: URL?) {
+        if try hasUstarMagic(at: archiveFileURL) {
+            return (archiveFileURL, nil)
         }
-        if let inflated = try? (data as NSData).decompressed(using: .zlib) as Data,
+        let fileSize = try regularFileSize(at: archiveFileURL)
+        guard fileSize <= Self.maxInMemoryZlibBytes,
+            let rawData = try? Data(contentsOf: archiveFileURL),
+            let inflated = try? (rawData as NSData).decompressed(using: .zlib) as Data,
             inflated.count >= Self.tarBlockSize
-        {
-            return inflated
+        else {
+            return (archiveFileURL, nil)
         }
-        return data
+        let inflatedURL = try writePrivateStagingFile(inflated, prefix: "inflated")
+        return (inflatedURL, inflatedURL)
+    }
+
+    private func hasUstarMagic(at fileURL: URL) throws -> Bool {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        guard let header = try handle.read(upToCount: Self.tarBlockSize),
+            header.count >= Self.tarBlockSize,
+            let magic = String(data: header[257..<262], encoding: .ascii)
+        else { return false }
+        return magic == "ustar"
+    }
+
+    private func readExact(_ count: Int, from handle: FileHandle) throws -> Data {
+        var buffer = Data()
+        buffer.reserveCapacity(count)
+        while buffer.count < count {
+            let chunk = try handle.read(upToCount: count - buffer.count)
+            guard let chunk, !chunk.isEmpty else {
+                throw BrowserIntelligencePackFailure.invalidArchiveSize
+            }
+            buffer.append(chunk)
+        }
+        return buffer
+    }
+
+    private func streamCopy(byteCount: Int64, from reader: FileHandle, to destination: URL, relativePath: String) throws
+    {
+        let fd = open(destination.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            throw BrowserIntelligencePackFailure.unsafeArchiveEntry(relativePath)
+        }
+        defer { close(fd) }
+        let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+        var remaining = byteCount
+        while remaining > 0 {
+            let toRead = Int(min(remaining, Int64(Self.streamChunkSize)))
+            let readCount: Int = try autoreleasepool {
+                guard let chunk = try reader.read(upToCount: toRead), !chunk.isEmpty else {
+                    throw BrowserIntelligencePackFailure.invalidArchiveSize
+                }
+                try writer.write(contentsOf: chunk)
+                return chunk.count
+            }
+            remaining -= Int64(readCount)
+        }
     }
 
     private struct TarEntry {
@@ -406,7 +676,7 @@ actor BrowserIntelligencePackInstaller {
     }
 
     private func validateTarEntry(
-        _ entry: TarEntry, remainingBytes: Int, totalExtracted: inout Int64
+        _ entry: TarEntry, remainingBytes: Int64, totalExtracted: inout Int64
     ) throws {
         // Explicitly refuse symlinks ('2'), hardlinks ('1'), devices ('3','4','6'), and unknown link types.
         let isRegular = entry.typeFlag == 0 || entry.typeFlag == UInt8(ascii: "0")
@@ -417,7 +687,7 @@ actor BrowserIntelligencePackInstaller {
         guard BrowserIntelligencePackManifest.isSafeRelativePath(normalizedPath) else {
             throw BrowserIntelligencePackFailure.unsafeArchiveEntry(entry.path)
         }
-        guard entry.size >= 0, entry.size <= Int64(remainingBytes) else {
+        guard entry.size >= 0, entry.size <= remainingBytes else {
             throw BrowserIntelligencePackFailure.invalidArchiveSize
         }
         totalExtracted += entry.size
@@ -455,10 +725,8 @@ actor BrowserIntelligencePackInstaller {
             }
             let fileURL = root.appendingPathComponent(entry.path)
             try verifyNoSymlinkOrHardlink(at: fileURL, relativePath: entry.path)
-            let data = try Data(contentsOf: fileURL)
-            guard Int64(data.count) == entry.sizeBytes,
-                BrowserIntelligencePackManifest.sha256Hex(of: data) == entry.sha256.lowercased()
-            else {
+            let (digest, sizeBytes) = try streamSHA256AndSize(of: fileURL)
+            guard sizeBytes == entry.sizeBytes, digest == entry.sha256.lowercased() else {
                 throw BrowserIntelligencePackFailure.fileDigestMismatch(entry.path)
             }
         }

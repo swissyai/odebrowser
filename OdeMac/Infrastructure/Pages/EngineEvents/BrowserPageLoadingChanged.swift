@@ -25,5 +25,8 @@ struct BrowserPageLoadingChanged: BrowserPageEngineEvent {
             page.hasCommittedNavigationAwaitingCompletion = false
             page.completedNavigationCount += 1
         }
+        if page.live.failure == nil {
+            page.indexRichSnippetIfAllowed()
+        }
     }
 }

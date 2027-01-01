@@ -347,6 +347,12 @@ final class BrowserMacShell {
         if application.safeMode == nil {
             application.filterLists.start()
             Task { await application.cloudSync.start() }
+            let env = ProcessInfo.processInfo.environment
+            if env["ODE_ISOLATED_SESSION"] != "1" && env["XCTestConfigurationFilePath"] == nil {
+                Task(priority: .utility) {
+                    _ = await BrowserIntelligencePackInstaller.shared.seedBundledPackIfNeeded()
+                }
+            }
         }
         if !background { NSApp.activate(ignoringOtherApps: true) }
         openPending()

@@ -30,6 +30,7 @@ struct BrowserAgentTool {
     static let getNetworkRequest = Self(.getNetworkRequest, BrowserMacAgents.getNetworkRequest)
     static let evaluateScript = Self(.evaluateScript, BrowserMacAgents.evaluateScript)
     static let readPageText = Self(.readPageText, BrowserMacAgents.readPageText)
+    static let distillPage = Self(.distillPage, BrowserMacAgents.distillPage)
     static let handleDialog = Self(.handleDialog, BrowserMacAgents.handleDialog)
     static let searchHistory = Self(.searchHistory, BrowserMacAgents.searchHistory)
     static let deleteHistory = Self(.deleteHistory, BrowserMacAgents.deleteHistory)
@@ -43,7 +44,7 @@ struct BrowserAgentTool {
         sessionCapabilities, identify, listSpaces, listTabs, openTab, navigate, showTab, closeTab, takeSnapshot,
         readPage, screenshot, click,
         hover, fill, typeText, pressKey, scroll, waitFor, listConsoleMessages, listNetworkRequests, getNetworkRequest,
-        evaluateScript, readPageText, handleDialog, openPrivateWindow, searchHistory, deleteHistory,
+        evaluateScript, readPageText, distillPage, handleDialog, openPrivateWindow, searchHistory, deleteHistory,
         listSearchProviders, openWindow, openBlankWindow, openQuickWindow,
     ]
 

@@ -192,7 +192,7 @@ struct AgentToolDefinition: Sendable {
         sessionCapabilities, identify, listSpaces, listTabs, openTab, navigate, showTab, closeTab, takeSnapshot,
         readPage, screenshot, click,
         hover, fill, typeText, pressKey, scroll, waitFor, listConsoleMessages, listNetworkRequests, getNetworkRequest,
-        evaluateScript, readPageText, handleDialog, openPrivateWindow, searchHistory, deleteHistory,
+        evaluateScript, readPageText, distillPage, handleDialog, openPrivateWindow, searchHistory, deleteHistory,
         listSearchProviders, openWindow, openBlankWindow, openQuickWindow,
     ]
 

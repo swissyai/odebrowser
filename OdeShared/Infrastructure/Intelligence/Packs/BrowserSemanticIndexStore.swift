@@ -234,6 +234,63 @@ actor BrowserSemanticIndexStore {
         return Dictionary(uniqueKeysWithValues: scored.prefix(limit))
     }
 
+    /// Canonical URL key used for rich-snippet indexing and deletion:
+    /// `http`/`https` only, lowercased scheme and host, with fragments stripped.
+    nonisolated static func normalizedURLKey(_ rawURL: String) -> String? {
+        guard var components = URLComponents(string: rawURL),
+            let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+            let host = components.host?.lowercased(), !host.isEmpty
+        else { return nil }
+        components.scheme = scheme
+        components.host = host
+        components.fragment = nil
+        return components.string
+    }
+
+    /// Indexes a visited page's title, host, and visible headings/lead snippet
+    /// into `profileID`'s encrypted FP16 vector store. Strictly a no-op for
+    /// private browsing, locked Spaces, or non-HTTP(S) URLs.
+    func indexPageSnippet(
+        url rawURL: String,
+        title: String,
+        snippet: String,
+        for profileID: UUID,
+        isPrivate: Bool,
+        isLocked: Bool,
+        engine: BrowserLocalSemanticEngine = .shared
+    ) async {
+        guard !isPrivate, !isLocked, let key = Self.normalizedURLKey(rawURL) else { return }
+        let host = URL(string: key)?.host()?.lowercased() ?? ""
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSnippet = snippet.trimmingCharacters(in: .whitespacesAndNewlines)
+        let combined = [trimmedTitle, host, trimmedSnippet].filter { !$0.isEmpty }.joined(separator: " ")
+        guard !combined.isEmpty, let vector = await engine.embed(combined) else { return }
+        upsert(
+            [BrowserSemanticIndexEntry(key: key, updatedAt: .now, vector: vector)],
+            for: profileID,
+            isPrivate: false,
+            isLocked: false)
+    }
+
+    /// Removes any indexed vector for `rawURL` (ignoring fragments) from `profileID`.
+    func remove(url rawURL: String, for profileID: UUID) {
+        let normalized = Self.normalizedURLKey(rawURL)
+        let stripped = String(rawURL.prefix { $0 != "#" })
+        removeMatching(for: profileID) { key in
+            key == rawURL || key == stripped || (normalized != nil && key == normalized)
+        }
+    }
+
+    /// Removes every indexed vector belonging to `host` (or its subdomains) from `profileID`.
+    func remove(matchingHost rawHost: String, for profileID: UUID) {
+        let targetHost = (URL(string: rawHost)?.host() ?? rawHost).lowercased()
+        guard !targetHost.isEmpty else { return }
+        removeMatching(for: profileID) { key in
+            guard let entryHost = URL(string: key)?.host()?.lowercased() else { return false }
+            return entryHost == targetHost || entryHost.hasSuffix("." + targetHost)
+        }
+    }
+
     /// Cryptographically shreds `profileID`'s semantic index: clears memory,
     /// deletes `<profileID>.odevec`, and deletes its 256-bit Keychain key.
     func removeAll(for profileID: UUID) {
@@ -243,6 +300,20 @@ actor BrowserSemanticIndexStore {
             try? FileManager.default.removeItem(at: url)
         }
         keyStore.deleteKey(for: profileID)
+    }
+
+    private func removeMatching(for profileID: UUID, where shouldRemove: (String) -> Bool) {
+        var map = loadEntries(for: profileID, isPrivate: false, isLocked: false)
+        guard !map.isEmpty else { return }
+        let before = map.count
+        map = map.filter { !shouldRemove($0.key) }
+        guard map.count != before else { return }
+        if map.isEmpty {
+            removeAll(for: profileID)
+        } else {
+            cache[profileID] = map
+            try? persist(Array(map.values), for: profileID)
+        }
     }
 
     // MARK: - Actions - Encryption & FP16 Binary Codec

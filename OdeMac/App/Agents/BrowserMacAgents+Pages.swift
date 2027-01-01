@@ -139,6 +139,30 @@ extension BrowserMacAgents {
         let limit: Int?
     }
 
+    private struct DistillReading: Decodable {
+        enum CodingKeys: String, CodingKey {
+            case tab, question, format
+            case maxSections = "max_sections"
+        }
+
+        let tab: UUID
+        let question: String
+        let format: BrowserPageDistillFormat?
+        let maxSections: Double?
+    }
+
+    private struct DistillPayload: Encodable {
+        let title: String
+        let url: String
+        let format: String
+        let keptSections: Int
+        let totalSections: Int
+        let sourceChars: Int
+        let distilledChars: Int
+        let synthesized: Bool
+        let content: String
+    }
+
     private struct PageText: Decodable {
         let url: String
         let title: String
@@ -501,6 +525,88 @@ extension BrowserMacAgents {
             if read.truncated { text += "\n\n(The text was cut short at \(limit) characters.)" }
             return .message(text)
         }
+    }
+
+    func distillPage(_ call: BrowserAgentCall) async throws(BrowserAgentFailure) -> AgentToolResult {
+        let request = try call.arguments(DistillReading.self)
+        let question = request.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else {
+            throw .invalidArguments("question must not be empty.")
+        }
+        let maxSections: Int
+        if let requested = request.maxSections {
+            guard requested.isFinite, requested >= 1, requested <= 12 else {
+                throw .invalidArguments("max_sections must be between 1 and 12.")
+            }
+            maxSections = Int(requested)
+        } else {
+            maxSections = 6
+        }
+        let format = request.format ?? .markdown
+        let snapshotReading = BrowserAgentPageScript.Reading(
+            reader: call.sessionID.uuidString, depth: nil, filter: nil, find: nil,
+            maxChars: 250_000, uid: nil, after: nil, skeleton: false, changes: false)
+        let markdownScript = BrowserAgentPageScript.markdown(fullPage: false, offset: 0, maxChars: 48_000)
+
+        return try await serially(on: request.tab) { () async throws(BrowserAgentFailure) -> AgentToolResult in
+            let page = try await self.settledPage(for: request.tab, call)
+            let outline = try await self.run(.snapshot(snapshotReading), on: page, call).decoded(Outline.self)
+            if let error = outline.error { throw Self.unread(outline.uid ?? "", error) }
+            let markdown = try? await self.run(markdownScript, on: page, call).decoded(Markdown.self)
+            return await self.buildDistillResult(
+                outline: outline, markdown: markdown, question: question,
+                format: format, maxSections: maxSections, tabID: request.tab)
+        }
+    }
+
+    private func buildDistillResult(
+        outline: Outline,
+        markdown: Markdown?,
+        question: String,
+        format: BrowserPageDistillFormat,
+        maxSections: Int,
+        tabID: UUID
+    ) async -> AgentToolResult {
+        let rawOutline = outline.outline ?? ""
+        let rawMarkdown = markdown?.markdown ?? ""
+        let sourceChars = rawOutline.count + rawMarkdown.count
+        let pruned = await BrowserAgentSnapshotPruner.prune(
+            outline: rawOutline, goal: question, maxSections: maxSections, maxChars: 24_000)
+        let distilled = await BrowserPageExtraction.distill(
+            title: outline.title,
+            url: outline.url,
+            question: question,
+            format: format,
+            prunedOutline: pruned.outline,
+            readableMarkdown: rawMarkdown,
+            keptSections: pruned.keptSections,
+            totalSections: pruned.totalSections,
+            sourceChars: sourceChars)
+        let payload = DistillPayload(
+            title: outline.title,
+            url: outline.url,
+            format: format.rawValue,
+            keptSections: distilled.keptSections,
+            totalSections: distilled.totalSections,
+            sourceChars: distilled.sourceChars,
+            distilledChars: distilled.distilledChars,
+            synthesized: distilled.synthesized,
+            content: distilled.content)
+        var text =
+            "page: \(outline.title) · \(outline.url) · keptSections: \(distilled.keptSections)/\(distilled.totalSections) "
+            + "· sourceChars: \(distilled.sourceChars) · distilledChars: \(distilled.distilledChars)\n\n"
+            + distilled.content
+        if (outline.otherSites ?? 0) > 0 { text += "\n\n\(Self.otherSitesNote)" }
+        if awaitsPerson(tabID) { text += "\n\n\(Self.downloadNote)" }
+        return AgentToolResult(
+            content: [.text(text)],
+            isError: false,
+            output: AgentToolResult.Output(
+                outcome: .completed,
+                effect: .unknown,
+                refusal: nil,
+                data: .encoded(payload),
+                notes: []))
     }
 
     /// What an agent hears when an outline stopped at `cap` characters after

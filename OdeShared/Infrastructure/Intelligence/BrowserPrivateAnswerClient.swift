@@ -202,13 +202,20 @@ actor BrowserPrivateAnswerClient {
         onPartial: (@Sendable (String) async -> Void)? = nil
     ) async -> PaletteGenerativeResult {
         let status = Self.availability()
-        guard status == .answered else { return PaletteGenerativeResult(lookup: lookup, text: nil, status: status) }
         guard !Task.isCancelled else { return PaletteGenerativeResult(lookup: lookup, text: nil, status: .failed) }
         // Multiple mounted palettes cannot accumulate model work. Each
         // palette separately keeps only its newest pending request.
         guard !isGenerating else { return PaletteGenerativeResult(lookup: lookup, text: nil, status: .busy) }
         isGenerating = true
         defer { isGenerating = false }
+
+        if status != .answered {
+            if lookup.route == .nonnumeric, await EmbeddedLocalLLMRunner.shared.isAvailable() {
+                return await answerNonnumericWithEmbeddedLocal(lookup, onPartial: onPartial)
+            }
+            return PaletteGenerativeResult(lookup: lookup, text: nil, status: status)
+        }
+
         do {
             let authorization =
                 lookup.isExplicitRequest
@@ -223,6 +230,39 @@ actor BrowserPrivateAnswerClient {
             return PaletteGenerativeResult(lookup: lookup, text: nil, status: .refused)
         } catch LanguageModelSession.GenerationError.guardrailViolation {
             return PaletteGenerativeResult(lookup: lookup, text: nil, status: .refused)
+        } catch {
+            return PaletteGenerativeResult(lookup: lookup, text: nil, status: .failed)
+        }
+    }
+
+    /// Runs a `.nonnumeric` private answer strictly on Ode's local 32K model
+    /// when Apple Intelligence is disabled or unavailable, never contacting any
+    /// remote service and retaining no session or transcript.
+    private func answerNonnumericWithEmbeddedLocal(
+        _ lookup: PaletteGenerativeLookup,
+        onPartial: (@Sendable (String) async -> Void)?
+    ) async -> PaletteGenerativeResult {
+        let instructions =
+            "Answer the user's typed question concisely in at most three sentences. "
+            + "No browser, page, tab, history, personal context, tools or network exists. "
+            + "Do not invent live facts or claim actions. For ordinary web searches, answer NO_ANSWER."
+        do {
+            var accumulated = ""
+            for try await delta in EmbeddedLocalLLMRunner.shared.stream(
+                instructions: instructions, prompt: lookup.text)
+            {
+                try Task.checkCancellation()
+                accumulated += delta
+                let trimmed = accumulated.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let onPartial, !trimmed.isEmpty, trimmed.count <= 1_200, trimmed != "NO_ANSWER" {
+                    await onPartial(trimmed)
+                }
+            }
+            let finalText = accumulated.trimmingCharacters(in: .whitespacesAndNewlines)
+            if finalText.isEmpty || finalText == "NO_ANSWER" {
+                return PrivateAnswerInterpretation.noAnswer.result(for: lookup)
+            }
+            return PrivateAnswerInterpretation.text(String(finalText.prefix(1_200))).result(for: lookup)
         } catch {
             return PaletteGenerativeResult(lookup: lookup, text: nil, status: .failed)
         }

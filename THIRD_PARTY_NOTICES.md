@@ -10,14 +10,20 @@ Ode is built on Crest (see [NOTICE](NOTICE)) and ships these third-party runtime
 | [Chromium](https://www.chromium.org/), with patches, some adapted from [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium) | 156.0.8078.80 | The Chromium engine in Ode's Chromium build for macOS | BSD-3-Clause, with bundled third-party licenses |
 | [Mozilla Readability](https://github.com/mozilla/readability) | 0.6.0 | Finds a page's main content when an agent reads it as Markdown on macOS | Apache-2.0 |
 | [Turndown](https://github.com/mixmark-io/turndown) | 7.2.4 | Turns that content into Markdown | MIT |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | b5000 | Optional on-demand local LLM helper runtime (`ode-local-llm`) on macOS | MIT |
+| [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | 1.0 | Optional Enhanced Local AI Pack Apple Neural Engine semantic ranker | Apache-2.0 |
+| [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) | 2.5 | Optional Enhanced Local AI Pack 32K local web synthesis model | Apache-2.0 |
 
 The complete notices are preserved in
 [`ThirdParty/Sparkle-LICENSE.txt`](ThirdParty/Sparkle-LICENSE.txt),
 [`ThirdParty/DotNet-LICENSE.txt`](ThirdParty/DotNet-LICENSE.txt),
 [`ThirdParty/Chromium-LICENSE.txt`](ThirdParty/Chromium-LICENSE.txt),
 [`ThirdParty/ContentFilter-LICENSES.txt`](ThirdParty/ContentFilter-LICENSES.txt),
-[`ThirdParty/Readability-LICENSE.txt`](ThirdParty/Readability-LICENSE.txt) and
-[`ThirdParty/Turndown-LICENSE.txt`](ThirdParty/Turndown-LICENSE.txt).
+[`ThirdParty/Readability-LICENSE.txt`](ThirdParty/Readability-LICENSE.txt),
+[`ThirdParty/Turndown-LICENSE.txt`](ThirdParty/Turndown-LICENSE.txt),
+[`ThirdParty/LlamaCpp-LICENSE.txt`](ThirdParty/LlamaCpp-LICENSE.txt),
+[`ThirdParty/AllMiniLML6V2-LICENSE.txt`](ThirdParty/AllMiniLML6V2-LICENSE.txt) and
+[`ThirdParty/Qwen25-LICENSE.txt`](ThirdParty/Qwen25-LICENSE.txt).
 Readability and Turndown are bundled unmodified, as `Readability.js` and
 `turndown.browser.umd.js` in the macOS app's resources. The content filter's
 notices cover adblock-rust and every Rust crate its lock file resolves, and the

@@ -241,20 +241,54 @@ def output_problem(output, repo):
     return None
 
 
+def _baseline_option_problem(args):
+    """Options that cannot be combined with `--baseline`, or None."""
+    if not args.baseline:
+        return None
+    if args.ui or args.core:
+        return "A baseline package must not include host libraries"
+    if getattr(args, "local_llm_helper", None) or getattr(args, "seed_packs_dir", None):
+        return "A baseline package must not include local AI payloads"
+    if args.product:
+        return "The stock baseline has no Ode product identity"
+    return None
+
+
 def option_problem(args):
     """Which options contradict the kind of package asked for, or None."""
     if args.distribution and not re.fullmatch(r"[0-9a-f]{64}", args.engine_selection or ""):
         return "Distribution requires a verified engine selection"
     if not args.distribution and args.engine_selection is not None:
         return "An engine selection is only for distribution"
-    if args.baseline and (args.ui or args.core):
-        return "A baseline package must not include host libraries"
     if args.automatic_updates and not args.product:
         return "Only a product package has an update feed to check automatically"
-    if args.baseline and args.product:
-        return "The stock baseline has no Ode product identity"
     if args.entitlements and not args.product:
         return "Entitlements belong to the product identity; review packages preserve the existing signature"
+    return _baseline_option_problem(args)
+
+
+def _optional_local_ai_problem(args):
+    """Validate optional local AI helper binary and signed seed packs directory."""
+    helper = getattr(args, "local_llm_helper", None)
+    if helper is not None:
+        if helper.is_symlink() or not helper.is_file():
+            return "Local LLM helper must be a real regular file"
+    seed_dir = getattr(args, "seed_packs_dir", None)
+    if seed_dir is not None:
+        if seed_dir.is_symlink() or not seed_dir.is_dir():
+            return "Seed packs path must be a real directory"
+        for entry in seed_dir.rglob("*"):
+            if entry.is_symlink():
+                return f"Seed packs directory must not contain symlinks: {entry.name}"
+        manifest = seed_dir / "manifest-v1.json"
+        if manifest.is_symlink() or not manifest.is_file():
+            return "Seed packs directory must contain a regular manifest-v1.json file"
+        try:
+            parsed = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return "Seed packs manifest-v1.json is not valid JSON"
+        if not isinstance(parsed, dict):
+            return "Seed packs manifest-v1.json must be a JSON object"
     return None
 
 
@@ -268,7 +302,7 @@ def products_problem(args):
     core = args.core.resolve() if args.core else None
     if ui is None or core is None or not core.is_file() or not (ui / "Resources/Info.plist").is_file():
         return "Provide the linked browser, native UI framework, and NativeAOT library"
-    return ui_framework_problem(ui, args.product)
+    return ui_framework_problem(ui, args.product) or _optional_local_ai_problem(args)
 
 
 def ui_executable_name(ui):
@@ -401,6 +435,10 @@ def argument_parser():
     parser.add_argument("--automatic-updates", action="store_true",
                         help="Check for, download and install updates automatically: for a release on the published feed. "
                              "Without it a product package leaves them off")
+    parser.add_argument("--local-llm-helper", type=Path,
+                        help="Optional ode-local-llm helper executable bundled into Contents/Helpers/ode-local-llm")
+    parser.add_argument("--seed-packs-dir", type=Path,
+                        help="Optional signed SeedPacks directory copied into Contents/Resources/SeedPacks before signing")
     return parser
 
 
@@ -558,6 +596,8 @@ def copy_host(package):
     subprocess.run(["ditto", str(sparkle), str(frameworks / "Sparkle.framework")], check=True)
     icon = copy_dock_tile(package)
     copy_agent_helper(package)
+    copy_local_llm_helper(package)
+    copy_seed_packs(package)
     strip_host_binaries(package, copied_ui, ui_executable_name(ui))
     # Chromium's native menus also resolve its legacy app.icns resource.
     shutil.copy2(icon, resources / "app.icns")
@@ -589,6 +629,42 @@ def copy_agent_helper(package):
     helpers = package.output / "Contents/Helpers"
     helpers.mkdir(exist_ok=True)
     shutil.copy2(agent_helper, helpers / agent_helper.name)
+
+
+def copy_local_llm_helper(package):
+    """Bundle optional ode-local-llm helper into Contents/Helpers/ode-local-llm
+    when supplied via --local-llm-helper or present beside the UI framework."""
+    source = getattr(package.args, "local_llm_helper", None)
+    if source is None:
+        sibling = package.ui.parent / "ode-local-llm"
+        if not sibling.is_symlink() and sibling.is_file():
+            source = sibling
+    if source is None:
+        return
+    if source.is_symlink() or not source.is_file():
+        raise Refusal("Local LLM helper must be a real regular file")
+    helpers = package.output / "Contents/Helpers"
+    helpers.mkdir(exist_ok=True)
+    destination = helpers / "ode-local-llm"
+    shutil.copy2(source, destination)
+    destination.chmod(destination.stat().st_mode | 0o755)
+
+
+def copy_seed_packs(package):
+    """Copy an optional signed SeedPacks directory into Contents/Resources/SeedPacks
+    before signing, rejecting any symlinks."""
+    source = getattr(package.args, "seed_packs_dir", None)
+    if source is None:
+        return
+    if source.is_symlink() or not source.is_dir():
+        raise Refusal("Seed packs path must be a real directory")
+    destination = package.resources / "SeedPacks"
+    if destination.exists() or destination.is_symlink():
+        remove_path(destination)
+    for entry in source.rglob("*"):
+        if entry.is_symlink():
+            raise Refusal(f"Seed packs directory must not contain symlinks: {entry.name}")
+    shutil.copytree(source, destination, symlinks=False)
 
 
 ISOLATED = "Crest-Isolated-Experiment"
@@ -870,6 +946,9 @@ def signing_targets(package):
     targets = [] if package.args.baseline else [
         frameworks / "OdeCore.Native.dylib", frameworks / ui.name,
         output / "Contents/PlugIns/OdeDockTilePlugin.docktileplugin", output / "Contents/Helpers/ode-browser"]
+    local_llm = output / "Contents/Helpers/ode-local-llm"
+    if not package.args.baseline and local_llm.is_file() and not local_llm.is_symlink():
+        targets.append(local_llm)
     targets += sorted((p for p in frameworks.rglob("*.app") if not p.is_symlink()), key=depth, reverse=True)
     targets += sorted((p for p in frameworks.glob("*.framework") if ui is None or p.name != ui.name),
                       key=depth, reverse=True)

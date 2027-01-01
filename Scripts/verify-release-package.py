@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -193,6 +194,42 @@ def _check_required_host_payloads(contents: Path, ui_framework_name: str) -> lis
     return problems
 
 
+def _check_optional_local_llm_helper(contents: Path) -> tuple[bool, list[str]]:
+    helper = contents / "Helpers/ode-local-llm"
+    if not helper.exists() and not helper.is_symlink():
+        return False, []
+    if helper.is_symlink() or not helper.is_file():
+        return True, ["Optional local LLM helper must be a real regular file: Contents/Helpers/ode-local-llm"]
+    if not os.access(helper, os.X_OK):
+        return True, ["Optional local LLM helper must be executable: Contents/Helpers/ode-local-llm"]
+    return True, []
+
+
+def _check_optional_seed_packs(contents: Path) -> tuple[bool, list[str]]:
+    seed_dir = contents / "Resources/SeedPacks"
+    if not seed_dir.exists() and not seed_dir.is_symlink():
+        return False, []
+    if seed_dir.is_symlink() or not seed_dir.is_dir():
+        return True, ["Optional SeedPacks entry must be a real directory: Contents/Resources/SeedPacks"]
+    problems: list[str] = []
+    for entry in sorted(seed_dir.rglob("*")):
+        if entry.is_symlink():
+            rel = entry.relative_to(contents).as_posix()
+            problems.append(f"SeedPacks must not contain symlinks: Contents/{rel}")
+    manifest = seed_dir / "manifest-v1.json"
+    if manifest.is_symlink() or not manifest.is_file():
+        problems.append("Missing regular SeedPacks manifest: Contents/Resources/SeedPacks/manifest-v1.json")
+        return True, problems
+    try:
+        parsed = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        problems.append(f"Invalid SeedPacks manifest-v1.json: {error}")
+    else:
+        if not isinstance(parsed, dict):
+            problems.append("Invalid SeedPacks manifest-v1.json: expected JSON object")
+    return True, problems
+
+
 def check_host_layout(app: Path, ui_framework_name: str) -> tuple[dict, list[str]]:
     """Verify product markers, required host payloads, and pruned UI framework."""
     if "/" in ui_framework_name or ui_framework_name in ("", ".", ".."):
@@ -203,6 +240,9 @@ def check_host_layout(app: Path, ui_framework_name: str) -> tuple[dict, list[str
     frameworks = contents / "Frameworks"
     problems = _check_composition_markers(contents / "Resources")
     problems += _check_required_host_payloads(contents, ui_framework_name)
+    has_local_llm, llm_problems = _check_optional_local_llm_helper(contents)
+    has_seed_packs, seed_problems = _check_optional_seed_packs(contents)
+    problems += llm_problems + seed_problems
 
     if ui_framework_name != REVIEW_UI_FRAMEWORK:
         review_ui = frameworks / REVIEW_UI_FRAMEWORK
@@ -213,7 +253,12 @@ def check_host_layout(app: Path, ui_framework_name: str) -> tuple[dict, list[str
     if ui_framework.is_dir() and not ui_framework.is_symlink():
         problems += _unpruned_framework_artifacts(ui_framework)
 
-    return {"status": "matched" if not problems else "mismatch", "ui_framework": ui_framework_name}, problems
+    return {
+        "status": "matched" if not problems else "mismatch",
+        "ui_framework": ui_framework_name,
+        "local_llm_helper": has_local_llm,
+        "seed_packs": has_seed_packs,
+    }, problems
 
 
 def _unpruned_framework_artifacts(ui_framework: Path) -> list[str]:

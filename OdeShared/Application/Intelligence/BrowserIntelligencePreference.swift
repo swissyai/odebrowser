@@ -11,13 +11,16 @@ enum BrowserIntelligencePreference {
         static let onDevice = Choice(
             name: "onDevice", title: "Apple on-device model", usesLocalEndpoint: false,
             makeProvider: { _, _ in OnDeviceIntelligenceProvider() })
+        static let enhancedLocal = Choice(
+            name: "enhancedLocal", title: "Ode local model (Apple Silicon, 32K)", usesLocalEndpoint: false,
+            makeProvider: { _, _ in EmbeddedLocalLLMProvider() })
         static let local = Choice(
             name: "local", title: "Model on this Mac", usesLocalEndpoint: true,
             makeProvider: { endpoint, model in LocalModelIntelligenceProvider(endpoint: endpoint, model: model) })
         static let chatGPT = Choice(
             name: "chatGPT", title: "ChatGPT", usesLocalEndpoint: false,
             makeProvider: { _, _ in ChatGPTIntelligenceProvider() })
-        static let all = [onDevice, local, chatGPT]
+        static let all = [onDevice, enhancedLocal, local, chatGPT]
 
         let name: String
         let title: LocalizedStringResource

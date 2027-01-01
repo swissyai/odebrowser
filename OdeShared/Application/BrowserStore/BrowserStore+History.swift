@@ -31,6 +31,7 @@ extension BrowserStore {
         }
         if workspaceModel?.kind.keepsFile == true, let profileID {
             BrowserSiteBackgrounds.shared.removeAll(in: profileID)
+            Task { await BrowserSemanticIndexStore.shared.removeAll(for: profileID) }
         }
         return true
     }
@@ -44,6 +45,8 @@ extension BrowserStore {
         else { return false }
         if workspaceModel?.kind.keepsFile == true {
             BrowserSiteBackgrounds.shared.removeAll(in: assignment.profileID)
+            let profileID = assignment.profileID
+            Task { await BrowserSemanticIndexStore.shared.removeAll(for: profileID) }
         }
         return true
     }
@@ -51,13 +54,25 @@ extension BrowserStore {
     /// Removes `address` from a Space's history, every visit to it.
     @discardableResult
     func removeHistoryAddress(_ address: String, in spaceID: UUID) -> Bool {
-        sendRecords(RemoveHistoryAddress(workspaceID: family.workspaceID, spaceID: spaceID, address: address))
+        let profileID = spaceModel(spaceID)?.profileID
+        guard sendRecords(RemoveHistoryAddress(workspaceID: family.workspaceID, spaceID: spaceID, address: address))
+        else { return false }
+        if workspaceModel?.kind.keepsFile == true, let profileID {
+            Task { await BrowserSemanticIndexStore.shared.remove(url: address, for: profileID) }
+        }
+        return true
     }
 
     /// Removes a site's addresses and visits from this Space only.
     @discardableResult
     func removeHistorySite(_ address: String, in spaceID: UUID) -> Bool {
-        sendRecords(RemoveHistorySite(workspaceID: family.workspaceID, spaceID: spaceID, address: address))
+        let profileID = spaceModel(spaceID)?.profileID
+        guard sendRecords(RemoveHistorySite(workspaceID: family.workspaceID, spaceID: spaceID, address: address))
+        else { return false }
+        if workspaceModel?.kind.keepsFile == true, let profileID {
+            Task { await BrowserSemanticIndexStore.shared.remove(matchingHost: address, for: profileID) }
+        }
+        return true
     }
 
     func cleanupCurrentTabs() {

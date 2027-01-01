@@ -34,10 +34,14 @@ enum BrowserPageExtraction {
 
     // MARK: - Static Variables
 
-    /// Maximum total markdown characters sent to an on-device model prompt.
+    /// Maximum total markdown characters sent to Apple's compact on-device model.
     static let promptCharacterBudget = 4_800
-    /// Maximum markdown characters captured from a single page.
+    /// Maximum total markdown characters sent to Ode's 32K embedded local model.
+    static let enhancedPromptCharacterBudget = 24_000
+    /// Maximum markdown characters captured from a single page for compact models.
     static let pageCaptureLimit = 16_000
+    /// Maximum markdown characters captured from a single page for 32K local synthesis.
+    static let enhancedPageCaptureLimit = 48_000
 
     /// Self-contained main-frame script that extracts visible readable Markdown
     /// (headings, tables, lists, paragraphs, links) without reading hidden
@@ -53,9 +57,15 @@ enum BrowserPageExtraction {
           };
           const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
           const lines = [];
-          const push = (line) => { if (line && line.trim()) lines.push(line.trim()); };
+          let totalLength = 0;
+          const push = (line) => {
+            const trimmed = line ? line.trim() : "";
+            if (!trimmed) return;
+            lines.push(trimmed);
+            totalLength += trimmed.length + 1;
+          };
           const walk = (node) => {
-            if (!node || lines.join("\n").length >= 16000) return;
+            if (!node || totalLength >= 48000) return;
             if (node.nodeType !== 1) return;
             const tag = node.tagName.toUpperCase();
             if (skip.has(tag) || isHidden(node)) return;
@@ -65,7 +75,7 @@ enum BrowserPageExtraction {
               return;
             }
             if (tag === "TABLE") {
-              const rows = [...node.querySelectorAll("tr")].slice(0, 40);
+              const rows = [...node.querySelectorAll("tr")].slice(0, 80);
               let headerDone = false;
               for (const tr of rows) {
                 const cells = [...tr.querySelectorAll("th,td")].map((c) => clean(c.innerText).replace(/\|/g, "\\|"));
@@ -95,8 +105,49 @@ enum BrowserPageExtraction {
           return JSON.stringify({
             title: clean(document.title),
             url: location.href,
-            markdown: lines.join("\n").slice(0, 16000)
+            markdown: lines.join("\n").slice(0, 48000)
           });
+        })()
+        """#
+
+    /// Lightweight main-frame script that extracts visible headings and lead
+    /// description text for per-Space on-device semantic recall. Strictly skips
+    /// hidden nodes, forms, inputs, textareas, selects, and contenteditable regions.
+    static let richSnippetScript = #"""
+        (() => {
+          const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+          const isHidden = (el) => {
+            if (!el || el.nodeType !== 1) return true;
+            if (el.closest("form, input, textarea, select, [contenteditable]")) return true;
+            if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") return true;
+            const style = window.getComputedStyle(el);
+            return style.display === "none" || style.visibility === "hidden";
+          };
+          const parts = [];
+          const meta = document.querySelector("meta[name='description'], meta[property='og:description']");
+          if (meta) {
+            const desc = clean(meta.getAttribute("content"));
+            if (desc) parts.push(desc);
+          }
+          const root = document.querySelector("main, article, [role='main']") || document.body;
+          if (root) {
+            for (const el of [...root.querySelectorAll("h1, h2, h3")].slice(0, 5)) {
+              if (isHidden(el)) continue;
+              const t = clean(el.innerText);
+              if (t && !parts.includes(t)) parts.push(t);
+            }
+            let paragraphs = 0;
+            for (const el of root.querySelectorAll("p")) {
+              if (paragraphs >= 2) break;
+              if (isHidden(el)) continue;
+              const t = clean(el.innerText);
+              if (t.length >= 24) {
+                parts.push(t);
+                paragraphs += 1;
+              }
+            }
+          }
+          return parts.join(" · ").slice(0, 420);
         })()
         """#
 
@@ -107,7 +158,8 @@ enum BrowserPageExtraction {
     static func decodeCapture(
         _ raw: Any?,
         fallbackTitle: String,
-        fallbackURL: URL
+        fallbackURL: URL,
+        maxChars: Int = enhancedPageCaptureLimit
     ) -> BrowserPageExtractionInput? {
         guard let text = raw as? String,
             let data = text.data(using: .utf8),
@@ -119,34 +171,45 @@ enum BrowserPageExtraction {
             (decoded.title?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
             ?? fallbackTitle
         let url = decoded.url.flatMap(URL.init(string:)) ?? fallbackURL
-        return BrowserPageExtractionInput(title: title, url: url, markdown: String(markdown.prefix(pageCaptureLimit)))
+        let limit = max(1_000, min(maxChars, enhancedPageCaptureLimit))
+        return BrowserPageExtractionInput(title: title, url: url, markdown: String(markdown.prefix(limit)))
+    }
+
+    /// Cleans and bounds the string returned by `richSnippetScript`.
+    static func decodeRichSnippet(_ raw: Any?) -> String? {
+        guard let text = raw as? String else { return nil }
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return String(cleaned.prefix(420))
     }
 
     // MARK: - Actions - Extraction
 
-    /// Extracts structured data from `pages` in `format`, using Apple's on-device
-    /// model when available (or an injected provider) and falling back cleanly
-    /// to deterministic local structural synthesis when offline/unavailable.
+    /// Extracts structured data from `pages` in `format`, preferring Ode's
+    /// embedded 32K local model (24K prompt budget, works even when Apple
+    /// Intelligence is off), then Apple's on-device model (4.8K budget), and
+    /// falling back cleanly to deterministic local structural synthesis.
     /// Never sends page content to remote cloud providers.
     static func extract(
         pages: [BrowserPageExtractionInput],
         format: PaletteExtractFormat,
         focus: String = "",
-        using provider: (any BrowserIntelligenceProvider)? = nil
+        using provider: (any BrowserIntelligenceProvider)? = nil,
+        promptBudget: Int? = nil,
+        sectionScorer: (@Sendable (String, [(id: String, text: String)]) async -> [String: Float])? = nil
     ) async -> String {
         guard !pages.isEmpty else { return "" }
         let trimmedFocus = focus.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedProvider: (any BrowserIntelligenceProvider)?
-        if let provider {
-            resolvedProvider = provider
-        } else {
-            let onDevice = BrowserIntelligencePreference.Choice.onDevice.provider(endpoint: "", model: "")
-            resolvedProvider = await onDevice.availability().isAvailable ? onDevice : nil
-        }
+        let resolved = await resolveLocalProviderAndBudget(explicitProvider: provider, explicitBudget: promptBudget)
 
-        if let resolvedProvider {
-            let prompt = buildPrompt(pages: pages, format: format, focus: trimmedFocus)
-            if let reply = try? await resolvedProvider.complete(
+        if let activeProvider = resolved.provider {
+            let prompt = await buildPrompt(
+                pages: pages,
+                format: format,
+                focus: trimmedFocus,
+                budget: resolved.budget,
+                sectionScorer: sectionScorer)
+            if let reply = try? await activeProvider.complete(
                 instructions: instructions(for: format), prompt: prompt),
                 let validated = validate(reply, for: format)
             {
@@ -154,6 +217,28 @@ enum BrowserPageExtraction {
             }
         }
         return deterministicExtract(pages: pages, format: format, focus: trimmedFocus)
+    }
+
+    private static func resolveLocalProviderAndBudget(
+        explicitProvider: (any BrowserIntelligenceProvider)?,
+        explicitBudget: Int?
+    ) async -> (provider: (any BrowserIntelligenceProvider)?, budget: Int) {
+        if let explicitProvider {
+            let defaultBudget =
+                await EmbeddedLocalLLMRunner.shared.isModelInstalled()
+                ? enhancedPromptCharacterBudget
+                : promptCharacterBudget
+            return (explicitProvider, explicitBudget ?? defaultBudget)
+        }
+        if await EmbeddedLocalLLMRunner.shared.isAvailable() {
+            let enhanced = BrowserIntelligencePreference.Choice.enhancedLocal.provider(endpoint: "", model: "")
+            return (enhanced, explicitBudget ?? enhancedPromptCharacterBudget)
+        }
+        let onDevice = BrowserIntelligencePreference.Choice.onDevice.provider(endpoint: "", model: "")
+        if await onDevice.availability().isAvailable {
+            return (onDevice, explicitBudget ?? promptCharacterBudget)
+        }
+        return (nil, explicitBudget ?? promptCharacterBudget)
     }
 
     /// Copies `text` to the platform pasteboard.
@@ -196,9 +281,11 @@ enum BrowserPageExtraction {
     private static func buildPrompt(
         pages: [BrowserPageExtractionInput],
         format: PaletteExtractFormat,
-        focus: String
-    ) -> String {
-        let perPageBudget = max(600, promptCharacterBudget / max(1, pages.count))
+        focus: String,
+        budget: Int,
+        sectionScorer: (@Sendable (String, [(id: String, text: String)]) async -> [String: Float])?
+    ) async -> String {
+        let perPageBudget = max(600, budget / max(1, pages.count))
         var parts: [String] = []
         if !focus.isEmpty {
             parts.append("Focus: \(focus)")
@@ -206,10 +293,115 @@ enum BrowserPageExtraction {
         parts.append("Requested format: \(format.name)")
         for (index, page) in pages.enumerated() {
             let host = page.url.host() ?? page.url.absoluteString
-            let excerpt = String(page.markdown.prefix(perPageBudget))
+            let query = focus.isEmpty ? "\(page.title) \(format.name) key facts summary" : focus
+            let excerpt = await selectRelevantExcerpt(
+                from: page.markdown,
+                query: query,
+                budget: perPageBudget,
+                scorer: sectionScorer)
             parts.append("--- Page \(index + 1): \(page.title) (\(host)) ---\n\(excerpt)")
         }
         return parts.joined(separator: "\n\n")
+    }
+
+    /// Keeps the highest-signal Markdown sections across a long document when
+    /// `markdown` exceeds `budget`, preserving original document order instead
+    /// of truncating the tail.
+    static func selectRelevantExcerpt(
+        from markdown: String,
+        query: String,
+        budget: Int,
+        scorer: (@Sendable (String, [(id: String, text: String)]) async -> [String: Float])? = nil
+    ) async -> String {
+        guard markdown.count > budget else { return markdown }
+        let chunks = partitionMarkdownChunks(markdown)
+        guard chunks.count > 1 else { return String(markdown.prefix(budget)) }
+
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidates = chunks.enumerated().map { (id: "c\($0.offset)", text: String($0.element.prefix(800))) }
+        let semanticScores: [String: Float]
+        if let scorer {
+            semanticScores = await scorer(trimmedQuery, candidates)
+        } else if !trimmedQuery.isEmpty {
+            semanticScores = await BrowserLocalSemanticEngine.shared.score(query: trimmedQuery, candidates: candidates)
+        } else {
+            semanticScores = [:]
+        }
+
+        let queryTokens = tokenizeForScoring(trimmedQuery)
+        let ranked = chunks.enumerated().map { index, chunk -> (index: Int, score: Float) in
+            let semantic = semanticScores["c\(index)"] ?? 0
+            let lexical = lexicalOverlapScore(queryTokens: queryTokens, text: chunk)
+            return (index, semantic * 0.72 + lexical * 0.28)
+        }
+        .sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return lhs.index < rhs.index
+        }
+
+        var chosenIndices: [Int] = []
+        var usedChars = 0
+        for item in ranked {
+            let chunkLength = chunks[item.index].count + (chosenIndices.isEmpty ? 0 : 2)
+            if usedChars + chunkLength <= budget {
+                chosenIndices.append(item.index)
+                usedChars += chunkLength
+            } else if chosenIndices.isEmpty {
+                return String(chunks[item.index].prefix(budget))
+            }
+        }
+        chosenIndices.sort()
+        return chosenIndices.map { chunks[$0] }.joined(separator: "\n\n")
+    }
+
+    private static func partitionMarkdownChunks(_ markdown: String) -> [String] {
+        var chunks: [String] = []
+        var current: [String] = []
+        var currentLength = 0
+        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let isHeading = line.trimmingCharacters(in: .whitespaces).hasPrefix("#")
+            if isHeading, !current.isEmpty {
+                chunks.append(current.joined(separator: "\n"))
+                current = [line]
+                currentLength = line.count
+                continue
+            }
+            current.append(line)
+            currentLength += line.count + 1
+            if currentLength >= 1_200 {
+                chunks.append(current.joined(separator: "\n"))
+                current = []
+                currentLength = 0
+            }
+        }
+        if !current.isEmpty {
+            chunks.append(current.joined(separator: "\n"))
+        }
+        return chunks.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private static func tokenizeForScoring(_ text: String) -> Set<String> {
+        Set(
+            text.lowercased()
+                .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+                .map(String.init)
+                .filter { $0.count >= 2 })
+    }
+
+    private static func lexicalOverlapScore(queryTokens: Set<String>, text: String) -> Float {
+        guard !queryTokens.isEmpty else { return 0 }
+        let candidateTokens = tokenizeForScoring(text)
+        guard !candidateTokens.isEmpty else { return 0 }
+        var hits: Float = 0
+        for token in queryTokens {
+            if candidateTokens.contains(token)
+                || candidateTokens.contains(where: { $0.hasPrefix(token) || (token.hasPrefix($0) && $0.count >= 4) })
+            {
+                hits += 1
+            }
+        }
+        return hits / Float(queryTokens.count)
     }
 
     private static func validate(_ raw: String, for format: PaletteExtractFormat) -> String? {

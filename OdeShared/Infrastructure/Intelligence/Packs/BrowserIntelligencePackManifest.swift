@@ -10,14 +10,25 @@ struct BrowserIntelligencePackID: Hashable, Sendable {
 
     static let semanticANE = BrowserIntelligencePackID(
         name: "semantic-ane",
-        title: "Semantic & DOM Pack",
+        title: "Enhanced Local AI Pack",
         modelFilename: "semantic.mlpackage",
         vocabularyFilename: "vocab.txt",
+        llmFilename: "web-synthesis.gguf",
         embeddingDimension: 384,
         maxTokenCount: 128
     )
 
-    static let all: [BrowserIntelligencePackID] = [semanticANE]
+    static let enhancedLocalAI = BrowserIntelligencePackID(
+        name: "enhanced-local-ai",
+        title: "Enhanced Local AI Pack",
+        modelFilename: "semantic.mlpackage",
+        vocabularyFilename: "vocab.txt",
+        llmFilename: "web-synthesis.gguf",
+        embeddingDimension: 384,
+        maxTokenCount: 128
+    )
+
+    static let all: [BrowserIntelligencePackID] = [semanticANE, enhancedLocalAI]
 
     // MARK: - Variables
 
@@ -25,6 +36,7 @@ struct BrowserIntelligencePackID: Hashable, Sendable {
     let title: String
     let modelFilename: String
     let vocabularyFilename: String
+    let llmFilename: String?
     let embeddingDimension: Int
     let maxTokenCount: Int
 
@@ -113,7 +125,30 @@ struct BrowserIntelligencePackReceipt: Codable, Equatable, Sendable {
     let archiveSHA256: String
     let compiledModelRelativePath: String
     let vocabularyRelativePath: String
+    let llmRelativePath: String?
     let files: [BrowserIntelligencePackManifest.FileEntry]
+
+    init(
+        packID: BrowserIntelligencePackID,
+        version: String,
+        installedAt: Date,
+        sizeBytes: Int64,
+        archiveSHA256: String,
+        compiledModelRelativePath: String,
+        vocabularyRelativePath: String,
+        llmRelativePath: String? = nil,
+        files: [BrowserIntelligencePackManifest.FileEntry]
+    ) {
+        self.packID = packID
+        self.version = version
+        self.installedAt = installedAt
+        self.sizeBytes = sizeBytes
+        self.archiveSHA256 = archiveSHA256
+        self.compiledModelRelativePath = compiledModelRelativePath
+        self.vocabularyRelativePath = vocabularyRelativePath
+        self.llmRelativePath = llmRelativePath
+        self.files = files
+    }
 }
 
 /// Optional detached-signature envelope wrapping raw manifest JSON bytes.
@@ -146,8 +181,15 @@ struct BrowserIntelligencePackManifest: Codable, Equatable, Sendable {
     // MARK: - Static Variables
 
     static let requiredArchitecture = "arm64"
-    static let maximumArchiveBytes: Int64 = 512 * 1_024 * 1_024
-    static let defaultAllowedHosts: Set<String> = ["odebrowser.com", "cdn.odebrowser.com", "downloads.odebrowser.com"]
+    static let maximumArchiveBytes: Int64 = 2_048 * 1_024 * 1_024
+    static let defaultAllowedHosts: Set<String> = [
+        "odebrowser.com",
+        "cdn.odebrowser.com",
+        "downloads.odebrowser.com",
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    ]
 
     // MARK: - Variables
 

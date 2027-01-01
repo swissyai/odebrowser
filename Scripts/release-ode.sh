@@ -50,6 +50,12 @@ set -euo pipefail
 #                       and disk images), carried into this release's feed;
 #                       without it the feed holds this release alone
 #   ODE_FEED_VERSIONS   how many releases the feed keeps (default 5)
+#   ODE_LOCAL_LLM_HELPER optional path to compiled ode-local-llm helper binary
+#                       bundled into Contents/Helpers/ode-local-llm
+#   ODE_ENHANCED_SEED_DIR optional path to signed SeedPacks/ directory; when
+#                       set, also packages, signs, notarizes and staples an
+#                       Enhanced Local AI disk image outside updates/ so
+#                       Sparkle's appcast keeps only the Standard disk image
 #
 # --check checks local prerequisites only, not publication, packaged runtime or security freshness.
 
@@ -106,6 +112,14 @@ fi
 if [[ -n "${ODE_DMGBUILD:-}" ]]; then
   [[ -x "$ODE_DMGBUILD" ]] || need "ODE_DMGBUILD is not an executable: $ODE_DMGBUILD"
   [[ -f Scripts/disk-image/settings.py && -f Scripts/disk-image/background.tiff ]] || need "Scripts/disk-image is incomplete."
+fi
+if [[ -n "${ODE_LOCAL_LLM_HELPER:-}" ]]; then
+  [[ "$ODE_LOCAL_LLM_HELPER" == /* && -f "$ODE_LOCAL_LLM_HELPER" && ! -L "$ODE_LOCAL_LLM_HELPER" ]] \
+    || need "ODE_LOCAL_LLM_HELPER must be an absolute regular file: $ODE_LOCAL_LLM_HELPER"
+fi
+if [[ -n "${ODE_ENHANCED_SEED_DIR:-}" ]]; then
+  [[ "$ODE_ENHANCED_SEED_DIR" == /* && -d "$ODE_ENHANCED_SEED_DIR" && -f "$ODE_ENHANCED_SEED_DIR/manifest-v1.json" ]] \
+    || need "ODE_ENHANCED_SEED_DIR must be an absolute folder holding manifest-v1.json: $ODE_ENHANCED_SEED_DIR"
 fi
 sparkle_bin="${ODE_SPARKLE_BIN:-}"
 if [[ -z "$sparkle_bin" ]]; then
@@ -191,12 +205,15 @@ app="$work/product/Ode.app"
 mkdir -p "${app:h}"
 automatic_updates=(--automatic-updates)
 [[ "${ODE_PRIVATE_RELEASE:-}" == 1 ]] && automatic_updates=()
+local_llm_args=()
+[[ -n "${ODE_LOCAL_LLM_HELPER:-}" ]] && local_llm_args=(--local-llm-helper "$ODE_LOCAL_LLM_HELPER")
 ODE_DEFAULT_UPDATE_CHANNEL=stable python3 Scripts/control-plane/package-chromium-host.py \
   --browser "$engine_app" --product --distribution "${automatic_updates[@]}" \
   --engine-selection "$engine_selection" \
   --ui "$ui" --core "$core" \
   --entitlements "$work/entitlements.plist" \
   --provisioning-profile "$work/profile.provisionprofile" "${cloudkit_args[@]}" \
+  "${local_llm_args[@]}" \
   --signing-identity "$identity_hash" \
   --output "$app"
 codesign --verify --deep --strict "$app"
@@ -264,8 +281,54 @@ fi
 # dropped, move to updates/old_updates/.
 python3 -I Scripts/control-plane/update-feed.py prune "$output/updates"
 
+enhanced_dmg=""
+if [[ -n "${ODE_ENHANCED_SEED_DIR:-}" ]]; then
+  print "Packaging, signing and notarizing the Enhanced Local AI product..."
+  enhanced_app="$work/enhanced-product/Ode.app"
+  mkdir -p "${enhanced_app:h}"
+  ODE_DEFAULT_UPDATE_CHANNEL=stable python3 Scripts/control-plane/package-chromium-host.py \
+    --browser "$engine_app" --product --distribution "${automatic_updates[@]}" \
+    --engine-selection "$engine_selection" \
+    --ui "$ui" --core "$core" \
+    --entitlements "$work/entitlements.plist" \
+    --provisioning-profile "$work/profile.provisionprofile" "${cloudkit_args[@]}" \
+    "${local_llm_args[@]}" \
+    --seed-packs-dir "$ODE_ENHANCED_SEED_DIR" \
+    --signing-identity "$identity_hash" \
+    --output "$enhanced_app"
+  codesign --verify --deep --strict "$enhanced_app"
+  python3 -I Scripts/verify-release-package.py "$enhanced_app" \
+    --build-number "$build_number" \
+    --bundle-id "$bundle_identifier" \
+    --channel stable "${verify_updates[@]}"
+  ditto -c -k --keepParent "$enhanced_app" "$work/Ode-Enhanced-AI.zip"
+  xcrun notarytool submit "$work/Ode-Enhanced-AI.zip" "${notary[@]}" --wait
+  xcrun stapler staple "$enhanced_app"
+  spctl --assess --type execute "$enhanced_app"
+
+  mkdir -p "$work/enhanced-image"
+  ditto "$enhanced_app" "$work/enhanced-image/Ode.app"
+  ln -s /Applications "$work/enhanced-image/Applications"
+  enhanced_dmg="$output/Ode-$version-$build_number-Enhanced-AI.dmg"
+  if [[ -n "${ODE_DMGBUILD:-}" ]]; then
+    "$ODE_DMGBUILD" -s Scripts/disk-image/settings.py \
+      -D app="$work/enhanced-image/Ode.app" \
+      -D background="$repository_root/Scripts/disk-image/background.tiff" \
+      -D volume_icon="$work/enhanced-image/Ode.app/Contents/Resources/Ode.icns" \
+      Ode "$enhanced_dmg"
+  else
+    hdiutil create -quiet -volname Ode -srcfolder "$work/enhanced-image" -ov -format UDZO "$enhanced_dmg"
+  fi
+  codesign --force --timestamp --sign "$identity_hash" "$enhanced_dmg"
+  xcrun notarytool submit "$enhanced_dmg" "${notary[@]}" --wait
+  xcrun stapler staple "$enhanced_dmg"
+fi
+
 print "Ode $version ($build_number) is ready in $output:"
 print "  Ode.app, updates/$(basename "$dmg") and updates/appcast.xml"
+if [[ -n "$enhanced_dmg" ]]; then
+  print "  $(basename "$enhanced_dmg") (Enhanced Local AI)"
+fi
 print "The feed lists:"
 python3 -I Scripts/control-plane/update-feed.py describe "$output/updates/appcast.xml"
 print "Publish updates/ without updates/old_updates/. Publishing to odebrowser.com is a separate,"

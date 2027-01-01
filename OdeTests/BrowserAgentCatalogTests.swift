@@ -100,4 +100,35 @@ final class BrowserAgentCatalogTests: XCTestCase {
         }
         XCTAssertEqual(fixture.application.stackedWindowIDs, before)
     }
+
+    func testSearchHistoryUsesHybridSemanticRecallWhileRespectingDomainAndLockedSpaces() async throws {
+        let fixture = try BrowserAgentFixture()
+        fixture.application.browser.seedVisit(
+            to: try XCTUnwrap(URL(string: "https://docs.stripe.com/webhooks/signatures")),
+            titled: "Verifying events sent by Stripe")
+        fixture.application.browser.seedVisit(
+            to: try XCTUnwrap(URL(string: "https://recipes.example/sourdough")),
+            titled: "Artisan Sourdough Bread Baking Guide")
+
+        // Conceptual query ("stripe webhook verification") has no exact substring match for
+        // "verification" in the title/URL, so it exercises on-device semantic recall.
+        let semantic = try await fixture.invoke(
+            "search_history", ["query": .string("stripe webhook verification"), "limit": .number(10)])
+        let visits = try XCTUnwrap(semantic["entries"]?.decoded(as: [Visit].self))
+        XCTAssertTrue(
+            visits.contains { $0.url == "https://docs.stripe.com/webhooks/signatures" },
+            "Conceptual history search should recall the Stripe webhook verification docs")
+
+        // Domain filter continues to restrict semantic matches cleanly.
+        let filtered = try await fixture.invoke(
+            "search_history",
+            ["query": .string("stripe webhook verification"), "domain": .string("recipes.example")])
+        let filteredVisits = try XCTUnwrap(filtered["entries"]?.decoded(as: [Visit].self))
+        XCTAssertFalse(filteredVisits.contains { $0.url.contains("stripe.com") })
+
+        // Locking the Space hides both lexical and semantic matches.
+        fixture.application.browser.updateSpaceAccessPolicy(.deviceOwnerAuthentication, in: fixture.space.id)
+        let locked = try await fixture.invoke("search_history", ["query": .string("stripe webhook verification")])
+        XCTAssertEqual(try locked["entries"]?.decoded(as: [Visit].self).count, 0)
+    }
 }

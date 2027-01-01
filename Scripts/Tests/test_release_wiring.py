@@ -13,7 +13,7 @@ from unittest import mock
 
 SOURCE = Path(__file__).resolve().parents[1] / "release-ode.sh"
 # Review every new command, redirection and trap against the sandbox before updating this pin.
-REVIEWED = "e409a0b1acc540b91ff94978baa668d742de31d62ba556ce656b1a62e3eca5df"
+REVIEWED = "0f41bc3d4e3ba493f5e8785475037268b367c7876a4da36dea3bfabfb110041f"
 SANDBOX = Path("/usr/bin/sandbox-exec")
 TOKEN = "0123456789abcdef" * 4
 TAG = "chromium-engine-1234567890abcdef"
@@ -151,15 +151,18 @@ class Plan:
         name, *args = shlex.split(command)
         self.calls.append((name, args, reply, code))
 
-    def arrange(self, check_only, token, cache_exit, invalid, private, verifier_exit):
+    def arrange(self, check_only, token, cache_exit, invalid, private, verifier_exit,
+                local_llm_helper=None, enhanced_seed_dir=None):
         self.prerequisites()
         if check_only:
             return
         self.selection(token, cache_exit)
         if not (cache_exit or invalid):
-            self.package(token, private, verifier_exit)
+            self.package(token, private, verifier_exit, local_llm_helper=local_llm_helper)
             if not verifier_exit:
-                self.finish()
+                self.finish(
+                    token=token, private=private,
+                    local_llm_helper=local_llm_helper, enhanced_seed_dir=enhanced_seed_dir)
         self.expect(f"find {self.work} -depth -delete")
 
     def prerequisites(self):
@@ -173,7 +176,7 @@ class Plan:
         self.expect("python3 Scripts/control-plane/chromium_engine.py tag", TAG)
         self.expect(f"python3 Scripts/control-plane/chromium_cache.py --entry {self.cache}", token, code)
 
-    def package(self, token, private, verifier_exit):
+    def package(self, token, private, verifier_exit, local_llm_helper=None):
         profile = self.work / "profile.provisionprofile"
         base = self.work / "entitlements.base.plist"
         entitlements = self.work / "entitlements.plist"
@@ -189,17 +192,18 @@ class Plan:
                     f"CURRENT_PROJECT_VERSION={BUILD} CODE_SIGNING_ALLOWED=NO")
         self.expect(f"mkdir -p {self.app.parent}")
         auto = "" if private else "--automatic-updates"
+        llm = f"--local-llm-helper {local_llm_helper}" if local_llm_helper else ""
         core = self.case / "OdeCore/src/OdeCore.Native/bin/Release/net10.0/osx-arm64/publish/OdeCore.Native.dylib"
         self.expect(f"python3 Scripts/control-plane/package-chromium-host.py --browser {self.cache}/extracted/Chromium.app "
                     f"--product --distribution {auto} --engine-selection {token} --ui {self.ui} --core {core} "
                     f"--entitlements {entitlements} --provisioning-profile {profile} --without-cloudkit "
-                    f"--signing-identity fixture-id --output {self.app}")
+                    f"{llm} --signing-identity fixture-id --output {self.app}")
         self.expect(f"codesign --verify --deep --strict {self.app}")
         verify = "--no-automatic-updates" if private else "--automatic-updates"
         self.expect(f"python3 -I Scripts/verify-release-package.py {self.app} --build-number {BUILD} "
                     f"--bundle-id {BUNDLE} --channel stable {verify}", code=verifier_exit)
 
-    def finish(self):
+    def finish(self, *, token=TOKEN, private=False, local_llm_helper=None, enhanced_seed_dir=None):
         updates = self.case / "out/updates"
         dmg = updates / f"Ode-1.2.3-{BUILD}.dmg"
         notary = f"--key {self.key} --key-id TEST --issuer ISSUER --wait"
@@ -221,8 +225,46 @@ class Plan:
         self.expect("generate_appcast --download-url-prefix https://odebrowser.com/updates/ "
                     f"--maximum-versions 5 --phased-rollout-interval 86400 {updates}")
         self.expect(f"python3 -I Scripts/control-plane/update-feed.py prune {updates}")
+        if enhanced_seed_dir:
+            self.finish_enhanced(
+                token=token, private=private,
+                local_llm_helper=local_llm_helper, enhanced_seed_dir=enhanced_seed_dir)
         self.expect(f"basename {dmg}", dmg.name)
+        if enhanced_seed_dir:
+            enhanced_dmg = self.case / f"out/Ode-1.2.3-{BUILD}-Enhanced-AI.dmg"
+            self.expect(f"basename {enhanced_dmg}", enhanced_dmg.name)
         self.expect(f"python3 -I Scripts/control-plane/update-feed.py describe {updates}/appcast.xml")
+
+    def finish_enhanced(self, *, token, private, local_llm_helper, enhanced_seed_dir):
+        profile = self.work / "profile.provisionprofile"
+        entitlements = self.work / "entitlements.plist"
+        enhanced_app = self.work / "enhanced-product/Ode.app"
+        enhanced_dmg = self.case / f"out/Ode-1.2.3-{BUILD}-Enhanced-AI.dmg"
+        notary = f"--key {self.key} --key-id TEST --issuer ISSUER --wait"
+        auto = "" if private else "--automatic-updates"
+        llm = f"--local-llm-helper {local_llm_helper}" if local_llm_helper else ""
+        verify = "--no-automatic-updates" if private else "--automatic-updates"
+        core = self.case / "OdeCore/src/OdeCore.Native/bin/Release/net10.0/osx-arm64/publish/OdeCore.Native.dylib"
+        self.expect(f"mkdir -p {enhanced_app.parent}")
+        self.expect(f"python3 Scripts/control-plane/package-chromium-host.py --browser {self.cache}/extracted/Chromium.app "
+                    f"--product --distribution {auto} --engine-selection {token} --ui {self.ui} --core {core} "
+                    f"--entitlements {entitlements} --provisioning-profile {profile} --without-cloudkit "
+                    f"{llm} --seed-packs-dir {enhanced_seed_dir} --signing-identity fixture-id --output {enhanced_app}")
+        self.expect(f"codesign --verify --deep --strict {enhanced_app}")
+        self.expect(f"python3 -I Scripts/verify-release-package.py {enhanced_app} --build-number {BUILD} "
+                    f"--bundle-id {BUNDLE} --channel stable {verify}")
+        self.expect(f"ditto -c -k --keepParent {enhanced_app} {self.work}/Ode-Enhanced-AI.zip")
+        self.expect(f"xcrun notarytool submit {self.work}/Ode-Enhanced-AI.zip {notary}")
+        self.expect(f"xcrun stapler staple {enhanced_app}")
+        self.expect(f"spctl --assess --type execute {enhanced_app}")
+        self.expect(f"mkdir -p {self.work}/enhanced-image")
+        self.expect(f"ditto {enhanced_app} {self.work}/enhanced-image/Ode.app")
+        self.expect(f"ln -s /Applications {self.work}/enhanced-image/Applications")
+        self.expect(
+            f"hdiutil create -quiet -volname Ode -srcfolder {self.work}/enhanced-image -ov -format UDZO {enhanced_dmg}")
+        self.expect(f"codesign --force --timestamp --sign fixture-id {enhanced_dmg}")
+        self.expect(f"xcrun notarytool submit {enhanced_dmg} {notary}")
+        self.expect(f"xcrun stapler staple {enhanced_dmg}")
 
 
 TOOLS = ("security awk xcrun gh dotnet xcodebuild hdiutil ditto mktemp python3 sed plutil "
@@ -312,6 +354,31 @@ class ReleaseWiringTests(unittest.TestCase):
         for private in (False, True):
             with self.subTest(private=private):
                 self.exercise(private=private, token="b" * 64 if private else TOKEN)
+
+    def test_dual_dmg_enhanced_local_ai_keeps_appcast_standard(self):
+        with workspace() as (root, create):
+            create(root / "denied", b"synthetic\n")
+            case = create(root / "case")
+            helper = create(case / "ode-local-llm", b"\xcf\xfa\xed\xfe", executable=True)
+            seed_dir = create(case / "SeedPacks")
+            create(seed_dir / "manifest-v1.json", b'{"version":"1.0.0"}\n')
+            plan = Plan(case)
+            plan.arrange(
+                False, TOKEN, 0, False, False, 0,
+                local_llm_helper=helper, enhanced_seed_dir=seed_dir)
+            script, tools = prepare(create, plan)
+            env = {
+                "HOME": str(case / "home"), "PATH": str(case / "bin"), "TMPDIR": str(case / "tmp"),
+                "ODE_SPARKLE_BIN": str(case / "bin"), "ODE_BUILD_NUMBER": BUILD,
+                "ODE_ASC_KEY_ID": "TEST", "ODE_ASC_ISSUER_ID": "ISSUER",
+                "ODE_LOCAL_LLM_HELPER": str(helper), "ODE_ENHANCED_SEED_DIR": str(seed_dir),
+            }
+            result = run_isolated(case, script, tools, env, [case / "out"])
+            trace = (case / "trace").read_text().splitlines()
+            expected = [f"{i}-{call[0]}" for i, call in enumerate(plan.calls)]
+            self.assertEqual(trace, expected, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Enhanced-AI.dmg", result.stdout)
 
     def test_verification_failure_prevents_notarization(self):
         for private in (False, True):

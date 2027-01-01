@@ -155,7 +155,13 @@ class SyntheticReleaseFixture:
             return json.dumps(_read_plist(Path(command[-1]))).encode()
         raise AssertionError(f"Unexpected check_output command: {command}")
 
-    def package(self, *, automatic_updates: bool = True) -> Path:
+    def package(
+        self,
+        *,
+        automatic_updates: bool = True,
+        local_llm_helper: Path | None = None,
+        seed_packs_dir: Path | None = None,
+    ) -> Path:
         argv = [
             "package-chromium-host.py",
             "--browser", str(self.browser),
@@ -169,6 +175,10 @@ class SyntheticReleaseFixture:
         ]
         if automatic_updates:
             argv.append("--automatic-updates")
+        if local_llm_helper is not None:
+            argv += ["--local-llm-helper", str(local_llm_helper)]
+        if seed_packs_dir is not None:
+            argv += ["--seed-packs-dir", str(seed_packs_dir)]
         expected = chromium_receipt.manifest(self.browser)
         with mock.patch.object(sys, "argv", argv), \
                 mock.patch.object(chromium_cache, "distribution_bundle", return_value=expected), \
@@ -652,6 +662,43 @@ class ReleasePackageVerificationTests(unittest.TestCase):
             real_binary.unlink()
             _write(real_binary, original_binary)
         self.assertTrue(VERIFIER.verify_release_package(app, REPOSITORY_ROOT, build_number=BUILD_NUMBER)["verified"])
+
+    def test_optional_local_llm_helper_and_seed_packs_are_packaged_and_verified(self) -> None:
+        fixture = SyntheticReleaseFixture(self.root / "enhanced-ai")
+        helper = self.root / "ode-local-llm"
+        _write(helper, MACHO)
+        helper.chmod(0o755)
+        seed_dir = self.root / "SeedPacks"
+        _write(seed_dir / "manifest-v1.json", b'{"version":"1.0.0","packID":"enhanced-local-ai"}\n')
+        _write(seed_dir / "enhanced-local-ai.tar", b"tar-bytes")
+
+        app = fixture.package(local_llm_helper=helper, seed_packs_dir=seed_dir)
+        report = VERIFIER.verify_release_package(app, REPOSITORY_ROOT, build_number=BUILD_NUMBER)
+        self.assertTrue(report["verified"], report["problems"])
+        self.assertTrue(report["checks"]["host_layout"]["local_llm_helper"])
+        self.assertTrue(report["checks"]["host_layout"]["seed_packs"])
+
+        # Replacing ode-local-llm with a symlink fails closed.
+        packaged_helper = app / "Contents/Helpers/ode-local-llm"
+        packaged_helper.unlink()
+        packaged_helper.symlink_to(helper)
+        bad_helper = VERIFIER.verify_release_package(app, REPOSITORY_ROOT, build_number=BUILD_NUMBER)
+        self.assertFalse(bad_helper["verified"])
+        packaged_helper.unlink()
+        _write(packaged_helper, MACHO)
+        packaged_helper.chmod(0o755)
+
+        # Adding a symlink inside SeedPacks or corrupting manifest-v1.json fails closed.
+        symlink_in_seed = app / "Contents/Resources/SeedPacks/escape.tar"
+        symlink_in_seed.symlink_to(helper)
+        bad_seed_link = VERIFIER.verify_release_package(app, REPOSITORY_ROOT, build_number=BUILD_NUMBER)
+        self.assertFalse(bad_seed_link["verified"])
+        symlink_in_seed.unlink()
+
+        manifest = app / "Contents/Resources/SeedPacks/manifest-v1.json"
+        manifest.write_text("{not-json", encoding="utf-8")
+        bad_manifest = VERIFIER.verify_release_package(app, REPOSITORY_ROOT, build_number=BUILD_NUMBER)
+        self.assertFalse(bad_manifest["verified"])
 
 
 if __name__ == "__main__":

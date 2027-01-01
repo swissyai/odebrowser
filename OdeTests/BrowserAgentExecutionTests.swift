@@ -166,6 +166,76 @@ final class BrowserAgentExecutionTests: XCTestCase {
         let value = try await fixture.webView.evaluateJavaScript("document.querySelector('input').value")
         XCTAssertEqual(value as? String, "")
     }
+
+    func testDistillPageRedactsProtectedFieldsReportsMetricsAndRespectsSpaceRevocation() async throws {
+        XCTAssertEqual(AgentToolDefinition.all.count, 32)
+        XCTAssertEqual(BrowserAgentTool.all.count, 32)
+
+        let fixture = try AgentExecutionFixture()
+        defer { fixture.close() }
+        try await fixture.load()
+        _ = try await fixture.webView.evaluateJavaScript(
+            """
+            document.title = 'Developer Security Settings';
+            document.body.innerHTML = `
+              <main>
+                <section>
+                  <h2>API Credentials</h2>
+                  <p>Rotate your production API secret key after an incident.</p>
+                  <label>Password <input type="password" value="super-secret-password-999"></label>
+                  <label>Card <input autocomplete="cc-number" value="4111222233334444"></label>
+                  <button id="rotate">Rotate API Key</button>
+                </section>
+                <section>
+                  <h2>Community Changelog</h2>
+                  <p>Release notes for older desktop themes and typography icons.</p>
+                </section>
+                <section>
+                  <h2>Legal Footer</h2>
+                  <p>Standard copyright and trademark statements.</p>
+                </section>
+              </main>
+            `;
+            """)
+
+        let result = await fixture.perform(
+            .distillPage,
+            arguments: [
+                "question": .string("How do I rotate the production API key?"),
+                "format": .string("markdown"),
+                "max_sections": .number(2),
+            ])
+        XCTAssertEqual(result.structuredContent.outcome, .completed)
+        let text = result.content.compactMap(\.text).joined(separator: "\n")
+        XCTAssertTrue(text.contains("keptSections:"))
+        XCTAssertTrue(text.contains("sourceChars:"))
+        XCTAssertTrue(text.contains("distilledChars:"))
+        XCTAssertTrue(text.contains("[uid="))
+        XCTAssertTrue(text.contains("[password]"))
+        XCTAssertTrue(text.contains("[protected]"))
+        XCTAssertFalse(text.contains("super-secret-password-999"))
+        XCTAssertFalse(text.contains("4111222233334444"))
+
+        let data = try XCTUnwrap(result.structuredContent.data)
+        XCTAssertNotNil(data["keptSections"])
+        XCTAssertNotNil(data["totalSections"])
+        XCTAssertNotNil(data["sourceChars"])
+        XCTAssertNotNil(data["distilledChars"])
+
+        // Invalid max_sections is rejected cleanly.
+        let invalidBounds = await fixture.perform(
+            .distillPage,
+            arguments: ["question": .string("API key"), "max_sections": .number(50)])
+        XCTAssertTrue(invalidBounds.isError)
+        XCTAssertEqual(invalidBounds.structuredContent.outcome, .failed)
+
+        // Revoking Space access refuses distill_page before touching the page.
+        try fixture.revoke(stopsTab: false)
+        let revoked = await fixture.perform(
+            .distillPage,
+            arguments: ["question": .string("API key")])
+        XCTAssertEqual(revoked.structuredContent.outcome, .refused)
+    }
 }
 
 /// Real application/core/WebKit composition. Script-message observations are

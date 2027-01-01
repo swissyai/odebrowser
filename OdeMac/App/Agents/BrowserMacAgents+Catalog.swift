@@ -65,8 +65,12 @@ extension BrowserMacAgents {
 
     // MARK: - Actions - History
 
-    /// Reads live core history, filtering before the global cap; engine disk flushes are irrelevant.
-    func searchHistory(_ call: BrowserAgentCall) throws(BrowserAgentFailure) -> AgentToolResult {
+    /// Minimum cosine similarity for semantic fallback matches in `search_history`.
+    static let semanticHistoryScoreThreshold: Float = 0.38
+
+    /// Reads live core history, filtering before the global cap; combines exact
+    /// lexical matches with on-device semantic recall for conceptual queries.
+    func searchHistory(_ call: BrowserAgentCall) async throws(BrowserAgentFailure) -> AgentToolResult {
         let query = try call.arguments(HistoryQuery.self)
         let limit = query.limit ?? 25
         guard (1...1000).contains(limit) else { throw .invalidArguments("limit must be between 1 and 1000.") }
@@ -74,13 +78,22 @@ extension BrowserMacAgents {
         guard let workspaceID = reach.workspaceID, let workspace = core.state.workspaces[workspaceID] else {
             throw .rejected(.agentsOff(AgentsOff()))
         }
-        let terms = (query.query ?? "").lowercased().split(whereSeparator: { $0.isWhitespace })
+        let rawQuery = (query.query ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = rawQuery.lowercased().split(whereSeparator: { $0.isWhitespace })
         let domain = query.domain?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let entries = reach.spaces.filter { !$0.isLocked }.flatMap { reached -> [HistoryList.Entry] in
+        let eligible = eligibleHistoryEntries(in: workspace, reach: reach, domain: domain)
+        let ranked = await rankHistoryEntries(eligible, rawQuery: rawQuery, terms: terms, limit: limit)
+        return .data(HistoryList(entries: ranked))
+    }
+
+    private func eligibleHistoryEntries(
+        in workspace: WorkspaceModel,
+        reach: AgentReachList,
+        domain: String?
+    ) -> [(entry: HistoryList.Entry, searchableText: String)] {
+        reach.spaces.filter { !$0.isLocked }.flatMap { reached -> [(HistoryList.Entry, String)] in
             guard let space = workspace.spaces.model(reached.spaceID) else { return [] }
             return space.history.entries.compactMap { entry in
-                let text = (entry.url + " " + entry.title).lowercased()
-                guard terms.allSatisfy({ text.contains($0) }) else { return nil }
                 // Browser and extension pages are outside the agent's reach, even if persisted as history.
                 guard let url = URL(string: entry.url), let scheme = url.scheme?.lowercased(),
                     scheme == "http" || scheme == "https", let host = url.host?.lowercased()
@@ -88,20 +101,57 @@ extension BrowserMacAgents {
                 if let domain, !domain.isEmpty {
                     guard host == domain || host.hasSuffix("." + domain) else { return nil }
                 }
-                return .init(
+                let listed = HistoryList.Entry(
                     id: entry.id, space: space.id, spaceName: reached.name, url: entry.url,
                     title: entry.title,
                     lastVisitedAt: entry.lastVisitedAt.ISO8601Format(.init(includingFractionalSeconds: true)),
                     lastVisitTime: entry.lastVisitedAt.timeIntervalSince1970 * 1000)
+                let searchable = "\(entry.title) \(host) \(url.path)"
+                return (listed, searchable)
             }
         }
-        return .data(
-            HistoryList(
-                entries: Array(
-                    entries.sorted {
-                        if $0.lastVisitTime != $1.lastVisitTime { return $0.lastVisitTime > $1.lastVisitTime }
-                        return $0.id.uuidString < $1.id.uuidString
-                    }.prefix(limit))))
+    }
+
+    private func rankHistoryEntries(
+        _ eligible: [(entry: HistoryList.Entry, searchableText: String)],
+        rawQuery: String,
+        terms: [Substring],
+        limit: Int
+    ) async -> [HistoryList.Entry] {
+        var lexical: [HistoryList.Entry] = []
+        var misses: [(entry: HistoryList.Entry, searchableText: String)] = []
+        for item in eligible {
+            let text = (item.entry.url + " " + item.entry.title).lowercased()
+            if terms.allSatisfy({ text.contains($0) }) {
+                lexical.append(item.entry)
+            } else {
+                misses.append(item)
+            }
+        }
+        lexical.sort(by: Self.newerHistoryFirst)
+        guard !rawQuery.isEmpty, lexical.count < limit, !misses.isEmpty else {
+            return Array(lexical.prefix(limit))
+        }
+        let recentMisses = Array(misses.sorted { Self.newerHistoryFirst($0.entry, $1.entry) }.prefix(200))
+        let candidates = recentMisses.map { (id: $0.entry.id.uuidString, text: $0.searchableText) }
+        let scores = await BrowserLocalSemanticEngine.shared.score(query: rawQuery, candidates: candidates)
+        let semantic = recentMisses.compactMap { item -> (entry: HistoryList.Entry, score: Float)? in
+            guard let score = scores[item.entry.id.uuidString], score >= Self.semanticHistoryScoreThreshold else {
+                return nil
+            }
+            return (item.entry, score)
+        }
+        .sorted { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return Self.newerHistoryFirst(lhs.entry, rhs.entry)
+        }
+        .map(\.entry)
+        return Array((lexical + semantic).prefix(limit))
+    }
+
+    private static func newerHistoryFirst(_ lhs: HistoryList.Entry, _ rhs: HistoryList.Entry) -> Bool {
+        if lhs.lastVisitTime != rhs.lastVisitTime { return lhs.lastVisitTime > rhs.lastVisitTime }
+        return lhs.id.uuidString < rhs.id.uuidString
     }
 
     /// Removes every visit to one address from an allowed, unlocked Space's
@@ -131,6 +181,9 @@ extension BrowserMacAgents {
             throw .rejected(error)
         }
         let removed = before - current.groupHistory.count
+        if removed > 0 {
+            await BrowserSemanticIndexStore.shared.remove(url: address, for: current.profileID)
+        }
         return .data(HistoryDeletionReceipt(space: current.id, removed: removed))
     }
 

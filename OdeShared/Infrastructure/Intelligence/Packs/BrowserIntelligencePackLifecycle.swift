@@ -20,6 +20,11 @@ protocol BrowserIntelligenceResidentResource: Sendable {
 actor BrowserIntelligencePackLifecycle {
     // MARK: - Types
 
+    private struct ResidentKey: Hashable, Sendable {
+        let packID: BrowserIntelligencePackID
+        let slot: String
+    }
+
     private struct ResidentEntry {
         let resource: any BrowserIntelligenceResidentResource
         var evictionTask: Task<Void, Never>?
@@ -30,13 +35,15 @@ actor BrowserIntelligencePackLifecycle {
     static let shared = BrowserIntelligencePackLifecycle()
     static let defaultIdleTimeout: Duration = .seconds(60)
     static let defaultLowPowerIdleTimeout: Duration = .seconds(15)
+    static let defaultSlot = "default"
+    static let localLLMSlot = "local-llm"
 
     // MARK: - Variables
 
     private let idleTimeout: Duration
     private let lowPowerIdleTimeout: Duration
     private let isLowPowerMode: @Sendable () -> Bool
-    private var resident: [BrowserIntelligencePackID: ResidentEntry] = [:]
+    private var resident: [ResidentKey: ResidentEntry] = [:]
     private var memoryPressureSource: (any DispatchSourceMemoryPressure)?
     private var powerStateObserver: (any NSObjectProtocol)?
 
@@ -67,33 +74,44 @@ actor BrowserIntelligencePackLifecycle {
 
     // MARK: - Actions - Residency
 
-    /// Returns the resident resource for `packID` or loads it via `loader`,
+    /// Returns the resident resource for `(packID, slot)` or loads it via `loader`,
     /// resetting the idle eviction timer on every access.
     func acquire<Resource: BrowserIntelligenceResidentResource>(
         _ packID: BrowserIntelligencePackID,
+        slot: String = defaultSlot,
         loader: @Sendable () async throws -> Resource
     ) async throws -> Resource {
-        if let existing = resident[packID]?.resource as? Resource {
-            scheduleEviction(for: packID)
+        let key = ResidentKey(packID: packID, slot: slot)
+        if let existing = resident[key]?.resource as? Resource {
+            scheduleEviction(for: key)
             return existing
         }
         let loaded = try await loader()
-        resident[packID]?.evictionTask?.cancel()
-        resident[packID]?.resource.release()
-        resident[packID] = ResidentEntry(resource: loaded, evictionTask: nil)
-        scheduleEviction(for: packID)
+        resident[key]?.evictionTask?.cancel()
+        resident[key]?.resource.release()
+        resident[key] = ResidentEntry(resource: loaded, evictionTask: nil)
+        scheduleEviction(for: key)
         return loaded
     }
 
-    func isLoaded(_ packID: BrowserIntelligencePackID) -> Bool {
-        resident[packID] != nil
+    func isLoaded(_ packID: BrowserIntelligencePackID, slot: String? = nil) -> Bool {
+        if let slot {
+            return resident[ResidentKey(packID: packID, slot: slot)] != nil
+        }
+        return resident.keys.contains { $0.packID == packID }
     }
 
-    /// Releases the loaded resource for `packID` immediately.
+    /// Releases every loaded resource slot for `packID` immediately.
     func evict(_ packID: BrowserIntelligencePackID) {
-        guard let entry = resident.removeValue(forKey: packID) else { return }
-        entry.evictionTask?.cancel()
-        entry.resource.release()
+        let matchingKeys = resident.keys.filter { $0.packID == packID }
+        for key in matchingKeys {
+            evict(key: key)
+        }
+    }
+
+    /// Releases the loaded resource for `(packID, slot)` immediately.
+    func evict(_ packID: BrowserIntelligencePackID, slot: String) {
+        evict(key: ResidentKey(packID: packID, slot: slot))
     }
 
     /// Releases every loaded resource immediately, bringing footprint to 0 MB.
@@ -119,23 +137,29 @@ actor BrowserIntelligencePackLifecycle {
         if isLowPower ?? isLowPowerMode() {
             evictAll()
         } else {
-            for packID in resident.keys {
-                scheduleEviction(for: packID)
+            for key in resident.keys {
+                scheduleEviction(for: key)
             }
         }
     }
 
-    private func scheduleEviction(for packID: BrowserIntelligencePackID) {
-        resident[packID]?.evictionTask?.cancel()
+    private func evict(key: ResidentKey) {
+        guard let entry = resident.removeValue(forKey: key) else { return }
+        entry.evictionTask?.cancel()
+        entry.resource.release()
+    }
+
+    private func scheduleEviction(for key: ResidentKey) {
+        resident[key]?.evictionTask?.cancel()
         let timeout = isLowPowerMode() ? lowPowerIdleTimeout : idleTimeout
-        resident[packID]?.evictionTask = Task { [weak self] in
+        resident[key]?.evictionTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: timeout)
             } catch {
                 return
             }
             guard !Task.isCancelled else { return }
-            await self?.evict(packID)
+            await self?.evict(key: key)
         }
     }
 

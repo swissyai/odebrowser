@@ -72,6 +72,51 @@ extension BrowserPage {
         return true
     }
 
+    // MARK: - Actions - Semantic Recall Indexing
+
+    /// Indexes visible page headings and lead description into the Space's
+    /// encrypted on-device semantic index on finished HTTP(S) navigations.
+    /// Strictly skips private browsing, practice sessions, locked Spaces, and
+    /// form/input elements.
+    func indexRichSnippetIfAllowed() {
+        guard !isPrivateBrowsing, !corePage.isPractice,
+            let url = live.documentURL,
+            let normalizedURL = BrowserSemanticIndexStore.normalizedURLKey(url.absoluteString)
+        else { return }
+        guard !isSpaceLockedForSemanticIndexing() else { return }
+        let expectedURL = url.absoluteString
+        let pageTitle = live.title ?? ""
+        let targetProfileID = profileID
+        Task(priority: .utility) { @MainActor [weak self] in
+            guard let self, !self.isPrivateBrowsing, self.live.documentURL?.absoluteString == expectedURL,
+                !self.isSpaceLockedForSemanticIndexing()
+            else { return }
+            let raw = try? await self.evaluateMainFrameScript(BrowserPageExtraction.richSnippetScript)
+            let snippet = BrowserPageExtraction.decodeRichSnippet(raw) ?? ""
+            guard self.live.documentURL?.absoluteString == expectedURL,
+                !self.isSpaceLockedForSemanticIndexing()
+            else { return }
+            await BrowserSemanticIndexStore.shared.indexPageSnippet(
+                url: normalizedURL,
+                title: self.live.title ?? pageTitle,
+                snippet: snippet,
+                for: targetProfileID,
+                isPrivate: false,
+                isLocked: false)
+        }
+    }
+
+    private func isSpaceLockedForSemanticIndexing() -> Bool {
+        let state = downloadCenter.core.state
+        for workspace in state.workspaces.values {
+            guard let space = workspace.spaces.model(spaceID) else { continue }
+            guard space.settings.requiresAuthentication else { return false }
+            let assignment = BrowserSpaceRuntimeAssignment(space: space)
+            return state.spaceAccess[assignment]?.isUnlocked != true
+        }
+        return false
+    }
+
     // MARK: - Actions - Find and Replace
 
     func presentFindAndReplace() {

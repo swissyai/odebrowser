@@ -127,9 +127,12 @@ struct BrowserCommandPaletteLookups {
         var newEntries: [BrowserSemanticIndexEntry] = []
         var matches: [PaletteSemanticMatch] = []
         for candidate in candidates {
-            let cacheKey = candidate.recordID?.uuidString ?? candidate.place ?? candidate.text
+            let urlKey = candidate.place.flatMap(BrowserSemanticIndexStore.normalizedURLKey)
+            let cacheKey = urlKey ?? candidate.recordID?.uuidString ?? candidate.place ?? candidate.text
             let vector: [Float]
-            if let existing = stored[cacheKey]?.vector, existing.count == queryVector.count {
+            if let existing = (urlKey.flatMap { stored[$0]?.vector } ?? stored[cacheKey]?.vector),
+                existing.count == queryVector.count
+            {
                 vector = existing
             } else if let computed = await BrowserLocalSemanticEngine.shared.embed(candidate.text),
                 computed.count == queryVector.count

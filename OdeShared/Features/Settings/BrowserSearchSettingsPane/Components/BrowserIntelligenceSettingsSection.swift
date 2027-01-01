@@ -113,6 +113,8 @@ import SwiftUI
         private var footnote: LocalizedStringKey {
             if choice == .chatGPT {
                 "Suggests folders for review; can tidy titles when pinning or saving. With ChatGPT, tab titles and website domains are sent to OpenAI using your plan."
+            } else if choice == .enhancedLocal {
+                "Suggests folders for review; can tidy titles when pinning or saving. Ode’s 32K local model runs on Apple Silicon on demand and uses 0 MB while idle; nothing leaves this Mac."
             } else if choice.usesLocalEndpoint {
                 "Suggests folders for review; can tidy titles when pinning or saving. Uses the model server you run on this Mac."
             } else {
@@ -213,10 +215,11 @@ import SwiftUI
 
         private var localPackSection: some View {
             OdeSettingsGroup(
-                "Local intelligence pack",
-                footnote: "Runs on Apple Neural Engine; nothing leaves this Mac."
+                "Enhanced Local AI Pack",
+                footnote:
+                    "Adds Apple Neural Engine semantic search and Ode’s 32K on-demand local model (0 MB idle RAM). Nothing leaves this Mac."
             ) {
-                OdeSettingRow("Semantic & DOM Pack") {
+                OdeSettingRow("Enhanced Local AI Pack") {
                     HStack(spacing: OdeSpacing.small) {
                         packStatusSummary
                         packActionButton
@@ -230,7 +233,7 @@ import SwiftUI
             Group {
                 switch packStatus {
                 case .notInstalled:
-                    Text("Not installed")
+                    Text("Not installed · ANE search + 32K local model")
                 case .downloading:
                     Text("Downloading…")
                 case .verifying:
@@ -239,7 +242,11 @@ import SwiftUI
                     Text("Preparing for Neural Engine…")
                 case .installed(let receipt):
                     let formattedSize = ByteCountFormatter.string(fromByteCount: receipt.sizeBytes, countStyle: .file)
-                    Text("Installed · \(formattedSize)")
+                    if receipt.llmRelativePath != nil {
+                        Text("Installed · ANE + 32K model · \(formattedSize)")
+                    } else {
+                        Text("Installed · ANE search · \(formattedSize)")
+                    }
                 case .failed(let message):
                     Text(verbatim: message)
                 }
@@ -267,30 +274,33 @@ import SwiftUI
         }
 
         private func refreshPackStatus() async {
-            packStatus = await BrowserIntelligencePackInstaller.shared.status(for: .semanticANE)
+            packStatus = await BrowserIntelligencePackInstaller.shared.unifiedStatus()
         }
 
         private func downloadPack() async {
             isWorkingOnPack = true
             packStatus = .downloading(progress: 0)
             do {
-                let receipt = try await BrowserIntelligencePackInstaller.shared.downloadAndInstall(packID: .semanticANE)
+                let receipt = try await BrowserIntelligencePackInstaller.shared.downloadAndInstall(
+                    packID: .enhancedLocalAI)
                 packStatus = .installed(receipt)
             } catch {
                 packStatus = .failed(error.localizedDescription)
             }
             isWorkingOnPack = false
+            await refreshAvailability()
         }
 
         private func removePack() async {
             isWorkingOnPack = true
             do {
-                try await BrowserIntelligencePackInstaller.shared.remove(.semanticANE)
+                try await BrowserIntelligencePackInstaller.shared.removeUnifiedPack()
                 packStatus = .notInstalled
             } catch {
                 packStatus = .failed(error.localizedDescription)
             }
             isWorkingOnPack = false
+            await refreshAvailability()
         }
 
         // MARK: - Actions - Availability
@@ -301,7 +311,7 @@ import SwiftUI
                     ProgressView().controlSize(.small)
                 } else if let availability {
                     Text(availability.summary)
-                } else if !isEnabled && choice != .onDevice {
+                } else if !isEnabled && choice != .onDevice && choice != .enhancedLocal {
                     Text("Not checked")
                 } else if choice.usesLocalEndpoint {
                     Text("Not checked")
@@ -315,9 +325,11 @@ import SwiftUI
 
         private func refreshAvailability() async {
             availability = nil
-            // Apple's status is local and does not load or ask the model. Do
+            // Local checks never load a model or contact a remote server. Do
             // not contact a server or read an account while the feature is off.
-            guard choice == .onDevice || isEnabled && !choice.usesLocalEndpoint else { return }
+            guard choice == .onDevice || choice == .enhancedLocal || (isEnabled && !choice.usesLocalEndpoint) else {
+                return
+            }
             await check(choice)
         }
 
@@ -328,7 +340,7 @@ import SwiftUI
             isChecking = true
             let result = await choice.provider(endpoint: localEndpoint, model: localModel).availability()
             // A slow server check must not label a newly selected model.
-            if self.choice == choice && (isEnabled || choice == .onDevice) {
+            if self.choice == choice && (isEnabled || choice == .onDevice || choice == .enhancedLocal) {
                 availability = result
             }
             isChecking = false

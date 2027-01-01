@@ -465,7 +465,324 @@ final class BrowserIntelligencePackAndSemanticTests: XCTestCase {
         XCTAssertTrue(comparison.contains("$25/month"))
     }
 
+    // MARK: - Actions - 6. Enhanced Pack Seeding, GitHub CDN Hosts & Embedded Local LLM
+
+    func testPackInstallerSeedsBundledPackOnceRespectsRemovalAndAllowsGitHubCDNHosts() async throws {
+        // GitHub Release CDN hosts are trusted over HTTPS; HTTP and unknown hosts are refused.
+        for host in [
+            "odebrowser.com", "cdn.odebrowser.com", "downloads.odebrowser.com",
+            "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+        ] {
+            let httpsURL = try XCTUnwrap(URL(string: "https://\(host)/intelligence/enhanced-local-ai.tar"))
+            let httpURL = try XCTUnwrap(URL(string: "http://\(host)/intelligence/enhanced-local-ai.tar"))
+            XCTAssertTrue(BrowserIntelligencePackManifest.isAllowedDownloadURL(httpsURL), host)
+            XCTAssertFalse(BrowserIntelligencePackManifest.isAllowedDownloadURL(httpURL), host)
+        }
+        XCTAssertFalse(
+            BrowserIntelligencePackManifest.isAllowedDownloadURL(
+                try XCTUnwrap(URL(string: "https://untrusted.example/pack.tar"))))
+
+        let tempRoot = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let seedDir = tempRoot.appendingPathComponent("SeedPacks", isDirectory: true)
+        try FileManager.default.createDirectory(at: seedDir, withIntermediateDirectories: true)
+
+        let signingKey = Curve25519.Signing.PrivateKey()
+        let (manifest, archive) = try makeSignedPack(
+            signingKey: signingKey, packID: .enhancedLocalAI, includeLLM: true)
+        try JSONEncoder().encode(manifest).write(to: seedDir.appendingPathComponent("manifest-v1.json"))
+        try archive.write(to: seedDir.appendingPathComponent("enhanced-local-ai.tar"))
+
+        let suiteName = "ode.seed.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let installer = makeInstaller(root: tempRoot, publicKey: signingKey.publicKey)
+        let firstSeeded = await installer.seedBundledPackIfNeeded(seedDirectory: seedDir, defaultsSuiteName: suiteName)
+        XCTAssertTrue(firstSeeded)
+        let llmURL = await installer.installedLLMURL()
+        XCTAssertNotNil(llmURL)
+        XCTAssertTrue(defaults.bool(forKey: BrowserIntelligencePreference.enabledKey))
+        XCTAssertEqual(
+            defaults.string(forKey: BrowserIntelligencePreference.providerKey),
+            BrowserIntelligencePreference.Choice.enhancedLocal.name)
+
+        // Removing the pack records the seeded hash so a subsequent launch does not force-reinstall.
+        try await installer.removeUnifiedPack()
+        let secondSeeded = await installer.seedBundledPackIfNeeded(seedDirectory: seedDir, defaultsSuiteName: suiteName)
+        XCTAssertFalse(secondSeeded)
+        let llmAfterRemove = await installer.installedLLMURL()
+        XCTAssertNil(llmAfterRemove)
+
+        // Respect explicit enabledKey = false on a fresh seed.
+        let optOutSuite = "ode.seed.optout.\(UUID().uuidString)"
+        let optOutDefaults = try XCTUnwrap(UserDefaults(suiteName: optOutSuite))
+        defer { optOutDefaults.removePersistentDomain(forName: optOutSuite) }
+        optOutDefaults.set(false, forKey: BrowserIntelligencePreference.enabledKey)
+        let optOutSeeded = await installer.seedBundledPackIfNeeded(
+            seedDirectory: seedDir, defaultsSuiteName: optOutSuite)
+        XCTAssertTrue(optOutSeeded)
+        XCTAssertFalse(optOutDefaults.bool(forKey: BrowserIntelligencePreference.enabledKey))
+    }
+
+    func testPackInstallerStreamsArchiveDirectlyFromFileURLAcrossChunkBoundaries() async throws {
+        let tempRoot = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let signingKey = Curve25519.Signing.PrivateKey()
+        let installer = makeInstaller(root: tempRoot, publicKey: signingKey.publicKey)
+
+        // Include a >2 MiB payload so streaming SHA-256 and tar copy cross multiple 1 MiB chunks.
+        let modelBytes = Data("mock-mlpackage-bytes".utf8)
+        let vocabBytes = Data("[PAD]\n[UNK]\n".utf8)
+        let multiChunkLLMBytes = Data(repeating: 0x5A, count: 2_300_000)
+        let archive = BrowserIntelligencePackInstaller.buildTarArchive(entries: [
+            ("semantic.mlpackage/Manifest.json", modelBytes, UInt8(ascii: "0")),
+            ("vocab.txt", vocabBytes, UInt8(ascii: "0")),
+            ("web-synthesis.gguf", multiChunkLLMBytes, UInt8(ascii: "0")),
+        ])
+        let manifest = try signManifest(
+            signingKey: signingKey,
+            archive: archive,
+            files: [
+                .init(
+                    path: "semantic.mlpackage/Manifest.json",
+                    sha256: BrowserIntelligencePackManifest.sha256Hex(of: modelBytes),
+                    sizeBytes: Int64(modelBytes.count)),
+                .init(
+                    path: "vocab.txt",
+                    sha256: BrowserIntelligencePackManifest.sha256Hex(of: vocabBytes),
+                    sizeBytes: Int64(vocabBytes.count)),
+                .init(
+                    path: "web-synthesis.gguf",
+                    sha256: BrowserIntelligencePackManifest.sha256Hex(of: multiChunkLLMBytes),
+                    sizeBytes: Int64(multiChunkLLMBytes.count)),
+            ],
+            packID: .enhancedLocalAI)
+
+        let archiveURL = tempRoot.appendingPathComponent("streamed-pack.tar")
+        try archive.write(to: archiveURL)
+
+        let receipt = try await installer.install(manifest: manifest, archiveFileURL: archiveURL)
+        XCTAssertEqual(receipt.packID, .enhancedLocalAI)
+        XCTAssertEqual(receipt.llmRelativePath, "web-synthesis.gguf")
+        let installedLLMURL = await installer.installedLLMURL(for: .enhancedLocalAI)
+        let installedLLM = try XCTUnwrap(installedLLMURL)
+        let installedData = try Data(contentsOf: installedLLM)
+        XCTAssertEqual(installedData, multiChunkLLMBytes)
+        let attributes = try FileManager.default.attributesOfItem(atPath: installedLLM.path)
+        let permissions = (attributes[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(permissions, 0o600)
+
+        // Flipping one byte on disk must be rejected by streaming archive digest verification.
+        var tampered = archive
+        tampered[tampered.count - 513] ^= 0xFF
+        let tamperedURL = tempRoot.appendingPathComponent("tampered-pack.tar")
+        try tampered.write(to: tamperedURL)
+        await assertThrowsPackFailure(.archiveDigestMismatch) {
+            try await installer.install(manifest: manifest, archiveFileURL: tamperedURL)
+        }
+    }
+
+    func testEmbeddedLocalLLMRunnerEnforcesBearerAuthStreamsAndEvictsChildProcess() async throws {
+        let tempRoot = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let mockHelperURL = try writeMockLocalLLMHelper(in: tempRoot)
+        let mockGGUFURL = tempRoot.appendingPathComponent("web-synthesis.gguf")
+        try Data("mock-gguf".utf8).write(to: mockGGUFURL)
+
+        let lifecycle = BrowserIntelligencePackLifecycle(
+            idleTimeout: .milliseconds(250),
+            lowPowerIdleTimeout: .milliseconds(100),
+            isLowPowerMode: { false },
+            observeSystemEvents: false)
+        let runner = EmbeddedLocalLLMRunner(
+            lifecycle: lifecycle,
+            helperURLProvider: { mockHelperURL },
+            modelURLProvider: { mockGGUFURL },
+            startupTimeout: .seconds(10),
+            observeTermination: false)
+        let provider = EmbeddedLocalLLMProvider(runner: runner)
+
+        let availability = await provider.availability()
+        XCTAssertTrue(availability.isAvailable)
+        XCTAssertTrue(availability.summary.contains("32K"))
+
+        let reply = try await provider.complete(instructions: "Be concise.", prompt: "Summarize pricing.")
+        XCTAssertEqual(reply, "BEARER_OK:Summarize pricing.")
+        let runningAfterComplete = await runner.isRunning()
+        XCTAssertTrue(runningAfterComplete)
+
+        var streamed = ""
+        for try await chunk in provider.stream(instructions: "Stream.", prompt: "Hello") {
+            streamed += chunk
+        }
+        XCTAssertEqual(streamed, "Chunk1 Chunk2")
+
+        // Idle timeout evicts the resident child process back to 0 MB.
+        try await Task.sleep(for: .milliseconds(500))
+        let runningAfterIdle = await runner.isRunning()
+        XCTAssertFalse(runningAfterIdle)
+    }
+
+    func testPageExtractionSupports32KBudgetAndSelectsHighSignalTailChunks() async {
+        let filler = (1...20).map { index in
+            "## Background Section \(index)\n" + String(repeating: "General company overview text. ", count: 55)
+        }.joined(separator: "\n\n")
+        let tail = "## Quantum Warranty Pricing\n- Enterprise plan costs $49/seat with 5-year battery warranty."
+        let fullMarkdown = filler + "\n\n" + tail
+        XCTAssertGreaterThan(fullMarkdown.count, 30_000)
+
+        let page = BrowserPageExtractionInput(
+            title: "Hardware Specification",
+            url: URL(string: "https://hardware.example/specs")!,
+            markdown: fullMarkdown)
+
+        // 1. With tight budget, semantic chunk selection retains the high-signal tail instead of chopping it off.
+        let captured = CapturedPromptProvider()
+        _ = await BrowserPageExtraction.extract(
+            pages: [page],
+            format: .brief,
+            focus: "Quantum Warranty Pricing",
+            using: captured,
+            promptBudget: 2_000,
+            sectionScorer: { _, candidates in
+                Dictionary(
+                    uniqueKeysWithValues: candidates.map { candidate in
+                        (candidate.id, candidate.text.contains("Quantum Warranty") ? Float(0.98) : 0.05)
+                    })
+            })
+        let tightPrompt = await captured.lastPrompt ?? ""
+        XCTAssertTrue(tightPrompt.contains("Quantum Warranty Pricing"))
+        XCTAssertTrue(tightPrompt.contains("$49/seat"))
+
+        // 2. With 32K enhanced budget (24,000 chars), far more than the compact 4,800-char window is passed.
+        let enhancedCapture = CapturedPromptProvider()
+        _ = await BrowserPageExtraction.extract(
+            pages: [page],
+            format: .brief,
+            focus: "Quantum Warranty Pricing",
+            using: enhancedCapture,
+            promptBudget: BrowserPageExtraction.enhancedPromptCharacterBudget,
+            sectionScorer: { _, candidates in
+                Dictionary(
+                    uniqueKeysWithValues: candidates.map { candidate in
+                        (candidate.id, candidate.text.contains("Quantum Warranty") ? Float(0.98) : 0.2)
+                    })
+            })
+        let enhancedPrompt = await enhancedCapture.lastPrompt ?? ""
+        XCTAssertGreaterThan(enhancedPrompt.count, 16_000)
+        XCTAssertTrue(enhancedPrompt.contains("Quantum Warranty Pricing"))
+    }
+
+    func testSemanticIndexStoreRichSnippetIndexingAndSelectiveDeletion() async throws {
+        let tempRoot = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+        let keyStore = InMemorySemanticIndexKeyStore()
+        let store = BrowserSemanticIndexStore(directory: tempRoot, keyStore: keyStore)
+        let profileID = UUID()
+
+        await store.indexPageSnippet(
+            url: "https://docs.stripe.com/webhooks#verify",
+            title: "Verifying events",
+            snippet: "Validate webhook signatures using HMAC SHA-256 signing secrets.",
+            for: profileID, isPrivate: false, isLocked: false)
+        await store.indexPageSnippet(
+            url: "https://other.example/notes",
+            title: "Meeting Notes",
+            snippet: "Quarterly roadmap review and hiring goals.",
+            for: profileID, isPrivate: false, isLocked: false)
+        await store.indexPageSnippet(
+            url: "https://private.example/secret",
+            title: "Private Secret",
+            snippet: "Never indexed.",
+            for: profileID, isPrivate: true, isLocked: false)
+
+        let afterIndex = await store.loadEntries(for: profileID, isPrivate: false, isLocked: false)
+        XCTAssertNotNil(afterIndex["https://docs.stripe.com/webhooks"])
+        XCTAssertNotNil(afterIndex["https://other.example/notes"])
+        XCTAssertNil(afterIndex["https://private.example/secret"])
+
+        await store.remove(url: "https://docs.stripe.com/webhooks#other-fragment", for: profileID)
+        let afterURLRemove = await store.loadEntries(for: profileID, isPrivate: false, isLocked: false)
+        XCTAssertNil(afterURLRemove["https://docs.stripe.com/webhooks"])
+        XCTAssertNotNil(afterURLRemove["https://other.example/notes"])
+
+        await store.remove(matchingHost: "other.example", for: profileID)
+        let afterHostRemove = await store.loadEntries(for: profileID, isPrivate: false, isLocked: false)
+        XCTAssertTrue(afterHostRemove.isEmpty)
+    }
+
     // MARK: - Actions - Fixtures
+
+    private func writeMockLocalLLMHelper(in directory: URL) throws -> URL {
+        let script = """
+            #!/usr/bin/env python3
+            import argparse, json
+            from http.server import BaseHTTPRequestHandler, HTTPServer
+
+            parser = argparse.ArgumentParser()
+            parser.add_argument("--host", required=True)
+            parser.add_argument("--port", type=int, required=True)
+            parser.add_argument("--api-key", required=True)
+            parser.add_argument("-m", required=True)
+            parser.add_argument("--ctx-size", type=int)
+            parser.add_argument("-ngl", type=int)
+            parser.add_argument("--parallel", type=int)
+            parser.add_argument("--no-webui", action="store_true")
+            args = parser.parse_args()
+            expected_auth = f"Bearer {args.api_key}"
+
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+                def _authorized(self):
+                    return self.headers.get("Authorization") == expected_auth
+                def do_GET(self):
+                    if not self._authorized():
+                        self.send_response(401)
+                        self.end_headers()
+                        return
+                    if self.path == "/health":
+                        self.send_response(200)
+                        self.end_headers()
+                        self.wfile.write(b'{"status":"ok"}')
+                        return
+                    self.send_response(404)
+                    self.end_headers()
+                def do_POST(self):
+                    if not self._authorized():
+                        self.send_response(401)
+                        self.end_headers()
+                        return
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                    prompt = body["messages"][-1]["content"]
+                    if body.get("stream"):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.end_headers()
+                        for part in ["Chunk1 ", "Chunk2"]:
+                            payload = json.dumps({"choices": [{"delta": {"content": part}}]})
+                            self.wfile.write(f"data: {payload}\\n\\n".encode("utf-8"))
+                        self.wfile.write(b"data: [DONE]\\n\\n")
+                        self.wfile.flush()
+                        return
+                    reply = json.dumps({"choices": [{"message": {"content": f"BEARER_OK:{prompt}"}}]}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(reply)))
+                    self.end_headers()
+                    self.wfile.write(reply)
+
+            HTTPServer((args.host, args.port), Handler).serve_forever()
+            """
+        let url = directory.appendingPathComponent("ode-local-llm")
+        try Data(script.utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
 
     private func makeTempDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -493,25 +810,37 @@ final class BrowserIntelligencePackAndSemanticTests: XCTestCase {
     }
 
     private func makeSignedPack(
-        signingKey: Curve25519.Signing.PrivateKey
+        signingKey: Curve25519.Signing.PrivateKey,
+        packID: BrowserIntelligencePackID = .semanticANE,
+        includeLLM: Bool = false
     ) throws -> (BrowserIntelligencePackManifest, Data) {
         let modelBytes = Data("mock-mlpackage-bytes".utf8)
         let vocabBytes = Data("[PAD]\n[UNK]\n[CLS]\n[SEP]\npayment\ninvoice\n".utf8)
-        let archive = BrowserIntelligencePackInstaller.buildTarArchive(entries: [
-            (BrowserIntelligencePackID.semanticANE.modelFilename, modelBytes, UInt8(ascii: "0")),
-            (BrowserIntelligencePackID.semanticANE.vocabularyFilename, vocabBytes, UInt8(ascii: "0")),
-        ])
-        let files: [BrowserIntelligencePackManifest.FileEntry] = [
+        var entries: [(String, Data, UInt8)] = [
+            (packID.modelFilename, modelBytes, UInt8(ascii: "0")),
+            (packID.vocabularyFilename, vocabBytes, UInt8(ascii: "0")),
+        ]
+        var files: [BrowserIntelligencePackManifest.FileEntry] = [
             .init(
-                path: BrowserIntelligencePackID.semanticANE.modelFilename,
+                path: packID.modelFilename,
                 sha256: BrowserIntelligencePackManifest.sha256Hex(of: modelBytes),
                 sizeBytes: Int64(modelBytes.count)),
             .init(
-                path: BrowserIntelligencePackID.semanticANE.vocabularyFilename,
+                path: packID.vocabularyFilename,
                 sha256: BrowserIntelligencePackManifest.sha256Hex(of: vocabBytes),
                 sizeBytes: Int64(vocabBytes.count)),
         ]
-        let manifest = try signManifest(signingKey: signingKey, archive: archive, files: files)
+        if includeLLM, let llmName = packID.llmFilename {
+            let llmBytes = Data("mock-gguf-weights".utf8)
+            entries.append((llmName, llmBytes, UInt8(ascii: "0")))
+            files.append(
+                .init(
+                    path: llmName,
+                    sha256: BrowserIntelligencePackManifest.sha256Hex(of: llmBytes),
+                    sizeBytes: Int64(llmBytes.count)))
+        }
+        let archive = BrowserIntelligencePackInstaller.buildTarArchive(entries: entries)
+        let manifest = try signManifest(signingKey: signingKey, archive: archive, files: files, packID: packID)
         return (manifest, archive)
     }
 
@@ -519,6 +848,7 @@ final class BrowserIntelligencePackAndSemanticTests: XCTestCase {
         signingKey: Curve25519.Signing.PrivateKey,
         archive: Data,
         files: [BrowserIntelligencePackManifest.FileEntry],
+        packID: BrowserIntelligencePackID = .semanticANE,
         downloadURL: URL = URL(string: "https://odebrowser.com/intelligence/semantic-ane-1.0.0.tar")!,
         architecture: String = "arm64"
     ) throws -> BrowserIntelligencePackManifest {
@@ -526,7 +856,7 @@ final class BrowserIntelligencePackAndSemanticTests: XCTestCase {
             version: "1.0.0",
             minOSVersion: "26.0",
             architecture: architecture,
-            packID: .semanticANE,
+            packID: packID,
             downloadURL: downloadURL,
             archiveSHA256: BrowserIntelligencePackManifest.sha256Hex(of: archive),
             sizeBytes: Int64(archive.count),
@@ -592,5 +922,18 @@ private actor StreamingPrivateAnswerGate {
     func finish() {
         finishContinuation?.resume()
         finishContinuation = nil
+    }
+}
+
+private actor CapturedPromptProvider: BrowserIntelligenceProvider {
+    private(set) var lastPrompt: String?
+
+    func availability() async -> BrowserIntelligenceAvailability {
+        BrowserIntelligenceAvailability(isAvailable: true, summary: "Mock")
+    }
+
+    func complete(instructions: String, prompt: String) async throws -> String {
+        lastPrompt = prompt
+        return "# Extracted Summary\n- Captured \(prompt.count) chars"
     }
 }

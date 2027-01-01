@@ -70,8 +70,13 @@ Tab organization can tidy titles when pinning or saving. Tidy Title and Restore 
 For **tab organization only**:
 
 - **Apple on-device model:** runs on your Mac; nothing is sent to an AI service.
+- **Ode local model (Apple Silicon, 32K):** runs on demand on your Mac using the optional Enhanced Local AI Pack, drops to 0 MB RAM after 60 seconds idle or on Low Power Mode / memory pressure, and sends nothing off your Mac.
 - **Model on this Mac:** uses a model server you run locally, such as Ollama.
 - **ChatGPT:** sends tab titles and website domains to OpenAI using your plan. Signing in also sends OpenAI a random identifier that Ode creates for this installation.
+
+## Enhanced Local AI Pack
+
+In **Settings > Search > Enhanced Local AI Pack**, you can install or remove Ode’s optional signed pack in one click (or install the pre-seeded Enhanced Local AI disk image on Apple Silicon). It adds Apple Neural Engine semantic search across your unlocked Spaces and Ode’s 32K on-demand local model for full-page `@extract`, Split View synthesis, and coding-agent `distill_page` — working even when Apple Intelligence is off, with 0 MB idle memory use.
 
 AI Websites switches only add [website shortcuts](../command-palette/#ask-ai-from-command-bar). They don’t turn on private answers or tab organization.
 

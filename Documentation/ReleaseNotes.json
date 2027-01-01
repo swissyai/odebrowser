@@ -1811,6 +1811,10 @@
     "chromium-160-extended-stable": {
       "category": "improved",
       "message": "Update the Chromium engine to Extended Stable 160.0.8195.45."
+    },
+    "enhanced-local-ai-pack-and-agent-page-distillation": {
+      "category": "new",
+      "message": "Run an optional 32K Apple Silicon local web synthesis model alongside the Apple Neural Engine semantic pack with zero idle memory, distilling long pages and Split Views privately for @extract, @local, and coding agents via distill_page."
     }
   }
 }
