@@ -176,7 +176,7 @@ print "Fetching the Developer ID provisioning profile..."
 # Registers the bundle identifier and creates the profile on first use; this
 # needs an App Store Connect key with the Admin or App Manager role.
 python3 -I Scripts/asc-developer-id-profile.py --key-id "$ODE_ASC_KEY_ID" --issuer "$ODE_ASC_ISSUER_ID" \
-  --key "$key_path" --bundle-id "$bundle_identifier" --team "$team_id" --output "$work/profile.provisionprofile"
+  --key "$key_path" --bundle-id "$bundle_identifier" --team "$team_id" --refresh-profile --output "$work/profile.provisionprofile"
 # The direct-distribution entitlements with the team's prefix written out, plus
 # any CloudKit/passkey grants baked into the downloaded provisioning profile.
 sed "s/\$(AppIdentifierPrefix)/${team_id}./" "$entitlements_source" > "$work/entitlements.base.plist"

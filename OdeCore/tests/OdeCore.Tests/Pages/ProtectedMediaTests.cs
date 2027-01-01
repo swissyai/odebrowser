@@ -170,6 +170,37 @@ public sealed partial class BrowserContractsTests {
     }
 
     [Fact]
+    public void AVideoServiceAuthAndPlayerSubdomainsStayOnTheProtectedMediaEngineWithoutCookieSplit() {
+        var (app, _, chromiumBinding, webKit, webKitBinding, _, workspace, window, space, _) = ChromiumPage();
+        using var disposal = app;
+
+        var (_, player) = LiveTab(app, webKit, workspace, window, space, "https://play.hbomax.com");
+        Assert.Equal(EngineKind.WebKit, CreatedOn(player, chromiumBinding, webKitBinding));
+
+        // Navigating to auth subdomains mid-session must not rehost back to Chromium.
+        app.Report(webKit, new NavigationStarted(player, "https://auth.hbomax.com/login", SameDocument: false));
+        Assert.Empty(app.Drain().OfType<PageRehosted>());
+        app.Report(webKit, new NavigationStarted(player, "https://auth.max.com/oauth", SameDocument: false));
+        Assert.Empty(app.Drain().OfType<PageRehosted>());
+
+        var (_, hboAuth) = LiveTab(app, webKit, workspace, window, space, "https://auth.hbomax.com/login");
+        var (_, maxAuth) = LiveTab(app, webKit, workspace, window, space, "https://auth.max.com/oauth");
+        Assert.Equal(EngineKind.WebKit, CreatedOn(hboAuth, chromiumBinding, webKitBinding));
+        Assert.Equal(EngineKind.WebKit, CreatedOn(maxAuth, chromiumBinding, webKitBinding));
+    }
+
+    [Fact]
+    public void ASuffixCollidingOrNonDefaultHttpsOriginDoesNotMatchProtectedMediaServices() {
+        var (app, chromium, chromiumBinding, _, webKitBinding, _, workspace, window, space, _) = ChromiumPage();
+        using var disposal = app;
+
+        foreach (string url in new[] { "https://cinemax.com", "http://hbomax.com", "https://hbomax.com:8443" }) {
+            var (_, tabPage) = LiveTab(app, chromium, workspace, window, space, url);
+            Assert.Equal(EngineKind.Chromium, CreatedOn(tabPage, chromiumBinding, webKitBinding));
+        }
+    }
+
+    [Fact]
     public void NothingMovesWithoutAnEngineThatPlaysProtectedMedia() {
         var (app, chromium, chromiumBinding, _, webKitBinding, page, _, _, _, _) = ChromiumPage(webKitPlays: false);
         using var disposal = app;

@@ -13,7 +13,7 @@ from unittest import mock
 
 SOURCE = Path(__file__).resolve().parents[1] / "release-ode.sh"
 # Review every new command, redirection and trap against the sandbox before updating this pin.
-REVIEWED = "0f41bc3d4e3ba493f5e8785475037268b367c7876a4da36dea3bfabfb110041f"
+REVIEWED = "e548437a984702f9a1188ab87d46c403fdd70a2bb6da42f68a471dff325382e6"
 SANDBOX = Path("/usr/bin/sandbox-exec")
 TOKEN = "0123456789abcdef" * 4
 TAG = "chromium-engine-1234567890abcdef"
@@ -181,7 +181,7 @@ class Plan:
         base = self.work / "entitlements.base.plist"
         entitlements = self.work / "entitlements.plist"
         self.expect(f"python3 -I {PROFILE} --key-id TEST --issuer ISSUER --key {self.key} "
-                    f"--bundle-id {BUNDLE} --team {TEAM} --output {profile}")
+                    f"--bundle-id {BUNDLE} --team {TEAM} --refresh-profile --output {profile}")
         self.expect(f"sed 's/$(AppIdentifierPrefix)/{TEAM}./' OdeMac/Configuration/Ode-Direct.entitlements")
         self.expect(f"python3 -I {PROFILE} --merge-entitlements {base} --profile {profile} "
                     f"--out-entitlements {entitlements}", "without-cloudkit")

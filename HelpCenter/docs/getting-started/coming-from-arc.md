@@ -65,10 +65,10 @@ Ode doesn't have notes yet, and Arc's notes don't come over in the import. Copy 
 
 ### Arc Max, Ask on Page and AI previews {#arc-max}
 
-Ode can't summarize or chat about a page, and doesn't rename downloads. With intelligence on, it can tidy tab titles and suggest folders for open tabs. To ask an AI something, type chatgpt or claude in the Command Bar and press Tab.
+Ode doesn't rename downloads or show cloud AI link previews. Its private on-device Command Bar supports @local recall and @extract for page and Split View distillation (with an optional local model pack on Apple Silicon), plus tidy tab titles and folder suggestions when intelligence is on. To ask an external AI site, type chatgpt or claude in the Command Bar and press Tab. See [Intelligence](../intelligence/).
 
 ### Bring over Boosts from Arc {#arc-boosts-import}
 
 Arc's Boosts don't come over in the import. Make them again with Page > Style This Site. Colors, fonts, hiding and CSS work much as they did in Arc.
 
-Built-in CloudKit sync and an iPhone app aren't available yet, though you can sync Spaces, folders, pinned and saved tabs, and Boosts between Macs through a shared folder such as iCloud Drive. See [Sync and iPhone](../sync-across-devices/).
+Ode syncs Spaces, folders, pinned and saved tabs, and visual Boosts across Macs via iCloud or a shared folder. An iPhone and iPad app isn't available yet. See [Sync and iPhone](../sync-across-devices/).

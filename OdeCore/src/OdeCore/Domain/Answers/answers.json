@@ -8878,9 +8878,9 @@
         "previews"
       ],
       "steps": [
-        "Ode can't summarize or chat about a page, and doesn't rename downloads.",
-        "With intelligence on, it can tidy tab titles and suggest folders for open tabs.",
-        "To ask an AI something, type chatgpt or claude in the Command Bar and press Tab."
+        "Ode doesn't rename downloads or show cloud AI link previews.",
+        "Its private on-device Command Bar supports @local recall and @extract for page and Split View distillation (with an optional local model pack on Apple Silicon), plus tidy tab titles and folder suggestions when intelligence is on.",
+        "To ask an external AI site, type chatgpt or claude in the Command Bar and press Tab."
       ],
       "help": "/coming-from-arc/#arc-max",
       "related": [
@@ -8983,10 +8983,13 @@
         "desktop"
       ],
       "steps": [
-        "Choose Ode > Settings > Sync (or Settings > Advanced).",
-        "Choose a shared folder in iCloud Drive (for example, iCloud Drive/Ode Export).",
-        "Turn on Watch folder and merge changes on each Mac."
+        "Choose Ode > Settings > Sync.",
+        "Turn on Sync with iCloud on each Mac signed in to the same Apple Account.",
+        "Use Sync Now, Pull from iCloud…, or conflict resolution in Settings when needed."
       ],
+      "action": {
+        "settings": "sync"
+      },
       "help": "/sync-across-devices/#sync-between-macs",
       "related": [
         "export-now",
@@ -9291,41 +9294,6 @@
       "help": "/onepassword/",
       "related": [
         "password-manager-extension"
-      ]
-    },
-    {
-      "id": "turn-on-sync",
-      "status": "pending",
-      "kind": "task",
-      "topic": "spaces",
-      "title": "Sync your Spaces and tabs between Macs",
-      "questions": [
-        "turn on sync",
-        "sync with icloud",
-        "set up sync on my other mac"
-      ],
-      "aliases": [
-        "Sync with iCloud",
-        "Sync Now"
-      ],
-      "keywords": [
-        "sync",
-        "icloud",
-        "macs",
-        "setup"
-      ],
-      "steps": [
-        "Choose Ode > Settings, then click Sync.",
-        "Turn on Sync with iCloud on each Mac signed in to the same Apple Account.",
-        "If Ode asks which copy to keep, choose Use This Device or Use iCloud."
-      ],
-      "action": {
-        "settings": "sync"
-      },
-      "waitsFor": "Apple's approval of Ode's iCloud container. When sync ships, make this live and retire the sync-between-macs card.",
-      "help": "/sync-across-devices/",
-      "related": [
-        "sync-between-macs"
       ]
     }
   ]

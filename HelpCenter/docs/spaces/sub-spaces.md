@@ -83,7 +83,7 @@ Right-click a link and choose a Space from Open Link in. The page opens in a Qui
 
 ## Sync across your other devices {#older-devices}
 
-Cross-device sync isn't available yet, so your Spaces and Sub-Space groups stay on this Mac. See [Sync and iPhone](../sync-across-devices/).
+Spaces and Sub-Space groups sync between Macs when Sync with iCloud or folder sync is turned on. See [Sync and iPhone](../sync-across-devices/).
 
 ## Groups from Arc and Zen {#import-groups}
 

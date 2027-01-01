@@ -29,6 +29,10 @@ PROFILE_NAME = "Ode Developer ID"
 CERTIFICATE_TYPES = ("DEVELOPER_ID_APPLICATION_G2", "DEVELOPER_ID_APPLICATION")
 DEFAULT_CLOUDKIT_CONTAINER = "iCloud.com.odebrowser.ode"
 PASSKEY_ENTITLEMENT = "com.apple.developer.web-browser.public-key-credential"
+PASSKEY_CAPABILITY_TYPES = frozenset({
+    "WEB_BROWSER_PUBLIC_KEY_CREDENTIAL",
+    "PUBLIC_KEY_CREDENTIAL",
+})
 
 
 def profile_supports_cloudkit(entitlements, container=DEFAULT_CLOUDKIT_CONTAINER):
@@ -90,7 +94,7 @@ def ensure_cloudkit_capabilities(client, bundle_resource_id):
             "type": "bundleIdCapabilities",
             "attributes": {
                 "capabilityType": "ICLOUD",
-                "settings": [{"key": "ICLOUD_VERSION", "options": [{"key": "CLOUDKIT", "enabled": True}]}],
+                "settings": [{"key": "ICLOUD_VERSION", "options": [{"key": "XCODE_6", "enabled": True}]}],
             },
             "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_resource_id}}},
         }})
@@ -106,9 +110,13 @@ def ensure_cloudkit_capabilities(client, bundle_resource_id):
 
 
 def profile_needs_refresh(profile_entitlements, capabilities):
-    """Return True when enabled capabilities expect CloudKit but the profile lacks it."""
+    """Return True when enabled capabilities expect CloudKit or Passkeys not yet in the profile."""
     expects_cloudkit = "ICLOUD" in capabilities and "PUSH_NOTIFICATIONS" in capabilities
-    return expects_cloudkit and not profile_supports_cloudkit(profile_entitlements)
+    expects_passkeys = bool(PASSKEY_CAPABILITY_TYPES.intersection(capabilities))
+    return (
+        (expects_cloudkit and not profile_supports_cloudkit(profile_entitlements))
+        or (expects_passkeys and not profile_supports_passkeys(profile_entitlements))
+    )
 
 
 def run_merge_entitlements(args):
@@ -220,6 +228,37 @@ def find_matching_certificate(client, team):
     raise SystemExit("No Developer ID Application certificate on the team matches the one in the keychain.")
 
 
+def resolve_profile(client, bundle, certificate, output_path, capabilities, refresh):
+    """Return an active Developer ID profile, replacing invalid or stale copies."""
+    query = urllib.parse.urlencode({"filter[name]": PROFILE_NAME, "filter[profileType]": "MAC_APP_DIRECT",
+                                    "include": "bundleId", "limit": 50})
+    matching = [entry for entry in client.call("GET", f"/profiles?{query}")["data"]
+                if entry["attributes"].get("name") == PROFILE_NAME
+                and entry["relationships"]["bundleId"]["data"]["id"] == bundle["id"]]
+    profile = next((entry for entry in matching if entry["attributes"].get("profileState") == "ACTIVE"), None)
+    if profile and refresh:
+        with open(output_path, "wb") as stream:
+            stream.write(base64.b64decode(profile["attributes"]["profileContent"]))
+        if profile_needs_refresh(decode_profile_entitlements(output_path), capabilities):
+            client.call("DELETE", f"/profiles/{profile['id']}")
+            profile = None
+            print(f"deleted stale {PROFILE_NAME} profile", file=sys.stderr)
+    if not profile:
+        for stale in matching:
+            if stale["attributes"].get("profileState") != "ACTIVE":
+                client.call("DELETE", f"/profiles/{stale['id']}")
+                print(f"deleted invalid {PROFILE_NAME} profile", file=sys.stderr)
+        profile = client.call("POST", "/profiles", {"data": {
+            "type": "profiles",
+            "attributes": {"name": PROFILE_NAME, "profileType": "MAC_APP_DIRECT"},
+            "relationships": {
+                "bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}},
+                "certificates": {"data": [{"type": "certificates", "id": certificate["id"]}]},
+            }}})["data"]
+        print(f"created the {PROFILE_NAME} profile", file=sys.stderr)
+    return profile
+
+
 def main():
     args = parse_args()
     if args.merge_entitlements:
@@ -244,32 +283,7 @@ def main():
 
     certificate = find_matching_certificate(client, args.team)
     capabilities = bundle_capability_types(client, bundle["id"]) if args.refresh_profile else set()
-
-    query = urllib.parse.urlencode({"filter[name]": PROFILE_NAME, "filter[profileType]": "MAC_APP_DIRECT",
-                                    "include": "bundleId", "limit": 50})
-    profile = None
-    for entry in client.call("GET", f"/profiles?{query}")["data"]:
-        if entry["attributes"].get("profileState") == "ACTIVE" and \
-                entry["relationships"]["bundleId"]["data"]["id"] == bundle["id"]:
-            profile = entry
-            break
-    if profile and args.refresh_profile:
-        content = base64.b64decode(profile["attributes"]["profileContent"])
-        with open(args.output, "wb") as stream:
-            stream.write(content)
-        if profile_needs_refresh(decode_profile_entitlements(args.output), capabilities):
-            client.call("DELETE", f"/profiles/{profile['id']}")
-            profile = None
-            print(f"deleted stale {PROFILE_NAME} profile", file=sys.stderr)
-    if not profile:
-        profile = client.call("POST", "/profiles", {"data": {
-            "type": "profiles",
-            "attributes": {"name": PROFILE_NAME, "profileType": "MAC_APP_DIRECT"},
-            "relationships": {
-                "bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}},
-                "certificates": {"data": [{"type": "certificates", "id": certificate["id"]}]},
-            }}})["data"]
-        print(f"created the {PROFILE_NAME} profile", file=sys.stderr)
+    profile = resolve_profile(client, bundle, certificate, args.output, capabilities, args.refresh_profile)
     with open(args.output, "wb") as stream:
         stream.write(base64.b64decode(profile["attributes"]["profileContent"]))
     print(PROFILE_NAME)

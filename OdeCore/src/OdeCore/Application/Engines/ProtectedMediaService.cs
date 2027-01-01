@@ -7,25 +7,28 @@ namespace OdeCore.Application;
 /// open in an engine with platform protected media unless the person chose
 /// an engine for the site. Playback still depends on the site's support.
 internal sealed class ProtectedMediaService {
-    #region Variables
+    #region Static Variables
 
-    public static readonly ProtectedMediaService Netflix = new("netflix.com", "www.netflix.com");
-    public static readonly ProtectedMediaService DisneyPlus = new("disneyplus.com", "www.disneyplus.com");
-    public static readonly ProtectedMediaService Max = new("max.com", "www.max.com", "play.max.com",
-        "hbomax.com", "www.hbomax.com", "play.hbomax.com");
-    public static readonly ProtectedMediaService PrimeVideo = new("primevideo.com", "www.primevideo.com");
+    public static readonly ProtectedMediaService Netflix = new("netflix.com");
+    public static readonly ProtectedMediaService DisneyPlus = new("disneyplus.com");
+    public static readonly ProtectedMediaService Max = new("max.com", "hbomax.com");
+    public static readonly ProtectedMediaService PrimeVideo = new("primevideo.com");
 
     public static IReadOnlyList<ProtectedMediaService> All { get; } = [Netflix, DisneyPlus, Max, PrimeVideo];
 
-    /// The secure origins the service's site and player load from.
-    private readonly IReadOnlyList<SiteOrigin> origins;
+    #endregion
+
+    #region Variables
+
+    /// The canonical root domains the service's site, sign-in, and player load from.
+    private readonly IReadOnlyList<string> domains;
 
     #endregion
 
     #region Constructors
 
-    private ProtectedMediaService(params string[] hosts) =>
-        origins = [.. hosts.Select(host => new SiteOrigin("https", host, -1))];
+    private ProtectedMediaService(params string[] domains) =>
+        this.domains = [.. domains.Select(domain => domain.ToLowerInvariant())];
 
     #endregion
 
@@ -33,7 +36,16 @@ internal sealed class ProtectedMediaService {
 
     /// The service `origin` belongs to, or null for any other site.
     public static ProtectedMediaService? Serving(SiteOrigin origin) =>
-        All.FirstOrDefault(service => service.origins.Contains(origin));
+        origin.Scheme == WebScheme.Https.Name && origin.Port == WebScheme.Https.DefaultPort
+            ? All.FirstOrDefault(service => service.Matches(origin.Host))
+            : null;
+
+    /// Whether `host` is one of this service's root domains or a subdomain under it.
+    private bool Matches(string host) => domains.Any(domain =>
+        string.Equals(host, domain, StringComparison.Ordinal)
+        || (host.Length > domain.Length + 1
+            && host[host.Length - domain.Length - 1] == '.'
+            && host.EndsWith(domain, StringComparison.Ordinal)));
 
     #endregion
 }

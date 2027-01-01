@@ -1815,6 +1815,14 @@
     "enhanced-local-ai-pack-and-agent-page-distillation": {
       "category": "new",
       "message": "Run an optional 32K Apple Silicon local web synthesis model alongside the Apple Neural Engine semantic pack with zero idle memory, distilling long pages and Split Views privately for @extract, @local, and coding agents via distill_page."
+    },
+    "protected-media-auth-subdomain-routing": {
+      "category": "fixed",
+      "message": "Keep sign-in and session-refresh subdomains for Netflix, Disney+, Max, HBO Max, and Prime Video in WebKit so protected video sessions stay signed in without engine switches."
+    },
+    "icloud-sync-across-macs": {
+      "category": "new",
+      "message": "Sync Spaces, folders, pinned and saved tabs, and visual Boosts across Macs with iCloud in Settings > Sync."
     }
   }
 }

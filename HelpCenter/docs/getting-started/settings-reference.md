@@ -48,7 +48,7 @@ Every command with its keys. Click a shortcut to record new keys; use its menu f
 
 ## Sync
 
-Sync with iCloud and its status. Sync isn't available in Ode yet; see [Sync and iPhone](../sync-across-devices/).
+Sync with iCloud, Sync Now, Pull from iCloud…, conflict resolution, and automatic folder sync. See [Sync and iPhone](../sync-across-devices/).
 
 ## Privacy & Permissions
 

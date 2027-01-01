@@ -84,6 +84,44 @@ class AscProfileCapabilitiesTests(unittest.TestCase):
             "com.apple.developer.icloud-container-environment": ["Production"],
         }
         self.assertFalse(ASC.profile_needs_refresh(full, {"ICLOUD", "PUSH_NOTIFICATIONS"}))
+        self.assertTrue(ASC.profile_needs_refresh(full, {"ICLOUD", "PUSH_NOTIFICATIONS", "WEB_BROWSER_PUBLIC_KEY_CREDENTIAL"}))
+        self.assertFalse(ASC.profile_needs_refresh({**full, ASC.PASSKEY_ENTITLEMENT: True},
+                                                   {"ICLOUD", "PUSH_NOTIFICATIONS", "WEB_BROWSER_PUBLIC_KEY_CREDENTIAL"}))
+
+    def test_ensure_cloudkit_uses_xcode6_option_and_resolve_deletes_invalid_profile(self) -> None:
+        calls: list[tuple[str, str, object]] = []
+
+        class StubClient:
+            def call(self, method, path, body=None):
+                calls.append((method, path, body))
+                if method == "GET" and path.endswith("/bundleIdCapabilities"):
+                    return {"data": []}
+                if method == "GET" and path.startswith("/profiles?"):
+                    return {"data": [{
+                        "id": "INVALID1",
+                        "attributes": {"name": ASC.PROFILE_NAME, "profileState": "INVALID"},
+                        "relationships": {"bundleId": {"data": {"id": "BUNDLE1"}}},
+                    }]}
+                if method == "POST" and path == "/profiles":
+                    return {"data": {"id": "NEW1", "attributes": {"profileContent": "c3R1Yg=="}}}
+                return {"data": {}}
+
+        client = StubClient()
+        added = ASC.ensure_cloudkit_capabilities(client, "BUNDLE1")
+        self.assertEqual(added, ["ICLOUD", "PUSH_NOTIFICATIONS"])
+        icloud_post = next(body for method, path, body in calls
+                           if method == "POST" and path == "/bundleIdCapabilities"
+                           and body["data"]["attributes"]["capabilityType"] == "ICLOUD")
+        self.assertEqual(icloud_post["data"]["attributes"]["settings"],
+                         [{"key": "ICLOUD_VERSION", "options": [{"key": "XCODE_6", "enabled": True}]}])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            created = ASC.resolve_profile(
+                client, {"id": "BUNDLE1"}, {"id": "CERT1"},
+                str(pathlib.Path(tmp) / "out.provisionprofile"), set(), refresh=False,
+            )
+        self.assertEqual(created["id"], "NEW1")
+        self.assertIn(("DELETE", "/profiles/INVALID1", None), calls)
 
     def test_merge_entitlements_cli_mode_writes_plist_and_reports_cloudkit_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
